@@ -196,8 +196,9 @@ function spa(req: Request, pathname: string): Response {
   if (pathname === "/") pathname = "/index.html";
   const hit = staticFile(req, pathname.slice(1));
   if (hit) return hit;
-  // a path with an extension that is not there is a missing asset, not a client route
-  if (/\.[A-Za-z0-9]{1,6}$/.test(pathname)) return fail(404, "Das gibt es nicht.");
+  // a path with an extension that is not there is a missing asset, not a client route; no client route has a part
+  // that starts with a dot, so /.env~ and /.git/config are scanners looking for secrets
+  if (pathname.includes("/.") || /\.[A-Za-z0-9]{1,6}$/.test(pathname)) return fail(404, "Das gibt es nicht.");
   return staticFile(req, "index.html") ?? new Response("Monet: client not built (MONET_DIST)", { status: 503 });
 }
 function model(c: Ctx): Response {
