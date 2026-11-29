@@ -121,6 +121,43 @@ describe("the world grid of dabs", () => {
   });
 });
 
+describe("tiles of the ground", () => {
+  const W = 393, H = 560;
+  // which screen pixel rows and columns no tile covers, at device resolution
+  const gaps = (v: M.View, dpr: number) => {
+    const t = M.tilesFor(v, W, H, M.tileZoom(v.z), dpr), cols = new Uint8Array(Math.ceil(W * dpr)), rows = new Uint8Array(Math.ceil(H * dpr));
+    for (const s of t) {
+      for (let x = Math.max(0, Math.round(s.x * dpr)); x < Math.min(cols.length, Math.round((s.x + s.w) * dpr)); x++) cols[x] = 1;
+      for (let y = Math.max(0, Math.round(s.y * dpr)); y < Math.min(rows.length, Math.round((s.y + s.h) * dpr)); y++) rows[y] = 1;
+    }
+    return { t, holes: cols.indexOf(0) + rows.indexOf(0) + 2 };
+  };
+  test("cover the screen without a gap of a device pixel, at every zoom and pixel ratio", () => {
+    for (const dpr of [1, 2, 2.75, 3]) for (let z = 2; z <= 11; z += 0.13) {
+      const v = M.clampView({ cx: 0.54, cy: 0.31, z }, W, H);
+      expect(gaps(v, dpr).holes).toBe(0);
+    }
+  });
+  test("neighbours meet exactly: one tile ends where the next begins", () => {
+    const { t } = gaps({ cx: 0.561, cy: 0.294, z: 3.31 }, 2.75);
+    for (const a of t) for (const b of t) {
+      if (b.tx === a.tx + 1 && b.ty === a.ty) expect(b.x).toBeCloseTo(a.x + a.w, 9);
+      if (b.ty === a.ty + 1 && b.tx === a.tx) expect(b.y).toBeCloseTo(a.y + a.h, 9);
+    }
+  });
+  test("are shown at most 2^0.25 off their painted size, and move with the map", () => {
+    for (let z = 2; z <= 11; z += 0.07) expect(Math.abs(z - M.tileZoom(z))).toBeLessThanOrEqual(0.25 + 1e-9);
+    const a = M.tilesFor({ cx: 0.54, cy: 0.39, z: 6 }, W, H, 6), b = M.tilesFor({ cx: 0.54 + 10 / M.worldSize(6), cy: 0.39, z: 6 }, W, H, 6);
+    const same = b.find(s => s.tx === a[0].tx && s.ty === a[0].ty)!;
+    expect(same.x).toBeCloseTo(a[0].x - 10, 9);
+  });
+  test("a tile's view puts its centre in the middle of the tile", () => {
+    const v = M.tileView(5, 3, 3.5), S = M.worldSize(3.5);
+    expect(v.cx * S - M.TILE / 2).toBeCloseTo(5 * M.TILE, 9);
+    expect(v.cy * S - M.TILE / 2).toBeCloseTo(3 * M.TILE, 9);
+  });
+});
+
 describe("clustering", () => {
   const mk = (n: number, around: [number, number], spread: number): M.Points => {
     let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;

@@ -122,6 +122,33 @@ export function eachDab(v: View, W: number, H: number, cellPx: number, salt: num
   }
 }
 
+/* ---------- tiles of the painted ground ---------- */
+// Sea and land are anchored to the world, so they are painted once into square tiles and only moved and scaled while
+// the hand moves the map; the photos and names are drawn over them fresh each frame. Tiles are painted at half zoom
+// steps and shown scaled by at most 2^0.25 (19 %) until the next step; a sky gradient runs over bands of tiles.
+export const TILE = 256;
+/** The zoom the tiles for this view are painted at. */
+export const tileZoom = (z: number) => Math.round(z * 2) / 2;
+/** The sky's band: TILE * SKY_BAND px high at the tile zoom, every other band upside down so the colours meet. */
+export const SKY_BAND = 4;
+export interface TileSpot { tx: number; ty: number; /** top left on screen and size, css px */ x: number; y: number; w: number; h: number }
+/** The tiles at tile zoom tz that cover the view, with where each lands on the screen. Edges are rounded to device pixels so neighbours meet without a seam. */
+export function tilesFor(v: View, W: number, H: number, tz: number, dpr = 1): TileSpot[] {
+  const S = worldSize(v.z), St = worldSize(tz);
+  const left = v.cx - W / 2 / S, top = v.cy - H / 2 / S, t = TILE / St;   // a tile's side in world units
+  const x0 = Math.max(0, Math.floor(left / t)), x1 = Math.min(Math.ceil(St / TILE) - 1, Math.floor((left + W / S) / t));
+  const y0 = Math.max(0, Math.floor(top / t)), y1 = Math.min(Math.ceil(St / TILE) - 1, Math.floor((top + H / S) / t));
+  const px = (w: number, o: number) => Math.round((w - o) * S * dpr) / dpr;
+  const out: TileSpot[] = [];
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    const x = px(tx * t, left), y = px(ty * t, top);
+    out.push({ tx, ty, x, y, w: px((tx + 1) * t, left) - x, h: px((ty + 1) * t, top) - y });
+  }
+  return out;
+}
+/** The view a tile is painted with: its centre, at the tile zoom. */
+export const tileView = (tx: number, ty: number, tz: number): View => ({ cx: ((tx + 0.5) * TILE) / worldSize(tz), cy: ((ty + 0.5) * TILE) / worldSize(tz), z: tz });
+
 /* ---------- the photos ---------- */
 export interface Points { n: number; x: Float64Array; y: Float64Array; color: string[]; ids: number[] }
 export function toPoints(m: { ids: number[]; lat: number[]; lon: number[]; color: string[] }): Points {
