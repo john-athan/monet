@@ -5,7 +5,7 @@
   import type { MapOut, ItemSummary, PlaceOut } from "../../shared/types";
   import { api, post } from "../lib/api";
   import { count } from "../lib/format";
-  import { openLand, level, levelFor, toPoints, boundsOf, cluster, members, bouquetRadius, fitBox, europeBox, lift, clampView, zoomAt, panBy, worldSize, wx, wy, nearestPlace, place as freeSpot, type Land, type Points, type View, type Cluster, type Box } from "../lib/map";
+  import { openLand, level, levelFor, toPoints, boundsOf, cluster, members, bouquetRadius, fitBox, europeBox, lift, clampView, zoomAt, panBy, worldSize, wx, wy, nearestPlace, place as freeSpot, TILE, SKY_BAND, tileZoom, tilesFor, tileView, type TileSpot, type Land, type Points, type View, type Cluster, type Box } from "../lib/map";
   import { MAP, type Brush } from "../lib/map-paint";
   import { technique } from "../lib/theme";
   import Sheet from "./Sheet.svelte";
@@ -42,11 +42,33 @@
     fitted = true;
   }
 
-  function landPath(): Path2D | null {
-    if (!land) return null;
-    const lv = level(land, levelFor(view.z, land.levels)), S = worldSize(view.z);
-    const left = view.cx - W / 2 / S, top = view.cy - H / 2 / S, right = left + W / S, bottom = top + H / S, m = 24 / S;
-    const p = new Path2D(), lo = -2000, hiX = W + 2000, hiY = H + 2000;
+  /* ---------- the ground: sea and land, painted into tiles ---------- */
+  // Painting sea and land is most of a frame (the coast alone is half a million points). Both are anchored to the
+  // world, so they are painted once per tile (map.ts, tilesFor) and the tiles are only moved and scaled while the hand
+  // moves the map. A frame paints at most a few missing tiles; until they are there, the tiles of the previous zoom
+  // step stand in, scaled.
+  const tiles = new Map<string, { cv: HTMLCanvasElement; used: number }>();
+  const TILES_KEPT = 48, GUT = 4;            // about 50 MB at 2x: four screens of a phone
+  let shownTz = NaN, frame = 0, tileDpr = 0;
+  const coasts = new Map<number, { path: Path2D; z: number; left: number; top: number; right: number; bottom: number }>();
+  const forget = () => { tiles.clear(); coasts.clear(); shownTz = NaN; };
+
+  /** The coast for tile zoom tz as one path, kept per level of detail: built at some zoom for three screens around the
+   *  view, it serves any tile in that area up to one zoom step away, scaled (its sub-pixel simplification then stays
+   *  under a pixel). Building it is the expensive part; scaling it is native. */
+  function coastFor(tz: number, x0: number, y0: number, x1: number, y1: number) {
+    const lvi = levelFor(tz, land!.levels), c = coasts.get(lvi);
+    if (c && Math.abs(c.z - tz) <= 1 && x0 >= c.left && y0 >= c.top && x1 <= c.right && y1 <= c.bottom) return c;
+    const S = worldSize(tz), BW = 3 * Math.max(W, TILE), BH = 3 * Math.max(H, TILE);
+    const inView = view.cx - BW / 2 / S <= x0 && view.cx + BW / 2 / S >= x1 && view.cy - BH / 2 / S <= y0 && view.cy + BH / 2 / S >= y1;
+    const cx = inView ? view.cx : (x0 + x1) / 2, cy = inView ? view.cy : (y0 + y1) / 2;
+    const built = { ...coastPath(lvi, S, cx - BW / 2 / S, cy - BH / 2 / S, BW, BH), z: tz };
+    coasts.set(lvi, built);
+    return built;
+  }
+  function coastPath(lvi: number, S: number, left: number, top: number, BW: number, BH: number) {
+    const lv = level(land!, lvi), right = left + BW / S, bottom = top + BH / S, m = 24 / S;
+    const p = new Path2D(), lo = -2000, hiX = BW + 2000, hiY = BH + 2000;
     for (let r = 0; r < lv.n; r++) {
       const b = r * 4;
       if (lv.box[b + 2] < left - m || lv.box[b] > right + m || lv.box[b + 3] < top - m || lv.box[b + 1] > bottom + m) continue;
@@ -66,7 +88,7 @@
       };
       for (let i = a; i < z; i++) {
         const x = (lv.pts[2 * i] - left) * S, y = (lv.pts[2 * i + 1] - top) * S;
-        const code = (x < -50 ? 1 : x > W + 50 ? 2 : 0) | (y < -50 ? 4 : y > H + 50 ? 8 : 0);
+        const code = (x < -50 ? 1 : x > BW + 50 ? 2 : 0) | (y < -50 ? 4 : y > BH + 50 ? 8 : 0);
         if (code && mask & code && i < z - 1) { mask &= code; pend = true; qx = x; qy = y; continue; }
         if (pend) { emit(qx, qy); pend = false; }
         else if (k > 0 && Math.abs(x - px) < 0.5 && Math.abs(y - py) < 0.5 && i < z - 1) continue;  // sub-pixel steps change nothing
@@ -75,7 +97,58 @@
       }
       p.closePath();
     }
-    return p;
+    return { path: p, left, top, right, bottom };
+  }
+
+  function paintTile(tx: number, ty: number, tz: number): HTMLCanvasElement {
+    // painted with a gutter of GUT px of real ground on every side: a scaled tile then samples its neighbour's
+    // colours at the edge, not nothing, and no seam shows
+    const td = tileDpr, c = document.createElement("canvas"), side = TILE + 2 * GUT;
+    c.width = c.height = Math.round(side * td);
+    const tctx = c.getContext("2d")!;
+    tctx.setTransform(td, 0, 0, td, 0, 0);
+    const band = Math.floor(ty / SKY_BAND), oy = (ty - band * SKY_BAND) * TILE - GUT, BH = SKY_BAND * TILE;
+    const brush: Brush = { ctx: tctx, dpr: td, W: side, H: side, view: tileView(tx, ty, tz), pal, sky: band % 2 ? [BH - oy, -oy] : [-oy, BH - oy] };
+    const paint = MAP[technique(look).map];
+    paint.sea(brush);
+    if (land) {
+      const S = worldSize(tz), x0 = (tx * TILE) / S, y0 = (ty * TILE) / S, coast = coastFor(tz, x0, y0, x0 + TILE / S, y0 + TILE / S);
+      const lp = new Path2D(), k = 2 ** (tz - coast.z);
+      lp.addPath(coast.path, new DOMMatrix([k, 0, 0, k, (coast.left - x0) * S + GUT, (coast.top - y0) * S + GUT]));
+      paint.land(brush, lp);
+    }
+    return c;
+  }
+
+  const blit = (ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, t: TileSpot) =>
+    ctx.drawImage(c, GUT * tileDpr, GUT * tileDpr, TILE * tileDpr, TILE * tileDpr, t.x, t.y, t.w, t.h);
+
+  /** Draws the ground under the view; false when tiles are still missing (the caller draws again next frame). */
+  function ground(ctx: CanvasRenderingContext2D): boolean {
+    ctx.fillStyle = pal.water; ctx.fillRect(0, 0, W, H);
+    const tz = tileZoom(view.z), spots = tilesFor(view, W, H, tz, dpr), key = (z: number, x: number, y: number) => `${z}/${x}/${y}`;
+    const missing = spots.filter(t => !tiles.has(key(tz, t.tx, t.ty)));
+    // a zoom step with tiles still to paint: the last complete step stands in under it
+    if (missing.length && shownTz !== tz && !Number.isNaN(shownTz))
+      for (const t of tilesFor(view, W, H, shownTz, dpr)) { const old = tiles.get(key(shownTz, t.tx, t.ty)); if (old) blit(ctx, old.cv, t); }
+    // paint missing tiles for up to 8 ms (one at least), the middle of the screen first; all of them when nothing
+    // stands in yet (the map just opened), so it never appears in pieces
+    const t0 = performance.now(), budget = Number.isNaN(shownTz) ? Infinity : 8;
+    missing.sort((a, b) => Math.hypot(a.x + a.w / 2 - W / 2, a.y + a.h / 2 - H / 2) - Math.hypot(b.x + b.w / 2 - W / 2, b.y + b.h / 2 - H / 2));
+    let left = missing.length;
+    for (const t of missing) {
+      if (left < missing.length && performance.now() - t0 > budget) break;
+      tiles.set(key(tz, t.tx, t.ty), { cv: paintTile(t.tx, t.ty, tz), used: frame }); left--;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1;
+    ctx.imageSmoothingQuality = "medium";
+    for (const t of spots) { const k = tiles.get(key(tz, t.tx, t.ty)); if (k) { k.used = frame; blit(ctx, k.cv, t); } }
+    if (!left) shownTz = tz;
+    if (tiles.size > TILES_KEPT) {
+      const old = [...tiles.entries()].sort((a, b) => a[1].used - b[1].used);
+      for (const [k] of old.slice(0, tiles.size - TILES_KEPT)) tiles.delete(k);
+    }
+    return !left;
   }
 
   function draw() {
@@ -85,11 +158,10 @@
     const ctx = cv.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
-    // sea and land in the technique of the style on screen (lib/map-paint.ts)
+    frame++;
+    // sea and land in the technique of the style on screen (lib/map-paint.ts), from tiles
+    const complete = ground(ctx);
     const brush: Brush = { ctx, dpr, W, H, view, pal }, paint = MAP[technique(look).map];
-    paint.sea(brush);
-    const lp = landPath();
-    if (lp) paint.land(brush, lp);
     // the photos
     hits = [];
     const taken: Box[] = [];
@@ -140,6 +212,7 @@
       const R = bouquetRadius(selected.n);
       paint.selection(brush, sx, sy, R);
     }
+    if (!complete) redraw();
     cv.dataset.ms = (performance.now() - t0).toFixed(2); cv.dataset.n = String(hits.length); cv.dataset.view = `${view.cx.toFixed(6)},${view.cy.toFixed(6)},${view.z.toFixed(2)}`;
   }
 
@@ -212,7 +285,7 @@
   $effect(() => {
     let dead = false;
     api<MapOut>("/api/map").then(m => { if (dead) return; pts = toPoints(m); total = m.ids.length; fitted = touched; redraw(); }).catch(() => { if (!dead) total = 0; });
-    fetch("/geo/land.bin").then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => { if (dead) return; land = openLand(b); redraw(); }).catch(() => {});
+    fetch("/geo/land.bin").then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => { if (dead) return; land = openLand(b); forget(); redraw(); }).catch(() => {});
     return () => { dead = true; };
   });
   $effect(() => { places; redraw(); });
@@ -222,13 +295,14 @@
       const r = wrap!.getBoundingClientRect(); dpr = Math.min(3, window.devicePixelRatio || 1);
       const w = Math.round(r.width), h = Math.round(r.height);
       if (w === W && h === H && cv!.width === Math.round(w * dpr)) return;
+      if (Math.min(dpr, 2) !== tileDpr) { tileDpr = Math.min(dpr, 2); forget(); }
       W = w; H = h; cv!.width = Math.round(W * dpr); cv!.height = Math.round(H * dpr);
       if (fitted && !touched) fitted = false;       // a view nobody moved follows the box
       else if (fitted) view = clampView(view, W, H);
       redraw();
     };
     const ro = new ResizeObserver(size); ro.observe(wrap);
-    const light = () => { readPalette(); redraw(); };
+    const light = () => { readPalette(); forget(); redraw(); };
     const mo = new MutationObserver(light); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-light", "data-theme", "class"] });
     const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener("change", light);
     cv.addEventListener("wheel", wheel, { passive: false });

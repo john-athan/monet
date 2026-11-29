@@ -4,8 +4,10 @@
 import type { Technique } from "../../shared/styles";
 import { eachDab, gridLevel, worldSize, hash, rnd, bouquet, type View } from "./map";
 
-/** What a painter draws with: the canvas, its size in CSS pixels, the view and the map colours (--k-* and two UI tokens) */
-export interface Brush { ctx: CanvasRenderingContext2D; dpr: number; W: number; H: number; view: View; pal: Record<string, string> }
+/** What a painter draws with: the canvas, its size in CSS pixels, the view and the map colours (--k-* and two UI tokens).
+ *  `sky` is where a top to bottom gradient over the land starts and ends, in the canvas's px: a tile is a piece of a
+ *  taller band (map.ts, SKY_BAND), and a band that runs bottom to top has start below end. */
+export interface Brush { ctx: CanvasRenderingContext2D; dpr: number; W: number; H: number; view: View; pal: Record<string, string>; sky?: [number, number] }
 export interface MapTechnique {
   sea(b: Brush): void;
   land(b: Brush, land: Path2D): void;
@@ -153,7 +155,7 @@ export const MAP: Record<Technique["map"], MapTechnique> = {
     sea: b => sea(b, "still"),
     land(b, lp) {
       const { ctx, pal, W, H, view, dpr } = b;
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      const [s0, s1] = b.sky ?? [0, H], sky = ctx.createLinearGradient(0, s0, 0, s1);
       sky.addColorStop(0, pal.g1); sky.addColorStop(0.6, pal.land); sky.addColorStop(1, pal.g2);
       ctx.fillStyle = sky; ctx.fill(lp, "evenodd");
       ctx.save(); ctx.clip(lp, "evenodd");
