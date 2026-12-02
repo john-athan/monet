@@ -54,6 +54,8 @@ intact.
 Monet is for people who trust each other, on a server one of them runs. There are no passwords and no mail:
 everyone signs in with a passkey, and new people arrive by a link that works once.
 
+The server calls `vipsthumbnail` and `ffmpeg`, so libvips and ffmpeg must be installed.
+
 ```sh
 cd app && bun install && bun run build.ts
 MONET_ORIGIN=https://photos.example MONET_SETUP_TOKEN=<long random string> bun server/main.ts
@@ -65,9 +67,9 @@ MONET_ORIGIN=https://photos.example MONET_SETUP_TOKEN=<long random string> bun s
    The proxy must set `X-Forwarded-For` and overwrite what the client sent.
 2. `MONET_SETUP_TOKEN` is a long random string you choose; without it nobody can make the first account. Opening `https://<host>/setup#<token>` makes the first account,
    an admin.
-3. Invite from *Haushalt*, or `monet invite <name>` on the server. Send the link over a messenger.
+3. Invite from *Haushalt*, or `monet invite <name>` on the server (from a checkout: `bun server/main.ts invite <name>`). Send the link over a messenger.
 4. A lost phone: an admin taps *Neuer Passkey* next to the person. A locked-out last admin runs
-   `monet reset-passkeys <name>` on the server.
+   `monet reset-passkeys <name>` on the server (`bun server/main.ts reset-passkeys <name>` from a checkout).
 
 The contract every part builds against is [`docs/spec.md`](docs/spec.md); accounts are in
 [`app/docs/accounts.md`](app/docs/accounts.md), the in-browser models in [`app/docs/ml.md`](app/docs/ml.md).

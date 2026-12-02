@@ -144,9 +144,11 @@
     ctx.imageSmoothingQuality = "medium";
     for (const t of spots) { const k = tiles.get(key(tz, t.tx, t.ty)); if (k) { k.used = frame; blit(ctx, k.cv, t); } }
     if (!left) shownTz = tz;
-    if (tiles.size > TILES_KEPT) {
+    // never fewer than the view needs twice over: on a wide screen a smaller cache drops tiles it just drew and repaints them every frame
+    const keep = Math.max(TILES_KEPT, 2 * spots.length);
+    if (tiles.size > keep) {
       const old = [...tiles.entries()].sort((a, b) => a[1].used - b[1].used);
-      for (const [k] of old.slice(0, tiles.size - TILES_KEPT)) tiles.delete(k);
+      for (const [k] of old.slice(0, tiles.size - keep)) tiles.delete(k);
     }
     return !left;
   }

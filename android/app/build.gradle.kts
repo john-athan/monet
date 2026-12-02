@@ -12,7 +12,8 @@ val releaseKeys = File(System.getProperty("user.home"), ".config/monet-android/k
 
 android {
     namespace  = "dev.kaleve.monet"
-    compileSdk = 37
+    // androidx.compose 1.13 needs API 37 minor 1; targetSdk stays where the app was tested
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "dev.kaleve.monet"
@@ -56,7 +57,7 @@ android {
 }
 
 dependencies {
-    val bom = platform("androidx.compose:compose-bom:2026.09.00")
+    val bom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(bom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")

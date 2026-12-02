@@ -120,6 +120,10 @@ describe("face clustering", () => {
     expect(ppl.storeFaces(1, i, [face(0, 3), face(50, 3)])).toBe(0);
     expect(db.query("SELECT count(*) AS n FROM face WHERE item_id = ?").get(i)).toEqual({ n: 1 });
   });
+  test("a null entry among the faces is skipped, the others are stored", () => {
+    const i = item({ at: ++n });
+    expect(ppl.storeFaces(1, i, [null as any, face(0, 6)])).toBe(1);
+  });
   test("people: unnamed groups need two faces; naming moves a person to the named list", () => {
     const a = personOf(add(0, 4)); add(2, 4); add(300, 5); // one stray face elsewhere
     const out = ppl.people(1);

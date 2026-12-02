@@ -56,6 +56,7 @@ export function storeFaces(owner: number, itemId: number, faces: IndexFace[]): n
   const inPhoto = new Set<number>();
   db.transaction(() => {
     for (const f of faces.slice(0, 50)) {
+      if (!f || typeof f !== "object") continue; // a null entry would throw and drop the whole batch as a 500
       const vec = decodeVec(f.vec, 128);
       const ok = [f.x, f.y, f.w, f.h].every(v => Number.isFinite(v) && v >= -0.01 && v <= 1.01) && f.w > 0 && f.h > 0;
       if (!vec || !ok) continue;
