@@ -98,7 +98,8 @@ final class Uploader: @unchecked Sendable {
                 result = try await api.put(sha: j.sha, offset: offset, total: j.size, name: j.name,
                                            mtimeMs: j.mtimeMs, source: j.source, chunk: data)
                 transportFailures = 0
-            } catch let e as ApiError where (400..<500).contains(e.status) {
+            } catch let e as ApiError where (400..<500).contains(e.status) || e.status == 507 {
+                // 507: the server's disk is nearly full. Stop this file now; the next run tries it again.
                 throw e
             } catch {
                 transportFailures += 1

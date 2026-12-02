@@ -1,7 +1,7 @@
 // Chunked, resumable upload. The client PUTs consecutive chunks to /api/upload/<sha256>; the server appends them to
 // $MONET_DATA/up/<sha256>.part and answers with how much it holds. An offset that is not that size is a 409 with the
 // real size, which is how a client resumes after a dropped connection. The last chunk triggers the hash check and ingest.
-import { closeSync, existsSync, ftruncateSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, writeSync } from "node:fs";
+import { closeSync, existsSync, ftruncateSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statfsSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { db } from "./db";
 import { isTextName, sniffAudio, sniffDoc, sniffKnown, type DocType } from "./docsniff";
@@ -17,6 +17,12 @@ export const CHUNK_MAX = 32 * 1024 * 1024;
 const TOTAL_MAX = 8 * 1024 ** 3;
 const SHA = /^[0-9a-f]{64}$/;
 const busy = new Set<string>(); // one writer per file at a time
+
+/** Free space an upload must leave on the disk. The laptop's 256 GB disk is shared with anzeiger and peppermint and no
+ *  disk will be bought, so one large upload may not fill it: the other services need room for their databases and logs. */
+export const DISK_RESERVE = Number(process.env.MONET_DISK_RESERVE ?? 10 * 1024 ** 3);
+/** Bytes available to this process on the disk that holds the upload parts. A seam so tests need no full disk. */
+export const disk = { free: (): number => { const s = statfsSync(join(DATA, "up")); return s.bavail * s.bsize; } };
 
 const partPath = (sha: string) => join(DATA, "up", `${sha}.part`);
 
@@ -115,6 +121,8 @@ export async function putChunk(req: Request, p: Principal, sha: string): Promise
     if (have > 0 && have >= total) { await drain(req); return await finish(p, sha, part, have, url); }
     if (offset !== have) { await drain(req); return fail(409, "Der Offset passt nicht.", { received: have }); }
     if (offset === 0 && len === 0) return fail(400, "Die Datei ist leer.");
+    // before the first byte of this chunk is written: the part stays as it is, so the client sends the same chunk again later
+    if (disk.free() - len < DISK_RESERVE) { await drain(req); return fail(507, "Auf dem Server ist zu wenig Speicherplatz frei.", { received: have }); }
 
     // append the body; if the connection drops half-way the partial bytes stay and the client learns the size from the next 409
     const fd = openSync(part, "a");

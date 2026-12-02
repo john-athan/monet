@@ -63,7 +63,7 @@ class Engine(
                     val r = try {
                         api.putChunk(sha, c.offset, total, l.name, l.modified, c.length, fin) { n ->
                             sent += n; onPart((c.offset + sent).toFloat() / total)
-                        }.also { if (it.status >= 500) throw IOException("status ${it.status}") }  // tunnel or server hiccup
+                        }.also { if (it.status >= 500 && it.status != 507) throw IOException("status ${it.status}") }  // tunnel or server hiccup; 507 (disk full) skips this file until the next run
                     } catch (e: Unauthorized) {
                         throw e
                     } catch (e: IOException) {

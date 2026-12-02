@@ -55,6 +55,7 @@ Monet is for people who trust each other, on a server one of them runs. There ar
 everyone signs in with a passkey, and new people arrive by a link that works once.
 
 The server calls `vipsthumbnail` and `ffmpeg`, so libvips and ffmpeg must be installed.
+The server refuses an upload chunk with a 507 while that would leave less than 10 GiB free on its data disk, so a large upload cannot fill a disk that other services share (`MONET_DISK_RESERVE`, in bytes, changes the limit).
 
 ```sh
 cd app && bun install && bun run build.ts

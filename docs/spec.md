@@ -37,7 +37,7 @@ rejects them). German strings follow the design canvas wording exactly where a s
 - Bun, `Bun.serve`, `bun:sqlite` (WAL), compiled to one binary like peppermint (`bun build --compile`).
 - Env: `PORT` (4320), `HOST`, `MONET_ORIGIN` (https://monet.kaleve.dev), `MONET_DB`, `MONET_DATA`
   (thumbs, chunks, faces), `MONET_ORIGINALS` (may later be a Storage Box mount), `MONET_MODELS`,
-  `MONET_DIST`, `MONET_SETUP_TOKEN`, `MONET_GEONAMES` (path to cities15000.txt).
+  `MONET_DIST`, `MONET_SETUP_TOKEN`, `MONET_GEONAMES` (path to cities15000.txt), `MONET_DISK_RESERVE` (bytes an upload must leave free, default 10 GiB; below it a chunk is a 507).
 - System tools on the server (installed by deploy.sh via apt): `vipsthumbnail`, `vips`, `vipsheader`
   (libvips 8.16, HEIF works), `ffmpeg`/`ffprobe` for video. Called with `Bun.spawn`, one ingest at a time.
 - Memory budget: MemoryMax 400M in the unit, OOMScoreAdjust 600, CPU/IO weight 20, like peppermint.
@@ -50,7 +50,7 @@ rejects them). German strings follow the design canvas wording exactly where a s
   series, small thumbs), `m` 720 px longest side (timeline), `l` 2048 px longest side (viewer; also the
   viewable form of HEIC). Videos: the same three from a frame at 1 s; `o` serves the original with Range.
 - Upload chunks: `$MONET_DATA/up/<sha256>.part`. A part untouched for 24 hours is removed (at start and every 6
-  hours); its client starts that file over.
+  hours); its client starts that file over. A chunk that would leave less than the reserve free on that disk is refused with 507 and the part stays as it is; the client stops that file and retries on its next run.
 
 ## Data model (SQLite, migrations appended to a list in server/db.ts)
 
