@@ -20,7 +20,11 @@ class FakeBackend(var row: Row, val data: Map<Int, ByteArray> = emptyMap()) : Ba
     override fun pdfPages(i: Int) = if (i == 1) listOf(595 to 842, 842 to 595) else null
     override fun pdfPage(i: Int, p: Int, w: Int) = if (i == 1 && p < 2) byteArrayOf(9).also { log += "page $i $p $w" } else null
     override val actions = object : Actions {
-        override fun close() = Act.ok().also { log += "close" }
+        override fun close(force: Boolean) = Act.ok().also { log += "close $force" }
+        override fun rename(i: Int, name: String) = Act.ok("i" to i).also { log += "rename $i $name" }
+        override fun duplicate(i: Int) = Act.ok("i" to i + 1).also { log += "duplicate $i" }
+        override fun trash(i: Int) = Act.ok("i" to i).also { log += "trash $i" }
+        override fun imageSave(i: Int, p: ImageSave) = Act.ok("i" to i).also { log += "imagesave $i ${p.rot} ${p.copy}" }
         override fun upload(i: Int) = Act.ok("url" to "https://x/foto/$i").also { log += "upload $i" }
         override fun edit(i: Int) = Act.ok().also { log += "edit $i" }
         override fun widen() = Act.ok("pending" to true).also { log += "widen" }
@@ -46,8 +50,8 @@ class RouterTest {
         assertEquals(Req.Thumb(2, 256), parseRequest("/f/2/thumb", "w=256"))
         assertEquals(Req.PdfInfo(1), parseRequest("/f/1/pdf", null))
         assertEquals(Req.PdfPage(1, 4, 900), parseRequest("/f/1/pdf/4", "w=900"))
-        assertEquals(Req.ActReq("upload", 2), parseRequest("/act/upload", "i=2"))
-        assertEquals(Req.ActReq("close", -1), parseRequest("/act/close", null))
+        assertEquals(Req.ActReq("upload", 2, mapOf("i" to "2")), parseRequest("/act/upload", "i=2"))
+        assertEquals(Req.ActReq("close", -1, emptyMap()), parseRequest("/act/close", null))
     }
 
     @Test fun badPathsAreNotFound() {
@@ -109,8 +113,8 @@ class RouterTest {
 
     @Test fun rowShape() {
         assertEquals(
-            "{\"items\":[{\"i\":0,\"name\":\"a.jpg\",\"size\":10,\"mtime\":111},{\"i\":1,\"name\":\"b \\\"x\\\".pdf\",\"size\":20,\"mtime\":222}," +
-                "{\"i\":2,\"name\":\"c.txt\",\"size\":100,\"mtime\":0}],\"start\":1,\"folder\":null,\"canWiden\":true}",
+            "{\"items\":[{\"i\":0,\"name\":\"a.jpg\",\"size\":10,\"mtime\":111,\"w\":false},{\"i\":1,\"name\":\"b \\\"x\\\".pdf\",\"size\":20,\"mtime\":222,\"w\":false}," +
+                "{\"i\":2,\"name\":\"c.txt\",\"size\":100,\"mtime\":0,\"w\":false}],\"start\":1,\"folder\":null,\"canWiden\":true}",
             text(r.handle("/row", null)))
         assertEquals("{\"items\":[],\"start\":0,\"folder\":\"Bilder\",\"canWiden\":false}", Row(emptyList(), 0, "Bilder", false).toJson())
         assertEquals("\"\\u0001\\u2028ä\"", jsonString("\u0001 ä"))
@@ -132,7 +136,7 @@ class RouterTest {
         assertEquals("{\"ok\":false}", text(r.handle("/act/unknown", null)))
         assertEquals("{\"ok\":false,\"message\":\"Diese Datei lässt sich nicht lesen.\"}", text(r.handle("/act/upload", "i=9")))
         assertEquals("{\"ok\":false,\"message\":\"Diese Datei lässt sich nicht lesen.\"}", text(r.handle("/act/edit", null)))
-        assertEquals(listOf("close", "widen", "upload 1", "edit 2"), b.log)
+        assertEquals(listOf("close false", "widen", "upload 1", "edit 2"), b.log)
         assertEquals("{\"ok\":false,\"message\":\"Dieses Gerät ist nicht mit Monet verbunden.\"}", Act.no("Dieses Gerät ist nicht mit Monet verbunden.").toJson())
     }
 }

@@ -2,6 +2,7 @@ package dev.kaleve.monet.viewer
 
 import android.annotation.SuppressLint
 import android.content.ClipData
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
@@ -36,9 +37,25 @@ class ViewerActivity : ComponentActivity() {
     private lateinit var files: FileAccess
     private lateinit var library: Library
     private lateinit var router: Router
+    private lateinit var editor: Editor
     private val webApp by lazy { WebApp(this) }
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) granted(tree) }
+
+    private val creator = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val uri = if (r.resultCode == Activity.RESULT_OK) r.data?.data else null
+        thread(name = "viewer-create") {
+            val ok = editor.finishPending(uri)
+            runOnUiThread { if (ok && !isDestroyed) web.evaluateJavascript("window.monetViewer && window.monetViewer.reload()", null) }
+        }
+    }
+
+    private val host = object : EditorHost {
+        override fun launchCreate(name: String, mime: String) {
+            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name)
+            runOnUiThread { try { creator.launch(i) } catch (_: Exception) { editor.finishPending(null) } }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,6 +65,10 @@ class ViewerActivity : ComponentActivity() {
         files = FileAccess(this)
         library = Library(this, uris)
         router = Router(Bridge())
+        editor = Editor(this, library, host)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = askClose()
+        })
 
         // a debug build can be inspected (timings, console); a release build never
         WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
@@ -60,6 +81,7 @@ class ViewerActivity : ComponentActivity() {
             settings.domStorageEnabled = true
             settings.safeBrowsingEnabled = false
             webViewClient = Client()
+            addJavascriptInterface(MonetAndroid(editor), "monetAndroid")
         }
         // Edge to edge is the default at this target: the page sits between the system bars instead of under them.
         val root = FrameLayout(this)
@@ -85,6 +107,7 @@ class ViewerActivity : ComponentActivity() {
     override fun onDestroy() {
         if (::web.isInitialized) { (web.parent as? ViewGroup)?.removeView(web); web.destroy() }
         if (::files.isInitialized) files.close()
+        if (::editor.isInitialized) editor.close()
         webApp.close()
         super.onDestroy()
     }
@@ -105,11 +128,18 @@ class ViewerActivity : ComponentActivity() {
     // ---- the folder grant
 
     private fun granted(tree: Uri) {
-        try { contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) {}
+        // the picker's own grant: write too when the provider gave it, so the folder's files can be edited; read otherwise
+        try { contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        catch (_: SecurityException) { try { contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) {} }
         thread(name = "viewer-widen") {
             val ok = library.widenTo(tree)
             runOnUiThread { if (ok && !isDestroyed) web.evaluateJavascript("monetViewer.reload()", null) }
         }
+    }
+
+    /** Back and `/act/close`: the page may refuse (unsaved changes) by answering false; anything else closes. */
+    private fun askClose() {
+        web.evaluateJavascript("window.monetViewer && window.monetViewer.closing()") { r -> if (r != "false" && !isFinishing) finish() }
     }
 
     // ---- the page and its requests
@@ -145,7 +175,11 @@ class ViewerActivity : ComponentActivity() {
     }
 
     private inner class Acts : Actions {
-        override fun close(): Act { runOnUiThread { finish() }; return Act.ok() }
+        override fun close(force: Boolean): Act { runOnUiThread { if (force) finish() else askClose() }; return Act.ok() }
+        override fun rename(i: Int, name: String) = editor.rename(i, name)
+        override fun duplicate(i: Int) = editor.duplicate(i)
+        override fun trash(i: Int) = editor.trash(i)
+        override fun imageSave(i: Int, p: ImageSave) = editor.imageSave(i, p)
 
         override fun widen(): Act {
             if (!library.row().canWiden) return Act.no(getString(R.string.viewer_widen_fehler))

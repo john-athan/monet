@@ -3,7 +3,7 @@ package dev.kaleve.monet.viewer
 // How a row is made, apart from where the bytes come from: pure, so the tests can feed it a fake folder.
 
 /** One entry of a folder listing. */
-data class Child(val name: String, val size: Long, val mtime: Long, val isDir: Boolean, val ref: Any? = null)
+data class Child(val name: String, val size: Long, val mtime: Long, val isDir: Boolean, val ref: Any? = null, val writable: Boolean = false)
 
 /** "Bild 2" before "Bild 10": digit runs compare as numbers, the rest case-insensitive. */
 fun naturalCompare(a: String, b: String): Int {
@@ -39,7 +39,7 @@ val naturalOrder: Comparator<String> = Comparator { a, b -> naturalCompare(a, b)
 fun folderRow(children: List<Child>, folderName: String, openedName: String, openedSize: Long): Row {
     val files = children.filter { !it.isDir && (!it.name.startsWith(".") || it.name == openedName && it.size == openedSize) }
         .sortedWith { a, b -> naturalCompare(a.name, b.name) }
-    val items = files.map { Item(it.name, it.size, it.mtime, it.ref) }
+    val items = files.map { Item(it.name, it.size, it.mtime, it.ref, it.writable) }
     val at = files.indexOfFirst { it.name == openedName && it.size == openedSize }.takeIf { it >= 0 }
         ?: files.indexOfFirst { it.name == openedName }.takeIf { it >= 0 } ?: 0
     return Row(items, at, folderName, false)

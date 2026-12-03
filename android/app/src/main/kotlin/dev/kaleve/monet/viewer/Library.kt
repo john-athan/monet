@@ -2,7 +2,10 @@ package dev.kaleve.monet.viewer
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -18,6 +21,10 @@ private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
 class Library(private val ctx: Context, private val uris: List<Uri>) {
     private val cr: ContentResolver = ctx.contentResolver
     @Volatile private var current: Row? = null
+
+    /** The folder the row is made from, when it is one granted as a tree: where siblings and file actions live. */
+    private class Grant(val tree: Uri, val folderId: String, val writable: Boolean)
+    @Volatile private var grant: Grant? = null
 
     fun row(): Row = current ?: synchronized(this) { current ?: build().also { current = it } }
 
@@ -77,16 +84,56 @@ class Library(private val ctx: Context, private val uris: List<Uri>) {
     private fun fromTree(tree: Uri, fileDocId: String?, opened: Item): Row? {
         val treeId = DocumentsContract.getTreeDocumentId(tree)
         val folder = if (fileDocId == null) treeId else DocIds.folderFor(treeId, fileDocId)
-        val kids = children(tree, folder) ?: return null
-        val name = name(DocumentsContract.buildDocumentUriUsingTree(tree, folder)) ?: DocIds.nameOf(folder)
-        return folderRow(kids, name, opened.name, opened.size).takeIf { it.items.isNotEmpty() }
+        return listFolder(tree, folder, opened.name, opened.size, allowEmpty = false)
     }
 
-    private fun children(tree: Uri, folderId: String): List<Child>? = try {
+    private fun listFolder(tree: Uri, folder: String, openedName: String, openedSize: Long, allowEmpty: Boolean): Row? {
+        val writable = treeWritable(tree)
+        val kids = children(tree, folder, writable) ?: return null
+        val name = name(DocumentsContract.buildDocumentUriUsingTree(tree, folder)) ?: DocIds.nameOf(folder)
+        val row = folderRow(kids, name, openedName, openedSize).takeIf { allowEmpty || it.items.isNotEmpty() } ?: return null
+        grant = Grant(tree, folder, writable)
+        return row
+    }
+
+    private fun treeWritable(tree: Uri): Boolean = cr.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
+
+    /** The folder's document Uri when the row is a granted folder with write access: siblings and file actions need it. */
+    fun writableFolder(): Uri? = grant?.takeIf { it.writable }?.let { DocumentsContract.buildDocumentUriUsingTree(it.tree, it.folderId) }
+
+    /** Every name in the folder (hidden files and subfolders too), for clashes; null without a granted folder. */
+    fun names(): Set<String>? = grant?.let { g -> children(g.tree, g.folderId, false)?.map { it.name }?.toSet() }
+
+    /** Reads the row again after a change. [focus] is the name to show; a granted folder is listed anew (it may be empty now). */
+    fun reread(focus: String?): Row {
+        val g = grant
+        val fresh = if (g != null) listFolder(g.tree, g.folderId, focus ?: "", -1, allowEmpty = true) else null
+        if (fresh != null) { current = fresh; return fresh }
+        current = null
+        return row()
+    }
+
+    /** The provider's present view of one file. */
+    fun fresh(uri: Uri): Item = item(uri)
+
+    fun displayName(uri: Uri): String? = name(uri)
+
+    // Writable: this app holds a write grant for the Uri (the sender's, or a persisted tree) and a document says it can be written.
+    private fun writableUri(uri: Uri): Boolean = try {
+        if (uri.scheme == "file") File(uri.path ?: "").canWrite()
+        else if (ctx.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != PackageManager.PERMISSION_GRANTED) false
+        else if (DocumentsContract.isDocumentUri(ctx, uri)) cr.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use {
+            it.moveToFirst() && !it.isNull(0) && it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE != 0
+        } ?: false
+        else true
+    } catch (_: Exception) { false }
+
+    private fun children(tree: Uri, folderId: String, treeWritable: Boolean): List<Child>? = try {
         val dir = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
         val cols = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_FLAGS,
         )
         val out = ArrayList<Child>()
         cr.query(dir, cols, null, null, null)?.use { c ->
@@ -94,6 +141,7 @@ class Library(private val ctx: Context, private val uris: List<Uri>) {
                 name = c.getString(1) ?: continue, size = if (c.isNull(2)) 0 else c.getLong(2), mtime = if (c.isNull(3)) 0 else c.getLong(3),
                 isDir = c.getString(4) == DocumentsContract.Document.MIME_TYPE_DIR,
                 ref = DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)),
+                writable = treeWritable && !c.isNull(5) && c.getInt(5) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE != 0,
             )
         } ?: return null
         out
@@ -121,6 +169,6 @@ class Library(private val ctx: Context, private val uris: List<Uri>) {
             }
         } catch (_: Exception) { /* a provider that will not say: the descriptor below may */ }
         if (size < 0) size = try { cr.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1 } catch (_: Exception) { -1 }
-        return Item(name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Datei", size, mtime, uri)
+        return Item(name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Datei", size, mtime, uri, writableUri(uri))
     }
 }

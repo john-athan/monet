@@ -11,7 +11,7 @@ const val VIEWER_HOST = "monet.viewer"
 const val SLICE_CAP = 16L * 1024 * 1024
 
 /** One file of the row. [ref] is whatever the platform needs to open it (a Uri); it never reaches the page. */
-data class Item(val name: String, val size: Long, val mtime: Long, val ref: Any? = null)
+data class Item(val name: String, val size: Long, val mtime: Long, val ref: Any? = null, val w: Boolean = false)
 
 /** The files to move through. [start] is shown first, [folder] is the folder's name for a folder row. */
 data class Row(val items: List<Item>, val start: Int, val folder: String?, val canWiden: Boolean)
@@ -46,7 +46,12 @@ data class Act(val ok: Boolean, val message: String? = null, val fields: List<Pa
 
 /** What the activity does for the actions that need a platform. All may block (upload does). */
 interface Actions {
-    fun close(): Act
+    /** [force]: finish now; else ask the page (`monetViewer.closing()`) first. */
+    fun close(force: Boolean): Act
+    fun rename(i: Int, name: String): Act
+    fun duplicate(i: Int): Act
+    fun trash(i: Int): Act
+    fun imageSave(i: Int, p: ImageSave): Act
     fun upload(i: Int): Act
     fun edit(i: Int): Act
     fun widen(): Act
@@ -74,7 +79,7 @@ sealed interface Req {
     data class Thumb(val i: Int, val w: Int) : Req
     data class PdfInfo(val i: Int) : Req
     data class PdfPage(val i: Int, val p: Int, val w: Int) : Req
-    data class ActReq(val name: String, val i: Int) : Req
+    data class ActReq(val name: String, val i: Int, val args: Map<String, String> = emptyMap()) : Req
     data object NotFound : Req
 }
 
@@ -123,7 +128,7 @@ fun parseRequest(path: String, query: String?): Req {
             val i = index(seg[1]); val p = index(seg[3])
             if (i == null || p == null) Req.NotFound else Req.PdfPage(i, p, width(q, DEFAULT_PAGE_W))
         }
-        seg.size == 2 && seg[0] == "act" && seg[1].isNotEmpty() -> Req.ActReq(seg[1], q["i"]?.toIntOrNull() ?: -1)
+        seg.size == 2 && seg[0] == "act" && seg[1].isNotEmpty() -> Req.ActReq(seg[1], q["i"]?.toIntOrNull() ?: -1, q)
         else -> Req.NotFound
     }
 }
@@ -159,7 +164,7 @@ class Router(private val b: Backend) {
         is Req.Thumb -> withItem(req.i) { b.thumb(req.i, req.w)?.let { Reply.bytes(it.mime, it.bytes) } ?: Reply.notFound() }
         is Req.PdfInfo -> withItem(req.i) { b.pdfPages(req.i)?.let { Reply.json(pdfJson(it)) } ?: Reply.notFound() }
         is Req.PdfPage -> withItem(req.i) { b.pdfPage(req.i, req.p, req.w)?.let { Reply.bytes("image/jpeg", it) } ?: Reply.notFound() }
-        is Req.ActReq -> Reply.json(act(req.name, req.i).toJson())
+        is Req.ActReq -> Reply.json(act(req.name, req.i, req.args).toJson())
     }
 
     private inline fun withItem(i: Int, f: (Item) -> Reply): Reply {
@@ -167,15 +172,21 @@ class Router(private val b: Backend) {
         return if (i in items.indices) f(items[i]) else Reply.notFound()
     }
 
-    fun act(name: String, i: Int): Act = when (name) {
+    fun act(name: String, i: Int, args: Map<String, String> = emptyMap()): Act = when (name) {
         "ready" -> Act.ok()
-        "close" -> b.actions.close()
+        "close" -> b.actions.close(args["force"] == "1")
+        "rename" -> withIndex(i) { b.actions.rename(i, (args["name"] ?: "").trim().takeIf { validName(it) } ?: return@withIndex Act.no(Msg.BAD_NAME)) }
+        "duplicate" -> withIndex(i) { b.actions.duplicate(i) }
+        "trash" -> withIndex(i) { b.actions.trash(i) }
+        "imagesave" -> withIndex(i) { parseImageSave(args)?.let { b.actions.imageSave(i, it) } ?: Act.no(Msg.BAD_IMAGE) }
         "widen" -> b.actions.widen()
         "upload" -> if (b.row().items.indices.contains(i)) b.actions.upload(i) else Act.no(MSG_UNREADABLE)
         "edit" -> if (b.row().items.indices.contains(i)) b.actions.edit(i) else Act.no(MSG_UNREADABLE)
         "preview", "reveal" -> Act.unsupported
         else -> Act.unsupported
     }
+
+    private inline fun withIndex(i: Int, f: () -> Act): Act = if (i in b.row().items.indices) f() else Act.no(MSG_UNREADABLE)
 
     companion object {
         const val OCTET = "application/octet-stream"
@@ -211,7 +222,7 @@ fun Row.toJson(): String = buildString {
     items.forEachIndexed { i, it ->
         if (i > 0) append(',')
         append("{\"i\":").append(i).append(",\"name\":").append(jsonString(it.name))
-            .append(",\"size\":").append(it.size).append(",\"mtime\":").append(it.mtime).append('}')
+            .append(",\"size\":").append(it.size).append(",\"mtime\":").append(it.mtime).append(",\"w\":").append(it.w).append('}')
     }
     append("],\"start\":").append(start).append(",\"folder\":").append(folder?.let { jsonString(it) } ?: "null")
         .append(",\"canWiden\":").append(canWiden).append('}')
