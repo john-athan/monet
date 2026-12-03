@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-03
+
 ### Fixed
 - The Homebrew formula builds: the pairing window no longer uses SwiftUI's @State, a macro whose plugin only Xcode has
   since the macOS 27 SDK, so 0.2.0 failed with the Command Line Tools alone.
