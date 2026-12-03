@@ -4,9 +4,9 @@ import SwiftUI
 struct PairingView: View {
     @ObservedObject var engine: Engine
     var onDone: () -> Void = {}
-    @State private var server = "https://monet.kaleve.dev"
-    @State private var code = ""
-    @State private var busy = false
+    // A model object, not @State: since the macOS 27 SDK @State is a macro, and its plugin ships only with Xcode,
+    // so a build with the Command Line Tools alone (Homebrew's) fails on it. @StateObject is a plain property wrapper.
+    @StateObject private var form = PairingForm()
 
     var body: some View {
         let p = engine.style.palette(engine.light)
@@ -19,14 +19,14 @@ struct PairingView: View {
                 .foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Server").foregroundStyle(p.muted)
-                field($server, prompt: "https://monet.kaleve.dev", mono: false)
+                field($form.server, prompt: "https://monet.kaleve.dev", mono: false)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Code").foregroundStyle(p.muted)
-                field($code, prompt: "ABCD2345", mono: true)
-                    .onChange(of: code) { _, v in
+                field($form.code, prompt: "ABCD2345", mono: true)
+                    .onChange(of: form.code) { _, v in
                         let c = String(v.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(8))
-                        if c != v { code = c }
+                        if c != v { form.code = c }
                     }
             }
             if let e = engine.pairingError { Text(e).foregroundStyle(p.sun) }
@@ -34,13 +34,13 @@ struct PairingView: View {
             HStack {
                 Spacer()
                 Button {
-                    busy = true
-                    Task { if await engine.pair(server: server, code: code) { onDone() }; busy = false }
+                    form.busy = true
+                    Task { if await engine.pair(server: form.server, code: form.code) { onDone() }; form.busy = false }
                 } label: {
-                    Text(busy ? "Verbindet" : "Verbinden").fontWeight(.semibold).foregroundStyle(p.onInk)
+                    Text(form.busy ? "Verbindet" : "Verbinden").fontWeight(.semibold).foregroundStyle(p.onInk)
                         .padding(.horizontal, 22).frame(height: 36).background(p.ink, in: Capsule())
                 }
-                .buttonStyle(.plain).disabled(busy || PairingCode.normalize(code) == nil)
+                .buttonStyle(.plain).disabled(form.busy || PairingCode.normalize(form.code) == nil)
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -49,7 +49,7 @@ struct PairingView: View {
         .padding(20)
         .frame(width: 380, height: 330)
         .background(p.ground)
-        .onAppear { server = engine.config.serverURL }
+        .onAppear { form.server = engine.config.serverURL }
     }
 
     private func field(_ text: Binding<String>, prompt: String, mono: Bool) -> some View {
@@ -62,6 +62,13 @@ struct PairingView: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(p.rule, lineWidth: 1))
             .autocorrectionDisabled()
     }
+}
+
+@MainActor
+final class PairingForm: ObservableObject {
+    @Published var server = "https://monet.kaleve.dev"
+    @Published var code = ""
+    @Published var busy = false
 }
 
 struct PanelHost: View {
