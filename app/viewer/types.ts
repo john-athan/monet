@@ -1,0 +1,105 @@
+// The contract between the readers (viewer/read/, pure, no DOM) and the UI (viewer/ui/). docs/viewer.md is the whole picture.
+
+/** One file of the row, as GET /row reports it. */
+export interface FileRef { i: number; name: string; size: number; mtime: number }
+export interface Row { items: FileRef[]; start: number; folder: string | null; canWiden: boolean }
+
+/** A file seen through ranged reads (GET /f/<i>?o=&l= in the UI, a Uint8Array in tests). */
+export interface Bytes {
+  size: number;
+  read(off: number, len: number): Promise<Uint8Array>;
+}
+
+export type Kind = "image" | "pdf" | "sheet" | "csv" | "docx" | "text" | "markdown" | "other";
+
+/* ---------- zip ---------- */
+// the zip entry shape the server already reads with (server/docsniff.ts, pure)
+import type { ZipEntry } from "../server/docsniff";
+export type { ZipEntry };
+export interface Zip {
+  entries: Map<string, ZipEntry>;
+  /** The entry's inflated bytes as a stream, or null when it is missing. */
+  stream(name: string): ReadableStream<Uint8Array> | null;
+  bytes(name: string): Promise<Uint8Array | null>;
+  text(name: string): Promise<string | null>;
+}
+
+/* ---------- sheets (xlsx and csv share this) ---------- */
+export interface CellStyle {
+  bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean;
+  /** '#rrggbb' */ color?: string; fill?: string;
+  align?: "left" | "center" | "right";
+  wrap?: boolean;
+}
+export interface Cell {
+  /** What the cell shows: the stored value with its number format applied. */
+  v: string;
+  /** The number behind it, when it is one (dates included). */
+  n?: number;
+  /** Index into Sheet.styles. */
+  s?: number;
+}
+export interface Sheet {
+  name: string;
+  /** Grows while loading. */
+  rows: number;
+  cols: number;
+  /** null for an empty cell. Row and column 0-based. */
+  cell(r: number, c: number): Cell | null;
+  /** CSS pixels at zoom 1. */
+  colWidth(c: number): number;
+  rowHeight(r: number): number;
+  styles: CellStyle[];
+  merges: { r0: number; c0: number; r1: number; c1: number }[];
+  frozen: { rows: number; cols: number };
+  /** True once the whole sheet has been read. */
+  done: boolean;
+  /** Set when the sheet was cut at a limit (rows, cells). */
+  truncated?: boolean;
+}
+export interface Workbook {
+  sheets: { name: string; hidden: boolean }[];
+  /** The sheet that was active when the file was saved. */
+  active: number;
+  /**
+   * Starts reading sheet `index`. `onProgress` is called with the same growing Sheet object: first after the first
+   * screenful (about 60 rows), then at most every 50 ms, and once with done = true. Resolves with the finished sheet.
+   * Loading a sheet twice returns the same Sheet.
+   */
+  load(index: number, onProgress?: (s: Sheet) => void, signal?: AbortSignal): Promise<Sheet>;
+}
+
+/* ---------- docx: the reading view ---------- */
+export interface Run {
+  text: string;
+  b?: boolean; i?: boolean; u?: boolean; s?: boolean;
+  sup?: boolean; sub?: boolean;
+  /** '#rrggbb' */ color?: string; mark?: string;
+  href?: string;
+  /** a line break inside the paragraph comes as its own run with text "\n" */
+}
+export type Block =
+  | { t: "p"; style: "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "title" | "quote" | "code"; runs: Run[];
+      /** list item: nesting level from 0 and the marker to draw ("•", "1.", "a)") */
+      list?: { level: number; marker: string };
+      align?: "left" | "center" | "right" | "justify" }
+  | { t: "table"; rows: { cells: { blocks: Block[]; span?: number }[] }[] }
+  | { t: "img"; id: string; w: number; h: number; alt?: string }
+  | { t: "break" };
+export interface DocOutlineEntry { level: number; text: string; block: number }
+export interface Doc {
+  /** Grows while loading (top level blocks only). */
+  blocks: Block[];
+  outline: DocOutlineEntry[];
+  done: boolean;
+  /** The picture behind an img block, read from the zip when asked. */
+  image(id: string): Promise<Blob | null>;
+}
+
+/* ---------- text ---------- */
+export interface TextDoc {
+  /** Grows while loading. */
+  lines: string[];
+  done: boolean;
+  truncated?: boolean;
+}

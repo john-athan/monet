@@ -2,7 +2,7 @@
 
 Monet replaces Google Photos for a household: everyone has their own library and sees everyone else's (every
 row carries `owner_id`). Beside the photos it keeps documents, sheets and slides for viewing and organising, all in
-one tree of folders, the Ablage: `app/docs/files.md` is that part of the contract. How photos, files and recordings
+one tree of folders, the Ablage: `app/docs/files.md` is that part of the contract. Files on the Mac and on Android also open locally, without an upload, in the viewer: `app/docs/viewer.md`. How photos, files and recordings
 become one library (one timeline, one search, stacks, transcripts, moments) is `app/docs/together.md`. Live at https://monet.kaleve.dev on a small server (2 vCPU, 4 GB RAM, shared with other services, which always win). The UI design is the canvas in `design/project/*.dc.html`;
 `design/project/Main.dc.html` holds the tokens. UI language is German, du-form.
 
@@ -12,6 +12,7 @@ become one library (one timeline, one search, stacks, transcripts, moments) is `
 app/        Bun server + Svelte PWA (the peppermint pattern, see ~/sideprojects/peppermint/app)
   server/   HTTP, auth, ingest, search, people, series
   client/   Svelte 5 PWA; client/lib/ml/ is the in-browser ML (worker)
+  viewer/   the local file viewer (plain TS, one viewer.html for the Mac and Android apps, app/docs/viewer.md)
   shared/   types shared by both (shared/types.ts is the API shape); shared/styles.ts is every style (Monet, Ernst,
             Magritte): tokens per light, type, the technique for each recurring element, the mark
   tools/    CLIs: fetch-models.ts, import-takeout.ts; invite, reset-passkeys and members are subcommands of the binary
@@ -23,7 +24,7 @@ android/    Kotlin + Compose uploader (Gradle wrapper, like ~/sideprojects/noniu
 design/     the design canvas
 ```
 
-The native apps are thin: backup of new photos and folders, a status screen, nothing of the gallery. They wear the
+The native apps are thin: backup of new photos and folders, a status screen, the local viewer, nothing of the gallery. They wear the
 library's style (`theme` in `/api/status`) from copies generated out of shared/styles.ts (`bun tools/styles.ts`
 writes android/.../ui/Styles.kt, mac/Sources/Panel/Styles.swift and the marks as PNGs; tests/styles.test.ts fails
 while a copy is stale). Native code switches on a technique (underline, card, sun), never on a style's name.

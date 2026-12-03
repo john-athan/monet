@@ -1,0 +1,18 @@
+// Which viewer shows a file: the table of docs/viewer.md "What is shown how", by extension, case-insensitive.
+import { extOf } from "../../server/docsniff";
+import type { Kind } from "../types";
+
+const OF: Record<string, Kind> = {};
+const put = (k: Kind, list: string) => { for (const e of list.split(" ")) OF[e] = k; };
+put("image", "jpg jpeg png gif webp avif heic heif tif tiff bmp dng cr2 cr3 nef arw raf orf rw2");
+put("pdf", "pdf");
+put("sheet", "xlsx xlsm");
+put("csv", "csv tsv");
+put("docx", "docx");
+put("markdown", "md markdown");
+put("text", "txt log json xml yaml yml toml ini conf sh py ts js swift kt go rs c h css html sql");
+
+export function kindOf(name: string): Kind {
+  const e = extOf(name.replace(/^.*[\\/]/, ""));
+  return (e && Object.hasOwn(OF, e) ? OF[e] : "other");
+}
