@@ -5,6 +5,13 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Added
+- Editing in the viewer, saved with ⌘S into the file itself: Excel and CSV (cells, formulas, rows, columns, sheets),
+  Word (text, bold, italic, underline, headings, lists, tracked changes), PDF (highlights, notes, drawing, text,
+  signature, forms, pages turned, deleted, moved, extracted, PDFs merged), images (turn, crop, straighten, shrink),
+  text and Markdown. Undo and redo, find and replace, rename, duplicate and trash from the viewer. Only what changed
+  is written: the rest of a file stays as it was.
+
 ### Fixed
 - `monet defaults set|reset` says beforehand how many times macOS will ask (once per file type), the menu asks
   first, and a type any copy of Monet already opens is not asked about again.

@@ -58,6 +58,10 @@ rest of the folder. Press G for the Lichttisch, every file of the folder at once
 you want to keep it there. On the Mac, `monet defaults set sheets` makes it the default app for a kind of file, and
 `monet defaults reset` gives each type back.
 
+It also edits them, in place and with ⌘S: cells, rows and sheets in Excel and CSV, text, headings and lists in Word,
+highlights, notes, a signature, forms and pages in a PDF, turning and cropping a photo, plain text and Markdown. Only
+what changed is written back, so a one-cell change to a large workbook leaves the rest of the file as it was.
+
 ## Run your own
 
 Monet is for people who trust each other, on a server one of them runs. There are no passwords and no mail:
