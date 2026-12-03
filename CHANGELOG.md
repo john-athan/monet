@@ -5,6 +5,10 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Fixed
+- `monet defaults set|reset` says beforehand how many times macOS will ask (once per file type), the menu asks
+  first, and a type any copy of Monet already opens is not asked about again.
+
 ## [0.2.3] - 2026-12-03
 
 ### Changed

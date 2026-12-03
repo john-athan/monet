@@ -117,9 +117,19 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
 
     @objc private func setDefault(_ sender: NSMenuItem) {
         guard let word = sender.representedObject as? String else { return }
+        let m = LiveDefaultApps.manager()
+        let groups = word == "reset" ? DefaultsGroup.allCases : (DefaultsGroup.parse(word) ?? [])
+        let n = word == "reset" ? m.pendingReset(groups) : m.pendingSet(groups)
+        guard n > 0 else { return }
+        if n > 1, let w = DefaultsManager.warning(n) {
+            let a = NSAlert()
+            a.messageText = word == "reset" ? "Standard-Apps zurückgeben?" : "Monet als Standard verwenden?"
+            a.informativeText = w
+            a.addButton(withTitle: "Weiter"); a.addButton(withTitle: "Abbrechen")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+        }
         DispatchQueue.global().async {
-            let m = LiveDefaultApps.manager()
-            if word == "reset" { m.reset(DefaultsGroup.allCases) } else if let g = DefaultsGroup.parse(word) { m.set(g) }
+            if word == "reset" { m.reset(groups) } else { m.set(groups) }
         }
     }
 

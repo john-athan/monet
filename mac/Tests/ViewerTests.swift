@@ -197,7 +197,11 @@ func runViewerTests() {
         let be = FakeDefaults()
         be.apps = ["public.image": "/System/Applications/Preview.app", "com.adobe.pdf": "/Applications/Acrobat.app"]
         let m = DefaultsManager(backend: be, memory: DefaultsMemory(url: file), ownPath: "/Apps/Monet.app")
+        Check.equal(m.pendingSet([.pdf]), 1, "one type to change, one question")
+        Check.isNil(DefaultsManager.warning(0), "no question, no warning")
         m.set([.images, .pdf])
+        Check.equal(m.pendingSet([.pdf]), 0, "already Monet's: nothing to ask")
+        Check.equal(m.pendingReset([.pdf]), 1, "reset asks once for the remembered app")
         Check.equal(be.apps["public.image"], "/Apps/Monet.app", "set")
         m.set([.images])
         Check.equal(DefaultsMemory(url: file).previous["public.image"], "/System/Applications/Preview.app", "a second set keeps the first previous app")

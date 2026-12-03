@@ -73,13 +73,39 @@ struct DefaultsManager {
         } }
     }
 
+    /// How many types `set` would change, which is how many times macOS asks: it confirms each change of a
+    /// default app in a dialog of its own, so `all` once meant about 40 dialogs nobody was told about.
+    func pendingSet(_ groups: [DefaultsGroup]) -> Int {
+        groups.flatMap(\.utis).filter { !isOwn(backend.current($0)) }.count
+    }
+
+    /// Any copy of Monet counts: Launch Services keeps the default by bundle identifier, so a build copy setting
+    /// what /Applications/Monet.app already has only asks again for nothing (it did, 41 times).
+    func isOwn(_ path: String?) -> Bool {
+        guard let path else { return false }
+        if path == ownPath { return true }
+        guard let mine = Bundle(path: ownPath)?.bundleIdentifier else { return false }
+        return Bundle(path: path)?.bundleIdentifier == mine
+    }
+
+    /// The same for `reset`: only types with a remembered app that is not the current one.
+    func pendingReset(_ groups: [DefaultsGroup]) -> Int {
+        groups.flatMap(\.utis).filter { u in memory.previous[u].map { !$0.isEmpty && backend.current(u) != $0 } ?? false }.count
+    }
+
+    /// The line said before either runs, nil when macOS will not ask at all.
+    static func warning(_ n: Int) -> String? {
+        n == 0 ? nil : n == 1 ? "macOS fragt gleich einmal nach, bitte bestätigen."
+            : "macOS fragt gleich \(n)-mal nach, einmal je Dateityp. Jede Frage bestätigen."
+    }
+
     /// Makes Monet the default for the groups and remembers each type's previous app (once: a second `set` keeps the first).
     @discardableResult
     func set(_ groups: [DefaultsGroup]) -> [String] {
         var out: [String] = []
         for u in groups.flatMap(\.utis) {
             let cur = backend.current(u)
-            if cur == ownPath { out.append("\(u): schon Monet"); continue }
+            if isOwn(cur) { out.append("\(u): schon Monet"); continue }
             if memory.previous[u] == nil { memory.remember(u, cur ?? "") }
             do { try backend.set(u, appPath: ownPath); out.append("\(u): Monet") }
             catch { out.append("\(u): nicht geändert (\(error.localizedDescription))") }

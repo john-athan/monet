@@ -33,11 +33,14 @@ func runDefaultsCLI(_ args: [String]) -> Int32 {
         guard let g = DefaultsGroup.parse(args.dropFirst().first), args.count > 1 else {
             FileHandle.standardError.write(Data("usage: monet defaults set <images|pdf|sheets|docs|text|all>\n".utf8)); return 2
         }
+        if m.pendingSet(g) == 0 { print("Monet öffnet diese Typen schon."); return 0 }
+        if let w = DefaultsManager.warning(m.pendingSet(g)) { print(w) }
         say(m.set(g)); return 0
     case "reset":
         guard let g = DefaultsGroup.parse(args.dropFirst().first) else {
             FileHandle.standardError.write(Data("usage: monet defaults reset [images|pdf|sheets|docs|text|all]\n".utf8)); return 2
         }
+        if let w = DefaultsManager.warning(m.pendingReset(g)) { print(w) }
         say(m.reset(g)); return 0
     default:
         FileHandle.standardError.write(Data("usage: monet defaults [set <group>|reset [group]]\n".utf8)); return 2
