@@ -67,7 +67,9 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
         var logActions = false
     }
 
-    let row: ViewerRow
+    var row: ViewerRow { router.row }
+    private let router: ViewerRouter
+    private var closeConfirmed = false
     let window: NSWindow
     let webView: ViewerWebView
     private let container = ViewerContainer()
@@ -83,12 +85,13 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
     private(set) var isReady = false
 
     init(row: ViewerRow, options: Options, api: @escaping () -> Api?) {
-        self.row = row; self.options = options; self.api = api
+        self.options = options; self.api = api
         current = row.start; panelIndex = row.start
         let services = SystemViewerServices()
         let router = ViewerRouter(row: row, services: services) {
             Bundle.main.url(forResource: "viewer", withExtension: "html").flatMap { try? Data(contentsOf: $0) }
         }
+        self.router = router
         handler = ViewerSchemeHandler(router: router)
         let cfg = WKWebViewConfiguration()
         cfg.setURLSchemeHandler(handler, forURLScheme: ViewerSchemeHandler.scheme)
@@ -108,6 +111,7 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
         }
         super.init()
         services.handler = self
+        router.onChange = { [weak self] in DispatchQueue.main.async { self?.rowChanged() } }
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.title = row.items[row.start].name
@@ -147,7 +151,11 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
             isReady = true; onReady?()
             return ["ok": true]
         case "close":
-            DispatchQueue.main.async { [weak self] in self?.window.close() }
+            let force = params["force"] == "1"
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if force { self.closeConfirmed = true; self.window.close() } else { self.requestClose() }
+            }
             return ["ok": true]
         case "upload":
             guard let i, row.items.indices.contains(i) else { return ["ok": false] }
@@ -183,6 +191,32 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
         default:
             return ["ok": false]
         }
+    }
+
+    /// An edit changed the row: the title follows the file on show, and an empty row has nothing left to show.
+    private func rowChanged() {
+        let r = row
+        guard !r.items.isEmpty else { closeConfirmed = true; window.close(); return }
+        current = min(current, r.items.count - 1)
+        window.title = r.items[current].name
+        if !options.offscreen { window.representedURL = r.items[current].url }
+    }
+
+    /// Closing asks the page first (`monetViewer.closing()`): true or no answer closes, false means the page asks the
+    /// person and calls `/act/close?force=1` itself.
+    private func requestClose() {
+        webView.evaluateJavaScript("window.monetViewer && monetViewer.closing ? monetViewer.closing() : true") { [weak self] r, _ in
+            guard let self else { return }
+            if let n = r as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID(), !n.boolValue { return }
+            self.closeConfirmed = true
+            self.window.close()
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if closeConfirmed { return true }
+        requestClose()
+        return false
     }
 
     private func setCurrent(_ i: Int) {
@@ -312,6 +346,10 @@ final class ViewerHost: NSObject {
     private var front: ViewerWindow? { windows.first { $0.window.isKeyWindow } ?? windows.last }
 
     @objc private func find() { front?.sendFind() }
+    @objc private func save() { front?.sendKey("save") }
+    @objc private func saveCopy() { front?.sendKey("savecopy") }
+    @objc private func undo() { front?.sendKey("undo") }
+    @objc private func redo() { front?.sendKey("redo") }
 
     private func installMenu() {
         let main = NSMenu()
@@ -319,12 +357,22 @@ final class ViewerHost: NSObject {
             let top = NSMenuItem(); let m = NSMenu(title: title)
             items.forEach(m.addItem); top.submenu = m; main.addItem(top)
         }
-        func item(_ t: String, _ a: Selector?, _ k: String, target: AnyObject? = nil) -> NSMenuItem {
-            let i = NSMenuItem(title: t, action: a, keyEquivalent: k); i.target = target; return i
+        func item(_ t: String, _ a: Selector?, _ k: String, target: AnyObject? = nil, shift: Bool = false) -> NSMenuItem {
+            let i = NSMenuItem(title: t, action: a, keyEquivalent: k); i.target = target
+            if shift { i.keyEquivalentModifierMask = [.command, .shift] }
+            return i
         }
         add("Monet", [item("Monet ausblenden", #selector(NSApplication.hide(_:)), "h")])
-        add("Datei", [item("Schließen", #selector(NSWindow.performClose(_:)), "w")])
-        add("Bearbeiten", [item("Kopieren", #selector(NSText.copy(_:)), "c"),
+        add("Datei", [item("Sichern", #selector(save), "s", target: self),
+                      item("Kopie sichern", #selector(saveCopy), "s", target: self, shift: true),
+                      .separator(),
+                      item("Schließen", #selector(NSWindow.performClose(_:)), "w")])
+        add("Bearbeiten", [item("Widerrufen", #selector(undo), "z", target: self),
+                           item("Wiederholen", #selector(redo), "z", target: self, shift: true),
+                           .separator(),
+                           item("Ausschneiden", #selector(NSText.cut(_:)), "x"),
+                           item("Kopieren", #selector(NSText.copy(_:)), "c"),
+                           item("Einsetzen", #selector(NSText.paste(_:)), "v"),
                            item("Alles auswählen", #selector(NSText.selectAll(_:)), "a"),
                            item("Suchen", #selector(find), "f", target: self)])
         add("Fenster", [item("Minimieren", #selector(NSWindow.performMiniaturize(_:)), "m")])

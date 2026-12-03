@@ -17,12 +17,17 @@ final class ViewerSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         let id = ObjectIdentifier(task)
-        let url = task.request.url
+        let req = task.request
+        let url = req.url
         let router = self.router
         let work = Task { [weak self] in
             let resp: ViewerResponse
             if let url, let c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-                resp = await router.respond(path: c.percentEncodedPath.removingPercentEncoding ?? c.path, query: c.percentEncodedQuery)
+                let method = req.httpMethod ?? "GET"
+                // The body of a fetch() POST arrives as httpBody (checked up to 40 MB) or, for streams, as httpBodyStream.
+                let body: Data? = method == "POST" ? await Task.detached { ViewerSchemeHandler.body(of: req) }.value : nil
+                resp = await router.respond(path: c.percentEncodedPath.removingPercentEncoding ?? c.path, query: c.percentEncodedQuery,
+                                            method: method, body: body)
             } else {
                 resp = ViewerResponse(status: 400, headers: ["Content-Type": "text/plain"], body: Data())
             }
@@ -34,6 +39,19 @@ final class ViewerSchemeHandler: NSObject, WKURLSchemeHandler {
             task.didFinish()
         }
         running[id] = work
+    }
+
+    nonisolated static func body(of req: URLRequest) -> Data {
+        if let d = req.httpBody { return d }
+        guard let s = req.httpBodyStream else { return Data() }
+        s.open(); defer { s.close() }
+        var out = Data(); var buf = [UInt8](repeating: 0, count: 1 << 18)
+        while true {
+            let n = s.read(&buf, maxLength: buf.count)
+            if n <= 0 { break }
+            out.append(buf, count: n)
+        }
+        return out
     }
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {

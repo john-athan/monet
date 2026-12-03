@@ -13,6 +13,7 @@ enum ViewerRoute: Equatable {
     case page, row
     case file(Int), image(Int), thumb(Int), pdfInfo(Int), pdfPage(Int, Int)
     case act(String)
+    case write(Int)
     case notFound
 
     /// `path` is the URL path of a `monet-file://viewer/...` request.
@@ -23,6 +24,7 @@ enum ViewerRoute: Equatable {
         case 1 where parts[0] == "viewer.html": return .page
         case 1 where parts[0] == "row": return .row
         case 2 where parts[0] == "act": return .act(parts[1])
+        case 2 where parts[0] == "w": return num(parts[1]).map(ViewerRoute.write) ?? .notFound
         case 2 where parts[0] == "f": return num(parts[1]).map(ViewerRoute.file) ?? .notFound
         case 3 where parts[0] == "f":
             guard let i = num(parts[1]) else { return .notFound }
@@ -78,13 +80,22 @@ protocol ViewerServices: AnyObject, Sendable {
 
 /// Answers one request of the page. Slow work is awaited, so the scheme handler runs it in a task it can cancel.
 final class ViewerRouter: @unchecked Sendable {
-    static let actions: Set<String> = ["ready", "close", "upload", "preview", "edit", "reveal", "widen", "original", "shown"]
-    let row: ViewerRow
+    static let actions: Set<String> = ["ready", "close", "upload", "preview", "edit", "reveal", "widen", "original", "shown",
+                                       "rename", "duplicate", "trash", "imagesave"]
+    private let lock = NSLock()
+    private let editLock = NSLock()
+    private var current: ViewerRow
     let services: ViewerServices
     let page: () -> Data?
+    /// Called after an edit changed the row (the window follows it with its title). Set once, before the first request.
+    nonisolated(unsafe) var onChange: (@Sendable () -> Void)?
+
+    /// The row as it is now: edits replace it.
+    var row: ViewerRow { lock.lock(); defer { lock.unlock() }; return current }
+    private func setRow(_ r: ViewerRow) { lock.lock(); current = r; lock.unlock() }
 
     init(row: ViewerRow, services: ViewerServices, page: @escaping () -> Data?) {
-        self.row = row; self.services = services; self.page = page
+        self.current = row; self.services = services; self.page = page
     }
 
     private static let noStore = "no-store"
@@ -102,12 +113,15 @@ final class ViewerRouter: @unchecked Sendable {
     }
 
     func rowJSON() -> [String: Any] {
-        ["items": row.items.enumerated().map { ["i": $0.offset, "name": $0.element.name, "size": $0.element.size, "mtime": $0.element.mtimeMs] as [String: Any] },
+        let row = self.row
+        return ["items": row.items.enumerated().map { ["i": $0.offset, "name": $0.element.name, "size": $0.element.size, "mtime": $0.element.mtimeMs,
+                                                    "w": ViewerEdit.isWritable($0.element.url)] as [String: Any] },
          "start": row.start, "folder": row.folder.map { $0 as Any } ?? NSNull(), "canWiden": false]
     }
 
-    func respond(path: String, query: String?) async -> ViewerResponse {
+    func respond(path: String, query: String?, method: String = "GET", body: Data? = nil) async -> ViewerResponse {
         let q = ViewerQuery.parse(query)
+        let row = self.row
         func item(_ i: Int) -> ViewerItem? { row.items.indices.contains(i) ? row.items[i] : nil }
         switch ViewerRoute.parse(path: path) {
         case .page:
@@ -132,15 +146,86 @@ final class ViewerRouter: @unchecked Sendable {
         case .pdfPage(let i, let p):
             guard let it = item(i), let d = await services.pdfPage(url: it.url, page: p, width: ViewerQuery.width(q, default: 800)) else { return notFound() }
             return reply(200, "image/jpeg", d, cache: ViewerRouter.pageCache)
+        case .write(let i):
+            guard method == "POST" else { return bad("Nur POST.") }
+            guard let it = item(i) else { return json(["ok": false, "message": "Diese Datei gibt es nicht."]) }
+            return json(write(it, q, body ?? Data()))
         case .act(let name):
             guard Self.actions.contains(name) else { return json(["ok": false, "message": "Das kennt Monet nicht."], status: 404) }
             if name == "widen" { return json(["ok": false]) }
             let i = q["i"].flatMap { Int($0) }
             if name != "ready", name != "close", let i, i != -1, item(i) == nil { return json(["ok": false, "message": "Diese Datei gibt es nicht."]) }
+            if ["rename", "duplicate", "trash", "imagesave"].contains(name) {
+                guard let i, let it = item(i) else { return json(["ok": false, "message": "Diese Datei gibt es nicht."]) }
+                return json(fileAct(name, it, q))
+            }
             return json(await services.act(name: name, i: i, params: q))
         case .notFound:
             return notFound()
         }
+    }
+
+    // MARK: editing
+
+    /// Applies `change` to the row and answers with the index of `target` in it.
+    private func finish(_ change: ViewerRow.Change, target: URL?, extra: (ViewerItem) -> [String: Any] = { _ in [:] }) -> [String: Any] {
+        guard let new = row.applying(change) else {
+            let empty = ViewerRow(items: [], start: 0, folder: row.folder)
+            setRow(empty); onChange?()
+            return ["ok": true]
+        }
+        setRow(new); onChange?()
+        guard let target, let at = new.index(of: target) else { return ["ok": true, "i": new.start] }
+        var out: [String: Any] = ["ok": true, "i": at]
+        for (k, v) in extra(new.items[at]) { out[k] = v }
+        return out
+    }
+
+    private func failure(_ error: Error) -> [String: Any] {
+        if let f = error as? ViewerEdit.Failure {
+            var o: [String: Any] = ["ok": false, "message": f.message]
+            if f.conflict { o["conflict"] = true }
+            return o
+        }
+        return ["ok": false, "message": ViewerEdit.generic]
+    }
+
+    private func write(_ it: ViewerItem, _ q: [String: String], _ body: Data) -> [String: Any] {
+        guard let size = q["size"].flatMap({ Int($0) }), let mtime = q["mtime"].flatMap({ Int64($0) }) else {
+            return ["ok": false, "message": "size und mtime sind Zahlen."]
+        }
+        editLock.lock(); defer { editLock.unlock() }
+        do {
+            let copy = q["copy"]
+            let out = try ViewerEdit.write(url: it.url, size: size, mtime: mtime, body: body, copy: copy)
+            return finish(copy == nil ? .refreshed(out) : .added(out, after: it.url), target: out) {
+                ["name": $0.name, "size": $0.size, "mtime": $0.mtimeMs]
+            }
+        } catch { return failure(error) }
+    }
+
+    private func fileAct(_ name: String, _ it: ViewerItem, _ q: [String: String]) -> [String: Any] {
+        editLock.lock(); defer { editLock.unlock() }
+        do {
+            switch name {
+            case "rename":
+                let new = try ViewerEdit.rename(url: it.url, to: q["name"] ?? "")
+                return finish(.renamed(from: it.url, to: new), target: new)
+            case "duplicate":
+                let copy = try ViewerEdit.duplicate(url: it.url)
+                return finish(.added(copy, after: it.url), target: copy)
+            case "trash":
+                try ViewerEdit.trash(url: it.url)
+                var r = finish(.removed(it.url), target: nil)
+                r["i"] = nil
+                return r
+            default:
+                guard let p = ViewerImageSave.Params.parse(q) else { return ["ok": false, "message": "Diese Werte gehen nicht."] }
+                let out = try ViewerImageSave.run(url: it.url, params: p)
+                let same = ViewerRow.path(out) == ViewerRow.path(it.url)
+                return finish(same ? .refreshed(out) : .added(out, after: it.url), target: out)
+            }
+        } catch { return failure(error) }
     }
 
     private func readFile(_ it: ViewerItem, _ q: [String: String]) -> ViewerResponse {

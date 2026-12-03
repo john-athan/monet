@@ -40,6 +40,8 @@ func runViewerTests() {
         Check.equal(ViewerRoute.parse(path: "/f/2/pdf"), .pdfInfo(2), "pdf info")
         Check.equal(ViewerRoute.parse(path: "/f/2/pdf/5"), .pdfPage(2, 5), "pdf page")
         Check.equal(ViewerRoute.parse(path: "/act/upload"), .act("upload"), "act")
+        Check.equal(ViewerRoute.parse(path: "/w/4"), .write(4), "write"); Check.equal(ViewerRoute.parse(path: "/w/x"), .notFound, "write needs a number")
+        Check.equal(ViewerRoute.parse(path: "/w"), .notFound, "write needs an index"); Check.equal(ViewerRoute.parse(path: "/w/1/2"), .notFound, "write has no sub path")
         for bad in ["/", "/f", "/f/x", "/f/-1", "/f/1/nope", "/f/1/pdf/x", "/other", "/f/1/image/2"] {
             Check.equal(ViewerRoute.parse(path: bad), .notFound, "unknown: \(bad)")
         }
@@ -217,5 +219,234 @@ func runViewerTests() {
         Check.equal(be.apps["com.adobe.pdf"], "/Apps/Monet.app", "a failing restore changes nothing")
         Check.that(DefaultsMemory(url: file).previous["com.adobe.pdf"] != nil, "and stays remembered")
         Check.that(m.report([.images]).first?.hasPrefix("images\tpublic.image\t") == true, "report line")
+    }
+
+    Check.suite("viewer edit names and straighten math") {
+        func free(_ taken: [String]) -> (String) -> Bool { { taken.contains($0) } }
+        Check.equal(ViewerEdit.numbered("a.txt", exists: free([])), "a.txt", "free name stays")
+        Check.equal(ViewerEdit.numbered("a.txt", exists: free(["a.txt"])), "a 2.txt", "second")
+        Check.equal(ViewerEdit.numbered("a.txt", exists: free(["a.txt", "a 2.txt"])), "a 3.txt", "third")
+        Check.equal(ViewerEdit.numbered("Makefile", exists: free(["Makefile"])), "Makefile 2", "no extension")
+        Check.equal(ViewerEdit.duplicateName("Bild.jpg", exists: free([])), "Bild Kopie.jpg", "duplicate")
+        Check.equal(ViewerEdit.duplicateName("Bild.jpg", exists: free(["Bild Kopie.jpg"])), "Bild Kopie 2.jpg", "duplicate twice")
+        Check.equal(ViewerEdit.duplicateName("a.tar.gz", exists: free([])), "a.tar Kopie.gz", "last extension only")
+        Check.that(ViewerEdit.validName("a b.txt") && !ViewerEdit.validName("a/b") && !ViewerEdit.validName("") && !ViewerEdit.validName("..") && !ViewerEdit.validName(" a"), "valid names")
+
+        let s0 = ViewerImageSave.straightened(w: 300, h: 200, angle: 0)
+        Check.that(abs(s0.w - 300) < 1e-9 && abs(s0.h - 200) < 1e-9, "no angle, no loss")
+        let s = ViewerImageSave.straightened(w: 300, h: 200, angle: 10)
+        Check.that(abs(s.w / s.h - 1.5) < 1e-9, "proportions kept")
+        let a = 10 * Double.pi / 180
+        let fitsW = s.w * cos(a) + s.h * sin(a), fitsH = s.w * sin(a) + s.h * cos(a)
+        Check.that(fitsW <= 300 + 1e-6 && fitsH <= 200 + 1e-6, "inside the turned picture")
+        Check.that(abs(fitsW - 300) < 1e-6 || abs(fitsH - 200) < 1e-6, "and as large as it gets")
+        Check.that(abs(ViewerImageSave.straightened(w: 300, h: 200, angle: -10).w - s.w) < 1e-9, "counter-clockwise is the same size")
+        Check.that(ViewerImageSave.straightened(w: 300, h: 200, angle: 45).w < s.w, "more angle, more loss")
+
+        let p = ViewerImageSave.Params.parse(["rot": "90", "angle": "-3.5", "crop": "0.1,0.2,0.5,0.5", "max": "100", "copy": "1"])!
+        Check.that(p.rot == 90 && p.angle == -3.5 && p.crop == [0.1, 0.2, 0.5, 0.5] && p.max == 100 && p.copy, "params")
+        Check.equal(ViewerImageSave.Params.parse(["rot": "-90"])?.rot, 270, "negative rot")
+        Check.isNil(ViewerImageSave.Params.parse(["rot": "45"]), "rot in quarter turns")
+        Check.isNil(ViewerImageSave.Params.parse(["angle": "60"]), "angle range")
+        Check.isNil(ViewerImageSave.Params.parse(["crop": "0.5,0.5,0.7,0.2"]), "crop inside the picture")
+        Check.isNil(ViewerImageSave.Params.parse(["crop": "1,2"]), "crop has four numbers")
+        Check.that(ViewerImageSave.Params.parse([:]) == ViewerImageSave.Params(), "defaults")
+        let plan = ViewerImageSave.Plan(w: 300, h: 200, params: .init(rot: 90, angle: 0, crop: [0, 0, 1, 0.5], max: 100))
+        Check.that(plan.turned == (200, 300) && plan.crop.w == 200 && plan.crop.h == 150, "turn and crop")
+        Check.that(plan.out == (100, 75) && plan.scale == 0.5, "shrink: \(plan.out)")
+    }
+
+    Check.suite("viewer row changes") {
+        let fm = FileManager.default
+        let d = dir.appendingPathComponent("rowchange"); try! fm.createDirectory(at: d, withIntermediateDirectories: true)
+        for n in ["a.txt", "b.txt", "c.txt", "b Kopie.txt"] { try! Data(n.utf8).write(to: d.appendingPathComponent(n)) }
+        func u(_ n: String) -> URL { d.appendingPathComponent(n) }
+        try! fm.removeItem(at: u("b Kopie.txt"))
+        let folder = ViewerRow.make(urls: [u("b.txt")])!
+        try! Data("copy".utf8).write(to: u("b Kopie.txt"))
+        let added = folder.applying(.added(u("b Kopie.txt"), after: u("b.txt")))!
+        Check.equal(added.items.map(\.name), ["a.txt", "b Kopie.txt", "b.txt", "c.txt"], "a folder row is listed again, in Finder's order")
+        Check.equal(added.items[added.start].name, "b.txt", "and keeps showing the same file"); Check.that(added.folder != nil, "still the folder")
+        let gone = added.applying(.removed(u("b.txt")))!
+        Check.equal(gone.items.map(\.name), ["a.txt", "b Kopie.txt", "b.txt", "c.txt"], "the folder row is read from disk (the file is still there)")
+        Check.equal(gone.items[gone.start].name, "c.txt", "the next file is shown after a removal")
+        let set = ViewerRow.make(urls: [u("c.txt"), u("a.txt")])!
+        let withCopy = set.applying(.added(u("b Kopie.txt"), after: u("c.txt")))!
+        Check.equal(withCopy.items.map(\.name), ["c.txt", "b Kopie.txt", "a.txt"], "a set gains the copy after the original")
+        Check.equal(withCopy.items[withCopy.start].name, "c.txt", "start stays"); Check.isNil(withCopy.folder, "no folder")
+        let fewer = withCopy.applying(.removed(u("c.txt")))!
+        Check.equal(fewer.items.map(\.name), ["b Kopie.txt", "a.txt"], "removed from a set"); Check.equal(fewer.start, 0, "the next file is shown")
+        Check.isNil(ViewerRow.make(urls: [u("a.txt"), u("c.txt")])!.applying(.removed(u("a.txt")))?.applying(.removed(u("c.txt"))), "nothing left, no row")
+        Check.equal(ViewerRow.make(urls: [u("a.txt"), u("c.txt")])!.applying(.renamed(from: u("a.txt"), to: u("c.txt")))?.items.count, 2, "rename keeps the order")
+    }
+
+    Check.suite("viewer write, copy, rename, duplicate (files)") {
+        let fm = FileManager.default
+        let d = dir.appendingPathComponent("edit"); try! fm.createDirectory(at: d, withIntermediateDirectories: true)
+        let f = d.appendingPathComponent("Tabelle.csv")
+        try! Data("a,b\n".utf8).write(to: f)
+        try! fm.setAttributes([.posixPermissions: 0o640], ofItemAtPath: f.path)
+        let fake = FakeViewerServices()
+        let router = ViewerRouter(row: ViewerRow.make(urls: [f])!, services: fake) { nil }
+        func json(_ r: ViewerResponse) -> [String: Any] { try! JSONSerialization.jsonObject(with: r.body) as! [String: Any] }
+        func post(_ i: Int, _ q: String, _ body: String) -> [String: Any] { json(syncRun { await router.respond(path: "/w/\(i)", query: q, method: "POST", body: Data(body.utf8)) }) }
+        func rowItems() -> [[String: Any]] { (json(syncRun { await router.respond(path: "/row", query: nil) })["items"] as! [[String: Any]]) }
+
+        let it = rowItems()[0]
+        Check.equal(it["w"] as? Bool, true, "a file in a writable folder is writable")
+        Check.equal(syncRun { await router.respond(path: "/w/0", query: "size=1&mtime=1") }.status, 400, "a GET on /w is refused")
+        let size = it["size"] as! Int, mtime = it["mtime"] as! Int
+        let ok = post(0, "size=\(size)&mtime=\(mtime)", "a,b\nc,d\n")
+        Check.that(ok["ok"] as? Bool == true && ok["i"] as? Int == 0 && ok["name"] as? String == "Tabelle.csv" && ok["size"] as? Int == 8, "replace answers i, name, size, mtime: \(ok)")
+        Check.equal(try! String(contentsOf: f, encoding: .utf8), "a,b\nc,d\n", "the file has the new bytes")
+        Check.equal((try! fm.attributesOfItem(atPath: f.path))[.posixPermissions] as? Int, 0o640, "permissions kept")
+        Check.equal(try! fm.contentsOfDirectory(atPath: d.path).sorted(), ["Tabelle.csv"], "no temporary file left behind")
+        let stale = post(0, "size=\(size)&mtime=\(mtime)", "late")
+        Check.that(stale["ok"] as? Bool == false && stale["conflict"] as? Bool == true && stale["message"] as? String == "Die Datei wurde inzwischen geändert.", "an old size and mtime is a conflict")
+        Check.equal(try! String(contentsOf: f, encoding: .utf8), "a,b\nc,d\n", "a conflict writes nothing")
+        Check.equal(post(0, "size=\(ok["size"] as! Int)&mtime=\(ok["mtime"] as! Int)", "x")["ok"] as? Bool, true, "the answer's size and mtime match the next write")
+        // somebody else writes after that
+        let mine = rowItems()[0]
+        try! Data("outside!".utf8).write(to: f)
+        Check.equal(post(0, "size=\(mine["size"] as! Int)&mtime=\(mine["mtime"] as! Int)", "mine")["conflict"] as? Bool, true, "somebody else wrote: conflict")
+
+        // copies never overwrite, and need no matching size or mtime
+        let c1 = post(0, "size=0&mtime=0&copy=Tabelle%20Kopie.csv", "one")
+        Check.that(c1["ok"] as? Bool == true && c1["name"] as? String == "Tabelle Kopie.csv", "copy: \(c1)")
+        let c2 = post(0, "size=0&mtime=0&copy=Tabelle%20Kopie.csv", "two")
+        Check.equal(c2["name"] as? String, "Tabelle Kopie 2.csv", "an existing name gets 2")
+        Check.equal(post(0, "size=0&mtime=0&copy=Tabelle%20Kopie.csv", "three")["name"] as? String, "Tabelle Kopie 3.csv", "and 3")
+        Check.equal(try! String(contentsOf: d.appendingPathComponent("Tabelle Kopie.csv"), encoding: .utf8), "one", "the first copy is untouched")
+        Check.equal(try! String(contentsOf: f, encoding: .utf8), "outside!", "the original is untouched by copies")
+        Check.equal(post(0, "size=0&mtime=0&copy=a%2Fb", "x")["ok"] as? Bool, false, "a copy name with a slash is refused")
+        Check.equal(rowItems().map { $0["name"] as! String }.sorted(), ["Tabelle Kopie 2.csv", "Tabelle Kopie 3.csv", "Tabelle Kopie.csv", "Tabelle.csv"], "the row lists the copies")
+        let c4 = post(0, "size=0&mtime=0&copy=Tabelle%20Kopie.csv", "four")
+        Check.equal(rowItems()[c4["i"] as! Int]["name"] as? String, "Tabelle Kopie 4.csv", "the answer's i is the copy's index")
+        Check.equal(post(9, "size=0&mtime=0", "x")["ok"] as? Bool, false, "no such file")
+
+        // duplicate, rename in a second folder
+        let d2 = dir.appendingPathComponent("dup"); try! fm.createDirectory(at: d2, withIntermediateDirectories: true)
+        let g = d2.appendingPathComponent("Foto.jpg"); try! Data("j".utf8).write(to: g)
+        let r2 = ViewerRouter(row: ViewerRow.make(urls: [g])!, services: fake) { nil }
+        func act(_ n: String, _ q: String) -> [String: Any] { json(syncRun { await r2.respond(path: "/act/\(n)", query: q) }) }
+        func names() -> [String] { (json(syncRun { await r2.respond(path: "/row", query: nil) })["items"] as! [[String: Any]]).map { $0["name"] as! String } }
+        let d1 = act("duplicate", "i=\(names().firstIndex(of: "Foto.jpg")!)")
+        Check.equal(names()[d1["i"] as! Int], "Foto Kopie.jpg", "duplicate answers the copy's index")
+        _ = act("duplicate", "i=\(names().firstIndex(of: "Foto.jpg")!)")
+        Check.equal(try! fm.contentsOfDirectory(atPath: d2.path).sorted(), ["Foto Kopie 2.jpg", "Foto Kopie.jpg", "Foto.jpg"], "Kopie, then Kopie 2")
+        Check.equal(try! String(contentsOf: d2.appendingPathComponent("Foto Kopie.jpg"), encoding: .utf8), "j", "a duplicate has the bytes")
+
+        let rn = act("rename", "i=\(names().firstIndex(of: "Foto.jpg")!)&name=Zebra.jpg")
+        Check.that(rn["ok"] as? Bool == true && !fm.fileExists(atPath: g.path) && fm.fileExists(atPath: d2.appendingPathComponent("Zebra.jpg").path), "rename: \(rn)")
+        Check.equal(names()[rn["i"] as! Int], "Zebra.jpg", "rename answers the new index (the order changed)")
+        let kopie = names().firstIndex(of: "Foto Kopie.jpg")!
+        let clash = act("rename", "i=\(kopie)&name=Zebra.jpg")
+        Check.that(clash["ok"] as? Bool == false && clash["message"] as? String == "Diesen Namen gibt es hier schon.", "an existing name is refused")
+        Check.equal(act("rename", "i=\(kopie)&name=a%2Fb")["ok"] as? Bool, false, "a slash is refused")
+        Check.equal(act("rename", "i=\(kopie)&name=")["ok"] as? Bool, false, "an empty name is refused")
+        Check.equal(act("rename", "i=99&name=x")["ok"] as? Bool, false, "no such file")
+        Check.equal(act("rename", "i=\(kopie)&name=Foto%20Kopie.jpg")["ok"] as? Bool, true, "the same name is no clash")
+
+        // read only: no w
+        let ro = d.appendingPathComponent("Nur lesen.txt"); try! Data("r".utf8).write(to: ro)
+        try! fm.setAttributes([.posixPermissions: 0o444], ofItemAtPath: ro.path)
+        let rr = ViewerRouter(row: ViewerRow.make(urls: [ro])!, services: fake) { nil }
+        let items = json(syncRun { await rr.respond(path: "/row", query: nil) })["items"] as! [[String: Any]]
+        Check.equal(items.first { $0["name"] as? String == "Nur lesen.txt" }!["w"] as? Bool, false, "a read only file is not writable")
+        try? fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: ro.path)
+    }
+
+    Check.suite("viewer imagesave") {
+        let fm = FileManager.default
+        let d = dir.appendingPathComponent("img"); try! fm.createDirectory(at: d, withIntermediateDirectories: true)
+        // 300x200, a red square top left on blue, with a user comment in the Exif metadata
+        func make(_ name: String, orientation: Int = 1) -> URL {
+            let ctx = CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            ctx.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+            ctx.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); ctx.fill(CGRect(x: 0, y: 100, width: 100, height: 100))   // y up: top left
+            let u = d.appendingPathComponent(name)
+            let dst = CGImageDestinationCreateWithURL(u as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
+            let props: [CFString: Any] = [kCGImagePropertyOrientation: orientation, kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "Hallo"],
+                                          kCGImageDestinationLossyCompressionQuality: 0.95]
+            CGImageDestinationAddImage(dst, ctx.makeImage()!, props as CFDictionary); CGImageDestinationFinalize(dst)
+            return u
+        }
+        func info(_ u: URL) -> (w: Int, h: Int, orientation: Int?, comment: String?) {
+            let src = CGImageSourceCreateWithURL(u as CFURL, nil)!
+            let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as! [CFString: Any]
+            let ex = p[kCGImagePropertyExifDictionary] as? [CFString: Any]
+            return (p[kCGImagePropertyPixelWidth] as! Int, p[kCGImagePropertyPixelHeight] as! Int, p[kCGImagePropertyOrientation] as? Int, ex?[kCGImagePropertyExifUserComment] as? String)
+        }
+        /// the colour at (x, y) of the picture as it is drawn (orientation applied)
+        func pixel(_ u: URL, _ x: Int, _ y: Int) -> (Int, Int, Int) {
+            let cg = ViewerImageSave.decode(CGImageSourceCreateWithURL(u as CFURL, nil)!)!
+            let ctx = CGContext(data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            let px = ctx.data!.assumingMemoryBound(to: UInt8.self); let o = y * ctx.bytesPerRow + x * 4
+            return (Int(px[o]), Int(px[o + 1]), Int(px[o + 2]))
+        }
+        func isRed(_ c: (Int, Int, Int)) -> Bool { c.0 > 200 && c.2 < 60 }
+        func isBlue(_ c: (Int, Int, Int)) -> Bool { c.2 > 200 && c.0 < 60 }
+        typealias P = ViewerImageSave.Params
+
+        let a = make("a.jpg")
+        Check.that(isRed(pixel(a, 10, 10)) && isBlue(pixel(a, 250, 150)), "the test picture: red top left")
+        Check.that(try! ViewerImageSave.run(url: a, params: P(rot: 90)) == a, "a replace writes the original")
+        let i1 = info(a)
+        Check.that(i1.w == 200 && i1.h == 300, "rot 90 swaps the dimensions: \(i1)")
+        Check.equal(i1.orientation ?? 1, 1, "orientation 1"); Check.equal(i1.comment, "Hallo", "the Exif metadata is kept")
+        Check.that(isRed(pixel(a, 190, 10)) && isBlue(pixel(a, 10, 10)), "clockwise: the red corner went top right")
+        Check.equal(try! fm.contentsOfDirectory(atPath: d.path).filter { $0.hasPrefix(".") }, [], "no temporary file left")
+
+        let b = make("b.jpg", orientation: 6)      // stored 300x200, shown turned: 200x300
+        _ = try! ViewerImageSave.run(url: b, params: P())
+        Check.that(info(b).w == 200 && info(b).h == 300 && (info(b).orientation ?? 1) == 1, "the EXIF orientation is applied, then reset: \(info(b))")
+
+        let c = make("c.jpg")
+        _ = try! ViewerImageSave.run(url: c, params: P(max: 100))
+        Check.that(info(c).w == 100 && info(c).h == 67, "max shrinks the longest side: \(info(c))")
+
+        let e = make("e.jpg")
+        _ = try! ViewerImageSave.run(url: e, params: P(crop: [0, 0, 0.5, 0.5]))
+        Check.that(info(e).w == 150 && info(e).h == 100 && isRed(pixel(e, 10, 10)) && isRed(pixel(e, 90, 90)) && isBlue(pixel(e, 120, 90)), "crop by fractions: \(info(e))")
+
+        let st = make("st.jpg")
+        _ = try! ViewerImageSave.run(url: st, params: P(angle: 8))
+        let ps = ViewerImageSave.Plan(w: 300, h: 200, params: P(angle: 8))
+        Check.that(info(st).w == ps.out.w && info(st).h == ps.out.h && ps.out.w < 300 && ps.out.w > 240, "straightening crops the corners: \(info(st))")
+        let sw = info(st).w, sh = info(st).h
+        let corners = [(1, 1), (sw - 2, 1), (1, sh - 2), (sw - 2, sh - 2)].map { pixel(st, $0.0, $0.1) }
+        Check.that(corners.allSatisfy { $0.0 + $0.1 + $0.2 > 150 }, "no empty (black) corner: \(corners)")
+
+        let k = make("k.jpg")
+        let kc = try! ViewerImageSave.run(url: k, params: P(copy: true))
+        Check.equal(kc.lastPathComponent, "k Kopie.jpg", "copy=1 writes a copy"); Check.equal(info(k).w, 300, "and leaves the original")
+        Check.equal(try! ViewerImageSave.run(url: k, params: P(rot: 90, copy: true)).lastPathComponent, "k Kopie 2.jpg", "a second copy is numbered")
+
+        // a format ImageIO cannot write (simulated by an empty list of writable types): a copy as <stem>.jpg, .png with alpha
+        let u = make("u.jpg")
+        Check.equal(try! ViewerImageSave.run(url: u, params: P(), writable: []).lastPathComponent, "u 2.jpg", "its own name is taken, so the copy is numbered")
+        let other = make("w.jpg"); let raw = d.appendingPathComponent("w.xyz"); try! fm.moveItem(at: other, to: raw)
+        Check.equal(try! ViewerImageSave.run(url: raw, params: P(), writable: []).lastPathComponent, "w.jpg", "<stem>.jpg")
+        Check.that(fm.fileExists(atPath: raw.path), "the original is kept")
+        let png = d.appendingPathComponent("alpha.xyz")
+        do {
+            let ctx = CGContext(data: nil, width: 40, height: 30, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 0.5)); ctx.fill(CGRect(x: 0, y: 0, width: 20, height: 30))
+            let dst = CGImageDestinationCreateWithURL(png as CFURL, UTType.png.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(dst, ctx.makeImage()!, nil); CGImageDestinationFinalize(dst)
+        }
+        Check.equal(try! ViewerImageSave.run(url: png, params: P(), writable: []).lastPathComponent, "alpha.png", "alpha: a PNG")
+        Check.isNil(try? ViewerImageSave.run(url: d.appendingPathComponent("nope.jpg"), params: P()), "a missing file fails")
+
+        // through the router
+        let router = ViewerRouter(row: ViewerRow.make(urls: [make("r.jpg")])!, services: FakeViewerServices()) { nil }
+        func act(_ q: String) -> [String: Any] { try! JSONSerialization.jsonObject(with: syncRun { await router.respond(path: "/act/imagesave", query: q) }.body) as! [String: Any] }
+        let at = router.row.items.firstIndex { $0.name == "r.jpg" }!
+        Check.equal(act("i=\(at)&rot=90&crop=0,0,1,1&angle=0&max=0&copy=0")["ok"] as? Bool, true, "the act answers ok")
+        Check.equal(info(d.appendingPathComponent("r.jpg")).w, 200, "and rotated the file")
+        let cp = act("i=\(at)&rot=0&copy=1")
+        Check.that(cp["ok"] as? Bool == true && router.row.items[cp["i"] as! Int].name == "r Kopie.jpg", "copy=1 answers the copy's index: \(cp)")
+        Check.equal(act("i=\(at)&rot=33")["ok"] as? Bool, false, "bad values are refused")
     }
 }
