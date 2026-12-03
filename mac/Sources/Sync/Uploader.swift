@@ -77,8 +77,14 @@ final class Uploader: @unchecked Sendable {
 
     enum Failure: Error { case stuck, vanished }
 
-    /// Returns the item id when the server reports one.
+    /// Returns the item id when the server reports one (a document's id is another counter, so it is not returned).
     func send(_ j: UploadJob) async throws -> Int? {
+        let r = try await sendDetailed(j)
+        return r.isDoc ? nil : r.id
+    }
+
+    /// The server's final answer: the id and whether it is a document (`doc`) or a photo or video (`item`).
+    func sendDetailed(_ j: UploadJob) async throws -> (id: Int?, isDoc: Bool) {
         let h = try FileHandle(forReadingFrom: j.url)
         defer { try? h.close() }
         var offset = 0
@@ -108,8 +114,8 @@ final class Uploader: @unchecked Sendable {
                 continue
             }
             switch result {
-            case .complete(let id, _):
-                return id
+            case .complete(let id, _, let isDoc):
+                return (id, isDoc)
             case .received(let n):
                 let sent = offset + len
                 // The server's count wins when it is sane; otherwise trust what we sent.

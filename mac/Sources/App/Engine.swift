@@ -58,6 +58,8 @@ final class Engine: ObservableObject {
     /// Cached: the Keychain is read once at start, on pairing and on unpairing, not on every redraw.
     private(set) var isPaired = false
     var serverURL: URL? { ServerURL.normalize(config.serverURL) }
+    /// The viewer's upload goes through this; nil while the Mac is not paired.
+    var viewerApi: Api? { isPaired ? api : nil }
 
     init(tokens: TokenStore = KeychainTokenStore()) {
         self.tokens = tokens

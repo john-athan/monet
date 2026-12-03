@@ -6,6 +6,8 @@ import Foundation
 /// They keep the token in DIR/token (never in the Keychain), print one JSON line and exit.
 /// Returns nil when the arguments are not a CLI invocation (the normal menu bar start).
 func runCLI(_ argv: [String]) -> Int32? {
+    if argv.first == "view" { return runViewCLI(Array(argv.dropFirst())) }
+    if argv.first == "defaults" { return runDefaultsCLI(Array(argv.dropFirst())) }
     guard let cmd = argv.first, cmd == "sync" || cmd == "archive" else { return nil }
     var opts: [String: [String]] = [:]
     var i = 1

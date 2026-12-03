@@ -8,7 +8,7 @@ struct ApiError: Error, CustomStringConvertible {
 
 enum PutResult: Equatable {
     case received(Int)
-    case complete(itemId: Int?, duplicate: Bool)
+    case complete(itemId: Int?, duplicate: Bool, isDoc: Bool = false)
     case conflict(offset: Int?)
 }
 
@@ -125,6 +125,9 @@ final class Api: @unchecked Sendable {
         }
         if let item = o?["item"] as? [String: Any] {
             return .complete(itemId: (item["id"] as? NSNumber)?.intValue, duplicate: (o?["duplicate"] as? Bool) ?? false)
+        }
+        if let doc = o?["doc"] as? [String: Any] {
+            return .complete(itemId: (doc["id"] as? NSNumber)?.intValue, duplicate: (o?["duplicate"] as? Bool) ?? false, isDoc: true)
         }
         return .received((o?["received"] as? NSNumber)?.intValue ?? 0)
     }

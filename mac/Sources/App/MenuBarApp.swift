@@ -9,6 +9,9 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var pairingWindow: NSWindow?
+    private lazy var viewer = ViewerHost(env: .init(style: { [engine] in engine.style.key }, api: { [engine] in engine.viewerApi }))
+    private var launched = false
+    private var waitingURLs: [[URL]] = []
 
     func applicationDidFinishLaunching(_ note: Notification) {
         engine.start()
@@ -34,7 +37,17 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         popover.behavior = .transient
         popover.animates = false
 
-        if !engine.isPaired { showPairing() }
+        launched = true
+        for urls in waitingURLs { viewer.open(urls: urls) }
+        waitingURLs = []
+        if !engine.isPaired && viewer.windows.isEmpty { showPairing() }
+    }
+
+    /// Double click or "Öffnen mit": one viewer window for the files of one event.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return }
+        if launched { viewer.open(urls: files) } else { waitingURLs.append(files) }
     }
 
     @objc private func clicked() {
@@ -68,10 +81,30 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             p.target = self; m.addItem(p)
         }
         m.addItem(.separator())
+        let std = NSMenuItem(title: "Als Standard verwenden", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for (title, g) in [("Bilder", "images"), ("PDF", "pdf"), ("Tabellen", "sheets"), ("Dokumente", "docs"), ("Text", "text"), ("Alle", "all")] {
+            let i = NSMenuItem(title: title, action: #selector(setDefault(_:)), keyEquivalent: "")
+            i.target = self; i.representedObject = g; sub.addItem(i)
+        }
+        sub.addItem(.separator())
+        let reset = NSMenuItem(title: "Zurücksetzen", action: #selector(setDefault(_:)), keyEquivalent: "")
+        reset.target = self; reset.representedObject = "reset"; sub.addItem(reset)
+        std.submenu = sub
+        m.addItem(std)
+        m.addItem(.separator())
         m.addItem(NSMenuItem(title: "Monet beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = m
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
+    }
+
+    @objc private func setDefault(_ sender: NSMenuItem) {
+        guard let word = sender.representedObject as? String else { return }
+        DispatchQueue.global().async {
+            let m = LiveDefaultApps.manager()
+            if word == "reset" { m.reset(DefaultsGroup.allCases) } else if let g = DefaultsGroup.parse(word) { m.set(g) }
+        }
     }
 
     @objc private func toggleLogin() {
