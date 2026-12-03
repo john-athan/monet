@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
 ### Added
 - Editing in the viewer, saved with ⌘S into the file itself: Excel and CSV (cells, formulas, rows, columns, sheets),
   Word (text, bold, italic, underline, headings, lists, tracked changes), PDF (highlights, notes, drawing, text,
