@@ -1,0 +1,12 @@
+/* the sheet view's editing parts (docs/viewer.md, "Editing"): the menu of headers and tabs, the tab being renamed or dragged */
+.sheetmenu{position:fixed;z-index:30;min-width:200px;display:flex;flex-direction:column;padding:4px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--shadow)}
+.sheetmenu button{border:0;background:transparent;text-align:left;padding:7px 12px;font-size:14px;border-radius:6px;color:var(--ink);white-space:nowrap}
+.sheetmenu button:hover:not(:disabled),.sheetmenu button:focus-visible{background:var(--surface-2)}
+.sheetmenu button:disabled{color:var(--muted);opacity:.55}
+.tabs .tabedit{width:12ch;min-width:6ch;padding:0 2px;margin:0;border:1px solid var(--rule);background:var(--ground);color:var(--ink);font:inherit;border-radius:3px}
+.tabs .tabadd{font-size:16px;padding:3px 14px;color:var(--muted)}
+.tabs .tab[data-pos]{touch-action:pan-x}
+.tabs.dragging{cursor:grabbing}
+.tabs.dragging .tab{user-select:none}
+.tabs .tab.dropbefore{box-shadow:inset 3px 0 0 var(--ink)}
+.tabs.dropend .tabadd{box-shadow:inset 3px 0 0 var(--ink)}

@@ -1,7 +1,7 @@
 // xlsx and xlsm: the zip directory, the workbook parts, then the sheet XML streamed through a hand written scanner.
 // Formulas are not computed: the value Excel stored in <v> is what is shown.
 import type { CellStyle, Sheet, Workbook, Zip } from "../types";
-import { Grid, MAX_CHARS, MAX_ROWS, T_BLANK, T_BOOL, T_NUM, T_SST } from "./grid";
+import { Grid, MAX_CHARS, MAX_ROWS, T_BLANK, T_BOOL, T_FORMULA, T_NUM, T_SST } from "./grid";
 import { builtinFormat, compileFormat } from "./numfmt";
 import { Reporter, Slicer, XmlScanner, attr, decodeEntities, decodeEsc, scanAll, throwIfAborted, unreadable, type XmlHandler } from "./util";
 import { openZip } from "./zip";
@@ -53,7 +53,7 @@ function parseTheme(xml: string): string[] {
   return o.map(c => c ?? "");
 }
 
-interface Styles { styles: CellStyle[]; fmts: (((n: number) => string) | null)[]; numStyle: Uint16Array; hasFill: boolean[] }
+interface Styles { styles: CellStyle[]; fmts: (((n: number) => string) | null)[]; numStyle: Uint16Array; hasFill: boolean[]; codes: (string | undefined)[] }
 function parseStyles(xml: string | null, theme: string[], date1904: boolean): Styles {
   type Font = { b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string };
   const custom = new Map<number, string>(), fonts: Font[] = [], fills: (string | undefined)[] = [];
@@ -93,7 +93,7 @@ function parseStyles(xml: string | null, theme: string[], date1904: boolean): St
   }, true);
   const n = Math.max(xfs.length, 1);
   if (!xfs.length) xfs.push({ fmt: 0, font: 0, fill: 0 });
-  const styles: CellStyle[] = [], fmts: Styles["fmts"] = [], hasFill: boolean[] = [];
+  const styles: CellStyle[] = [], fmts: Styles["fmts"] = [], hasFill: boolean[] = [], codes: (string | undefined)[] = [];
   for (const x of xfs) {
     const st: CellStyle = {}, f = fonts[x.font], fl = fills[x.fill];
     if (f?.b) st.bold = true; if (f?.i) st.italic = true; if (f?.u) st.underline = true; if (f?.s) st.strike = true;
@@ -104,15 +104,16 @@ function parseStyles(xml: string | null, theme: string[], date1904: boolean): St
     styles.push(st); hasFill.push(!!fl);
     const code = custom.get(x.fmt) ?? builtinFormat(x.fmt);
     fmts.push(!code || code === "General" ? null : compileFormat(code, date1904).fmt);
+    codes.push(code && code !== "General" ? code : undefined);
   }
   // number cells are right aligned unless the style says otherwise: a second set of styles behind the first
   const numStyle = new Uint16Array(n);
   for (let i = 0; i < n; i++) {
     if (styles[i].align || n + i > 65535) { numStyle[i] = i; styles.push(styles[i]); }
     else { numStyle[i] = n + i; styles.push({ ...styles[i], align: "right" }); }
-    fmts.push(fmts[i]); hasFill.push(hasFill[i]);
+    fmts.push(fmts[i]); hasFill.push(hasFill[i]); codes.push(codes[i]);
   }
-  return { styles, fmts, numStyle, hasFill };
+  return { styles, fmts, numStyle, hasFill, codes };
 }
 
 /* ---------- shared strings ---------- */
@@ -148,7 +149,7 @@ class SheetParser implements XmlHandler {
   stop = false;
   private curRow = -1; private nextCol = 0;
   private sty = 0; private col = 0; private tcode = 0; private hasV = false;
-  private inV = false; private vtxt = ""; private inIs = false; private inT = false; private inPh = false; private itxt = "";
+  private hasF = false; private inV = false; private vtxt = ""; private inIs = false; private inT = false; private inPh = false; private itxt = "";
   private frozenState = false; private xs = 0; private ys = 0;
   constructor(private g: Grid, private st: Styles, private date1904: boolean) {}
 
@@ -157,6 +158,8 @@ class SheetParser implements XmlHandler {
     switch (name) {
       case "c": this.cellOpen(a); break;
       case "v": this.inV = true; this.vtxt = ""; break;
+      case "f": this.hasF = true; break;
+      case "tableParts": case "legacyDrawing": this.g.locked = true; break;
       case "t": if (this.inIs && !this.inPh) this.inT = true; break;
       case "is": this.inIs = true; this.itxt = ""; break;
       case "rPh": this.inPh = true; break;
@@ -221,7 +224,7 @@ class SheetParser implements XmlHandler {
     this.col = col >= 0 ? col : this.nextCol;
     this.nextCol = this.col + 1;
     this.sty = sty < this.st.styles.length / 2 ? sty : 0;
-    this.tcode = tc; this.hasV = false; this.vtxt = ""; this.itxt = "";
+    this.tcode = tc; this.hasF = false; this.hasV = false; this.vtxt = ""; this.itxt = "";
   }
   text(t: string) {
     if (this.inV) { this.vtxt += t; this.hasV = true; }
@@ -238,6 +241,11 @@ class SheetParser implements XmlHandler {
     }
   }
   private cellDone() {
+    this.g.fflag = this.hasF ? T_FORMULA : 0;
+    this.cellDone2();
+    this.g.fflag = 0;
+  }
+  private cellDone2() {
     const g = this.g, sty = this.sty;
     if (g.chars > MAX_CHARS) { g.truncated = true; this.stop = true; return; }
     switch (this.tcode) {
@@ -266,7 +274,7 @@ class SheetParser implements XmlHandler {
     }
   }
   /** An empty cell is kept only when its style paints a fill. */
-  private blank() { if (this.st.hasFill[this.sty]) this.g.add(this.col, this.sty, T_BLANK, 0); }
+  private blank() { if (this.st.hasFill[this.sty] || this.hasF) this.g.add(this.col, this.sty, T_BLANK, 0); }
 }
 
 /* ---------- the workbook ---------- */
@@ -304,7 +312,7 @@ export async function openXlsx(src: import("../types").Bytes): Promise<Workbook>
       const promise = (async () => {
         throwIfAborted(signal);
         const { styles, sst } = await prepare();
-        grid.styles = styles.styles; grid.fmts = styles.fmts; grid.numStyle = styles.numStyle; grid.sst = sst;
+        grid.styles = styles.styles; grid.fmtCodes = styles.codes; grid.fmts = styles.fmts; grid.numStyle = styles.numStyle; grid.sst = sst;
         const target = rels.get(info.sheets[index].rid);
         const path = target ? sheetPath(target) : "";
         const stream = path ? z.stream(path) : null;

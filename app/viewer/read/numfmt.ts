@@ -254,3 +254,41 @@ function build(code: string, date1904: boolean): Compiled {
   else { const a = forms[0].f, b = abs(forms[1].f), z = forms[2].f; fmt = v => (v > 0 ? a(v) : v < 0 ? b(v) : z(v)); }
   return { isDate, fmt };
 }
+
+/* ---------- reading what a person types, the German way ---------- */
+/** Days since 1970-01-01 of y/m/d (proleptic Gregorian); the inverse of civil(). */
+export function daysFromCivil(y: number, m: number, d: number): number {
+  y -= m <= 2 ? 1 : 0;
+  const era = Math.floor(y / 400), yoe = y - era * 400, doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  return era * 146097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy - 719468;
+}
+/** The Excel serial of a calendar date; null when the date does not exist. */
+export function serialOfDate(y: number, m: number, d: number, date1904 = false): number | null {
+  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1900) return null;
+  const days = daysFromCivil(y, m, d), [yy, mm, dd] = civil(days);
+  if (yy !== y || mm !== m || dd !== d) return null;
+  return date1904 ? days + 24107 : days + (days >= -25508 ? 25569 : 25568);
+}
+const DE_INT = /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/;
+/** "1.234,56", "1234,5", "-3", "1,5E3" as a number; NaN for anything else. Leading zeros ("007") are not numbers: ids and postcodes. */
+export function parseGermanNumber(s: string): number {
+  s = s.trim();
+  if (/^[+-]?0\d/.test(s) && !/^[+-]?0,/.test(s)) return NaN;
+  if (DE_INT.test(s)) return Number(s.replace(/\./g, "").replace(",", "."));
+  if (/^[+-]?\d+(?:,\d+)?[eE][+-]?\d+$/.test(s)) return Number(s.replace(",", "."));
+  return NaN;
+}
+/** "3.12.2026", "03.12.26", "2026-12-03" as a serial; null when it is no date. */
+export function parseGermanDate(s: string, date1904 = false): number | null {
+  s = s.trim();
+  let m = /^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})$/.exec(s);
+  if (m) { let y = +m[3]; if (m[3].length === 2) y += y < 30 ? 2000 : 1900; return serialOfDate(y, +m[2], +m[1], date1904); }
+  m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  return m ? serialOfDate(+m[1], +m[2], +m[3], date1904) : null;
+}
+/** "12:30" or "12:30:15" as a fraction of a day (the part of a serial); null otherwise. */
+export function parseTime(s: string): { n: number; seconds: boolean } | null {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s.trim());
+  if (!m || +m[1] > 23 || +m[2] > 59 || (m[3] && +m[3] > 59)) return null;
+  return { n: (+m[1] * 3600 + +m[2] * 60 + +(m[3] ?? 0)) / 86400, seconds: !!m[3] };
+}

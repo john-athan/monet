@@ -6,6 +6,8 @@ import { general } from "./numfmt";
 export const MAX_ROWS = 2_000_000, MAX_CHARS = 50_000_000, MAX_COLS = 16384;
 /** Cell value kinds. */
 export const T_NUM = 0, T_SST = 1, T_BOOL = 2, T_STR = 3, T_BLANK = 4;
+/** Flag on the kind: the cell has a formula in the file (the value is what Excel stored). */
+export const T_FORMULA = 0x80;
 const CH = 1 << 16;
 
 export class Grid implements Sheet {
@@ -27,6 +29,12 @@ export class Grid implements Sheet {
   textNumberStyle = -1;
   parseTextNumber: ((s: string) => number) | null = null;
   local: string[] = [];
+  /** Per style index: the number format code (undefined: General). Editing derives date and percent styles from it. */
+  fmtCodes: (string | undefined)[] = [];
+  /** Set while a cell with a formula is added (xlsx reader). */
+  fflag = 0;
+  /** The sheet has tables or comments that editing cannot move along: rows and columns stay as they are. */
+  locked = false;
 
   private rowStart = new Int32Array(1024);
   private n = 0;
@@ -60,7 +68,7 @@ export class Grid implements Sheet {
     const i = this.n++, o = i & 65535;
     if (o === 0) { this.cC.push(new Uint16Array(CH)); this.sC.push(new Uint16Array(CH)); this.vC.push(new Float64Array(CH)); this.tC.push(new Uint8Array(CH)); }
     const k = i >>> 16;
-    this.cC[k][o] = col; this.sC[k][o] = sty; this.vC[k][o] = val; this.tC[k][o] = typ;
+    this.cC[k][o] = col; this.sC[k][o] = sty; this.vC[k][o] = val; this.tC[k][o] = typ | this.fflag;
     this.rowStart[this.rows] = this.n;
     if (col <= this.lastCol) this.unsorted = true;
     this.lastCol = col;
@@ -84,7 +92,7 @@ export class Grid implements Sheet {
     const k = lo >>> 16, o = lo & 65535;
     if (this.cC[k][o] !== c) return null;
     const sty = this.sC[k][o], val = this.vC[k][o];
-    switch (this.tC[k][o]) {
+    switch (this.tC[k][o] & 0x7f) {
       case T_NUM: {
         const f = this.fmts[sty];
         const s = this.numStyle ? this.numStyle[sty] : sty;
@@ -99,6 +107,24 @@ export class Grid implements Sheet {
       }
       default: return sty ? { v: "", s: sty } : { v: "" };
     }
+  }
+  private locate(r: number, c: number): number {
+    if (r < 0 || r >= this.rows) return -1;
+    let lo = this.rowStart[r], hi = this.rowStart[r + 1];
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.cC[mid >>> 16][mid & 65535] < c) lo = mid + 1; else hi = mid; }
+    return lo < this.rowStart[r + 1] && this.cC[lo >>> 16][lo & 65535] === c ? lo : -1;
+  }
+  /** Whether the file has a formula in this cell. */
+  hasFormula(r: number, c: number): boolean {
+    const i = this.locate(r, c);
+    return i >= 0 && (this.tC[i >>> 16][i & 65535] & T_FORMULA) !== 0;
+  }
+  /** What is stored (not what is shown): the kind, the style index of the file, the text or number. For editing. */
+  rawAt(r: number, c: number): { t: number; sty: number; n: number; s: string; f: boolean } | null {
+    const i = this.locate(r, c);
+    if (i < 0) return null;
+    const k = i >>> 16, o = i & 65535, t = this.tC[k][o] & 0x7f, val = this.vC[k][o];
+    return { t, sty: this.sC[k][o], n: val, s: t === T_SST ? this.sst[val] ?? "" : t === T_STR ? this.local[val] : "", f: (this.tC[k][o] & T_FORMULA) !== 0 };
   }
   colWidth(c: number) { return this.colW[c] ?? this.defColW; }
   rowHeight(r: number) { return this.rowH.get(r) ?? this.defRowH; }
