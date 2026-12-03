@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-03
+
 ### Changed
 - A file opened with Monet no longer starts the backup engine. The engine, and with it the Keychain (which asks once
   after every upgrade of a self-signed app), waits until the menu bar icon or an upload needs it; closing the last
