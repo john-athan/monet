@@ -3,6 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Monet</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleDisplayName</key><string>Monet</string>
   <key>CFBundleIdentifier</key><string>dev.kaleve.monet</string>
   <key>CFBundleVersion</key><string>0.2.1</string>
