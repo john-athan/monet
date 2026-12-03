@@ -11,7 +11,7 @@ import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicLong
 
 /** Server answer to one chunk. */
-data class ChunkReply(val status: Int, val received: Long?, val finished: Boolean, val duplicate: Boolean)
+data class ChunkReply(val status: Int, val received: Long?, val finished: Boolean, val duplicate: Boolean, val body: JSONObject? = null)
 
 /** Monet's own calls; pairing, the token header and the error mapping are the shared DeviceApi. */
 class Api(server: String, token: String? = null) : DeviceApi(server, token) {
@@ -65,7 +65,7 @@ class Api(server: String, token: String? = null) : DeviceApi(server, token) {
         if (status == 401 || status == 403) throw Unauthorized()
         val j = runCatching { JSONObject(text) }.getOrNull()
         val received = j?.takeIf { it.has("received") }?.getLong("received")
-        return ChunkReply(status, received, j?.has("item") == true, j?.optBoolean("duplicate") == true)
+        return ChunkReply(status, received, j?.has("item") == true, j?.optBoolean("duplicate") == true, j)
     }
 
     companion object {

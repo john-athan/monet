@@ -112,4 +112,11 @@
         <item>ein</item><item>zwei</item><item>drei</item><item>vier</item><item>fünf</item><item>sechs</item>
         <item>sieben</item><item>acht</item><item>neun</item><item>zehn</item><item>elf</item><item>zwölf</item>
     </string-array>
+
+    <string name="viewer_nicht_verbunden">Dieses Gerät ist nicht mit Monet verbunden.</string>
+    <string name="viewer_upload_fehler">Das Hochladen hat nicht geklappt. Prüfe dein Netz und versuch es noch einmal.</string>
+    <string name="viewer_edit_fehler">Keine andere App kann diese Datei öffnen.</string>
+    <string name="viewer_widen_fehler">Diesen Ordner kann Monet nicht zeigen.</string>
+    <string name="viewer_edit_titel">Mit anderer App öffnen</string>
+    <string name="viewer_keine_datei">Es gibt keine Datei zum Anzeigen.</string>
 </resources>

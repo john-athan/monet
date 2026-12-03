@@ -1,0 +1,188 @@
+package dev.kaleve.monet.viewer
+
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import dev.kaleve.device.TokenVault
+import dev.kaleve.device.WebApp
+import dev.kaleve.monet.R
+import dev.kaleve.monet.data.Settings
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.util.ArrayList
+import kotlin.concurrent.thread
+
+/**
+ * The viewer for files other apps hand over (VIEW, SEND, SEND_MULTIPLE): a plain WebView with the page from assets, and
+ * every request to https://monet.viewer/ answered by [Router]. Nothing reaches the network and nothing is uploaded until
+ * the page asks for the action. The task has its own affinity, so Back closes the viewer and returns to the sender.
+ */
+class ViewerActivity : ComponentActivity() {
+    private lateinit var web: WebView
+    private lateinit var files: FileAccess
+    private lateinit var library: Library
+    private lateinit var router: Router
+    private val webApp by lazy { WebApp(this) }
+
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) granted(tree) }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val uris = sentUris(intent)
+        if (uris.isEmpty()) { Toast.makeText(this, R.string.viewer_keine_datei, Toast.LENGTH_SHORT).show(); finish(); return }
+        files = FileAccess(this)
+        library = Library(this, uris)
+        router = Router(Bridge())
+
+        // a debug build can be inspected (timings, console); a release build never
+        WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.blockNetworkLoads = true
+            settings.setSupportZoom(false)
+            settings.domStorageEnabled = true
+            settings.safeBrowsingEnabled = false
+            webViewClient = Client()
+        }
+        // Edge to edge is the default at this target: the page sits between the system bars instead of under them.
+        val root = FrameLayout(this)
+        root.addView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            WindowInsets.CONSUMED
+        }
+        setContentView(root)
+        // the WebView keeps its page over rotation (configChanges in the manifest); a fresh start loads it once
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else {
+            val style = Settings(this).style.takeIf { it in STYLES } ?: "monet"
+            web.loadUrl("https://$VIEWER_HOST/viewer.html?style=$style&platform=android")
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::web.isInitialized) web.saveState(outState)
+    }
+
+    override fun onDestroy() {
+        if (::web.isInitialized) { (web.parent as? ViewGroup)?.removeView(web); web.destroy() }
+        if (::files.isInitialized) files.close()
+        webApp.close()
+        super.onDestroy()
+    }
+
+    // ---- what the intent carries
+
+    private fun sentUris(i: Intent): List<Uri> {
+        val out = LinkedHashSet<Uri>()
+        when (i.action) {
+            Intent.ACTION_VIEW -> i.data?.let { out += it }
+            Intent.ACTION_SEND -> i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { out += it }
+            Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { out += it }
+        }
+        if (out.isEmpty()) i.clipData?.let { c -> for (n in 0 until c.itemCount) c.getItemAt(n).uri?.let { out += it } }
+        return out.toList()
+    }
+
+    // ---- the folder grant
+
+    private fun granted(tree: Uri) {
+        try { contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) {}
+        thread(name = "viewer-widen") {
+            val ok = library.widenTo(tree)
+            runOnUiThread { if (ok && !isDestroyed) web.evaluateJavascript("monetViewer.reload()", null) }
+        }
+    }
+
+    // ---- the page and its requests
+
+    private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val u = request.url
+            if (u.scheme != "https" || u.host != VIEWER_HOST) return answer(Reply(403, "text/plain", ByteArrayInputStream(ByteArray(0))))
+            val reply = try { router.handle(u.encodedPath ?: "/", u.encodedQuery) } catch (_: Exception) { Reply(500, "text/plain", ByteArrayInputStream(ByteArray(0))) }
+            return answer(reply)
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != VIEWER_HOST || request.url.scheme != "https"
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {}
+    }
+
+    private fun answer(r: Reply): WebResourceResponse {
+        val text = r.mime.startsWith("text/") || r.mime == "application/json"
+        return WebResourceResponse(r.mime, if (text) "utf-8" else null, r.status, REASONS[r.status] ?: "OK",
+            mutableMapOf("Cache-Control" to "no-store"), r.body)
+    }
+
+    private inner class Bridge : Backend {
+        override fun page(): InputStream? = try { assets.open("viewer.html") } catch (_: Exception) { null }
+        override fun row(): Row = library.row()
+        private fun uri(i: Int): Uri? = library.row().items.getOrNull(i)?.ref as? Uri
+        override fun open(i: Int, start: Long, length: Long) = uri(i)?.let { files.open(it, start, length) }
+        override fun image(i: Int, w: Int) = uri(i)?.let { files.image(it, w) }
+        override fun thumb(i: Int, w: Int) = uri(i)?.let { files.thumb(it, library.row().items[i].name, w) }
+        override fun pdfPages(i: Int) = uri(i)?.let { files.pdfPages(it) }
+        override fun pdfPage(i: Int, p: Int, w: Int) = uri(i)?.let { files.pdfPage(it, p, w) }
+        override val actions: Actions = Acts()
+    }
+
+    private inner class Acts : Actions {
+        override fun close(): Act { runOnUiThread { finish() }; return Act.ok() }
+
+        override fun widen(): Act {
+            if (!library.row().canWiden) return Act.no(getString(R.string.viewer_widen_fehler))
+            val start = library.pickerStart()
+            runOnUiThread { picker.launch(start) }
+            return Act.ok("pending" to true)
+        }
+
+        override fun edit(i: Int): Act {
+            val item = library.row().items.getOrNull(i) ?: return Act.no(Router.MSG_UNREADABLE)
+            val uri = item.ref as? Uri ?: return Act.no(Router.MSG_UNREADABLE)
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, files.mimeOf(uri, item.name))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            view.clipData = ClipData.newRawUri("", uri)
+            val chooser = Intent.createChooser(view, getString(R.string.viewer_edit_titel))
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this@ViewerActivity, ViewerActivity::class.java)))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            return try { runOnUiThread { try { startActivity(chooser) } catch (_: Exception) {} }; Act.ok() } catch (_: Exception) { Act.no(getString(R.string.viewer_edit_fehler)) }
+        }
+
+        override fun upload(i: Int): Act {
+            val item = library.row().items.getOrNull(i) ?: return Act.no(Router.MSG_UNREADABLE)
+            val settings = Settings(this@ViewerActivity)
+            return when (val r = Uploader(TokenVault(this@ViewerActivity), settings, files).upload(item)) {
+                Uploaded.NotPaired -> Act.no(getString(R.string.viewer_nicht_verbunden))
+                Uploaded.Failed -> Act.no(getString(R.string.viewer_upload_fehler))
+                is Uploaded.Done -> {
+                    val url = settings.server.trimEnd('/') + r.path
+                    runOnUiThread { if (!isDestroyed) webApp.open(Uri.parse(url)) {} }
+                    Act.ok("url" to url)
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val STYLES = setOf("monet", "ernst", "magritte")
+        val REASONS = mapOf(200 to "OK", 403 to "Forbidden", 404 to "Not Found", 500 to "Internal Server Error")
+    }
+}
