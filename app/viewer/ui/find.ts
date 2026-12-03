@@ -1,0 +1,64 @@
+// The find bar (one per view) and a finder that walks the text nodes of a rendered view.
+import { h } from "./dom";
+
+export interface FindBar { el: HTMLElement; open(): void; close(): void; isOpen(): boolean; status(s: string): void }
+/** onQuery and onStep return the line to show next to the field ("" for nothing). */
+export function findBar(onQuery: (q: string) => string, onStep: (dir: 1 | -1) => string, onClose: () => void): FindBar {
+  const input = h("input", { type: "search", placeholder: "Suchen", "aria-label": "Suchen", autocomplete: "off", spellcheck: "false" });
+  const st = h("span", { class: "fstat" });
+  const el = h("div", { class: "findbar", hidden: true },
+    input, st,
+    h("button", { type: "button", "aria-label": "Vorheriger Treffer", onclick: () => status(onStep(-1)) }, "↑"),
+    h("button", { type: "button", "aria-label": "Nächster Treffer", onclick: () => status(onStep(1)) }, "↓"),
+    h("button", { type: "button", "aria-label": "Schließen", onclick: () => close() }, "×"));
+  const status = (s: string) => { st.textContent = s; };
+  input.addEventListener("input", () => status(onQuery(input.value)));
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); status(onStep(e.shiftKey ? -1 : 1)); }
+  });
+  function open() { el.hidden = false; input.focus(); input.select(); if (input.value) status(onQuery(input.value)); }
+  function close() { if (el.hidden) return; el.hidden = true; status(""); onClose(); }
+  return { el, open, close, isOpen: () => !el.hidden, status };
+}
+
+/** Finds a query in the text nodes under `root` and shows the matches with the CSS Custom Highlight API where there
+ *  is one; the current match is also the selection, which every browser paints. */
+export class DomFinder {
+  ranges: Range[] = [];
+  cur = -1;
+  constructor(private root: HTMLElement) {}
+  run(q: string): string {
+    this.clear();
+    q = q.trim().toLowerCase();
+    if (!q) return "";
+    const w = document.createTreeWalker(this.root, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const t = n.nodeValue!.toLowerCase();
+      for (let i = t.indexOf(q); i >= 0 && this.ranges.length < 20000; i = t.indexOf(q, i + q.length)) {
+        const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length); this.ranges.push(r);
+      }
+    }
+    const H = (CSS as any).highlights, Hl = (globalThis as any).Highlight;
+    if (H && Hl && this.ranges.length) H.set("find", new Hl(...this.ranges));
+    if (!this.ranges.length) return "Nichts gefunden";
+    this.cur = -1;
+    return this.step(1);
+  }
+  step(dir: 1 | -1): string {
+    const n = this.ranges.length;
+    if (!n) return "Nichts gefunden";
+    this.cur = (this.cur + dir + n) % n;
+    const r = this.ranges[this.cur];
+    const sel = getSelection();
+    sel?.removeAllRanges(); sel?.addRange(r);
+    const H = (CSS as any).highlights, Hl = (globalThis as any).Highlight;
+    if (H && Hl) H.set("find-cur", new Hl(r));
+    (r.startContainer.parentElement ?? this.root).scrollIntoView({ block: "center", inline: "nearest" });
+    return `${this.cur + 1} / ${n}`;
+  }
+  clear() {
+    this.ranges = []; this.cur = -1;
+    const H = (CSS as any).highlights;
+    if (H) { H.delete("find"); H.delete("find-cur"); }
+  }
+}

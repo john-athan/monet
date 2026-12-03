@@ -15,7 +15,7 @@ test("package.json lists only the allowed dependencies", () => {
 test("source imports only allowed packages, bun:, node: and relative paths", () => {
   const files: string[] = [];
   const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|mjs|js|svelte)$/.test(f)) files.push(p); } };
-  for (const d of ["server", "client", "shared", "tools", "tests", "deploy"]) walk(join(root, d));
+  for (const d of ["server", "client", "shared", "tools", "tests", "deploy", "viewer"]) walk(join(root, d));
   files.push(join(root, "build.ts"));
   const bad: string[] = [];
   for (const f of files) {
