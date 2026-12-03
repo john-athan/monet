@@ -4,10 +4,15 @@ import type { Block, Doc, Run, TextDoc } from "../types";
 import { parseMarkdown, inline, type Block as MdBlock, type Inline } from "../../client/lib/markdown";
 import { splitTables } from "./mdtable";
 import { h, errorBox } from "./dom";
-import { DomFinder, findBar } from "./find";
+import { DomFinder, findBar, type Replacer } from "./find";
 import type { Entry } from "./entries";
 import type { View } from "./view";
 import type { Cmd } from "./keys";
+import type { Ctx } from "./view";
+import { DocxEdit } from "../edit/docx";
+import { saveBytes } from "../edit/editor";
+import { fileBytes } from "./bridge";
+import { editing, type Keep } from "./readedit";
 
 const GROUP = 50;
 
@@ -37,7 +42,9 @@ function scaffold(extraClass = "") {
   const side = h("nav", { class: "outline", "aria-label": "Gliederung" });
   const root = h("div", { class: "readwrap" }, side, scroller);
   const finder = new DomFinder(col);
-  const bar = findBar(q => finder.run(q), d => finder.step(d), () => { finder.clear(); scroller.focus(); });
+  // a view that edits swaps these for its own finder (matches across runs) and gives the bar a replacer
+  const impl = { run: (q: string) => finder.run(q), step: (d: 1 | -1) => finder.step(d), clear: () => finder.clear(), replacer: (): Replacer | null => null };
+  const bar = findBar(q => impl.run(q), d => impl.step(d), () => { impl.clear(); scroller.focus(); }, () => impl.replacer());
   root.append(bar.el);
   const key = (cmd: Cmd): boolean => {
     if (cmd === "find") { bar.open(); return true; }
@@ -45,7 +52,7 @@ function scaffold(extraClass = "") {
     if (cmd === "pagedown" || cmd === "pageup") { scroller.scrollBy(0, (cmd === "pagedown" ? 1 : -1) * scroller.clientHeight * 0.9); return false; }
     return false;
   };
-  return { root, scroller, col, side, key, bar };
+  return { root, scroller, col, side, key, bar, impl };
 }
 
 /* ---------- docx ---------- */
@@ -63,17 +70,18 @@ function runNode(r: Run): Node {
   if (r.href) { n.className = "lnk"; n.title = r.href; }
   if (r.sup) n = h("sup", null, n);
   if (r.sub) n = h("sub", null, n);
+  if (r.tc) n = h(r.tc === "ins" ? "ins" : "del", { class: "tc", "data-tid": r.tid ?? "" }, n);
   return n;
 }
 
-function blockEl(b: Block, imgs: (img: HTMLImageElement, id: string) => void): HTMLElement {
+export function blockEl(b: Block, imgs: (img: HTMLImageElement, id: string) => void): HTMLElement {
   if (b.t === "break") return h("hr", { class: "pb" });
   if (b.t === "img") {
     const img = h("img", { alt: b.alt ?? "", decoding: "async" });
     img.style.aspectRatio = `${b.w || 4} / ${b.h || 3}`;
     img.style.width = `min(100%, ${b.w > 0 && b.w < 4000 ? b.w : 600}px)`;
     imgs(img, b.id);
-    return h("figure", { class: "im" }, img);
+    return h("figure", { class: "im", ...(b.pi !== undefined ? { "data-img": b.pi, "data-ord": b.ord ?? 0, contenteditable: "false" } : {}) }, img);
   }
   if (b.t === "table") {
     const t = h("table", null, ...b.rows.map(r => h("tr", null, ...r.cells.map(c => {
@@ -84,8 +92,8 @@ function blockEl(b: Block, imgs: (img: HTMLImageElement, id: string) => void): H
     return h("div", { class: "tbl" }, t);
   }
   const tag = b.style === "p" || b.style === "title" ? (b.style === "title" ? "h1" : "p") : b.style === "quote" ? "blockquote" : b.style === "code" ? "pre" : b.style;
-  const el = h(tag as "p", { class: `${b.style === "title" ? "title " : ""}${b.list ? "li" : ""}`.trim() || null, style: [b.align ? `text-align:${b.align}` : "", b.list ? `--lv:${b.list.level}` : ""].filter(Boolean).join(";") || null });
-  if (b.list) el.append(h("span", { class: "mk" }, b.list.marker));
+  const el = h(tag as "p", { "data-pi": b.pi, "data-k": b.style, "data-num": b.list ? b.num : null, "data-lv": b.list ? b.list.level : null, class: `${b.style === "title" ? "title " : ""}${b.list ? "li" : ""}`.trim() || null, style: [b.align ? `text-align:${b.align}` : "", b.list ? `--lv:${b.list.level}` : ""].filter(Boolean).join(";") || null });
+  if (b.list) el.append(h("span", { class: "mk", contenteditable: "false" }, b.list.marker));
   const body = b.list ? h("span", { class: "lt" }) : el;
   for (const r of b.runs) body.append(runNode(r));
   if (b.list) el.append(body);
@@ -93,10 +101,11 @@ function blockEl(b: Block, imgs: (img: HTMLImageElement, id: string) => void): H
   return el;
 }
 
-export function docxView(e: Entry): View {
-  const { root, scroller, col, side, key } = scaffold();
+export function docxView(e: Entry, ctx?: Ctx): View {
+  const { root, scroller, col, side, key, bar, impl } = scaffold();
   const groups = new Groups(col), els: HTMLElement[] = [], urls: string[] = [];
-  let rendered = 0, outlineN = -1, destroyed = false, queued = false;
+  let rendered = 0, outlineN = -1, destroyed = false, queued = false, armed: ReturnType<typeof editing> | null = null, arming = false;
+  let wanted = ctx?.keep as Keep | undefined;
   const io = new IntersectionObserver(list => {
     for (const x of list) {
       if (!x.isIntersecting) continue;
@@ -109,6 +118,37 @@ export function docxView(e: Entry): View {
   let firstDone!: () => void;
   const ready = new Promise<void>(r => (firstDone = r));
 
+  /** the outline from the headings on the page (after edits) */
+  function outlineFromDom() {
+    const hs = [...col.querySelectorAll<HTMLElement>("h1:not(.title),h2,h3,h4,h5,h6")].filter(x => !x.closest("td") && x.textContent?.trim());
+    side.replaceChildren(...hs.map(x => h("button", { type: "button", class: "ol", style: `--lv:${Math.max(0, +x.tagName[1] - 1)}`, onclick: () => { x.scrollIntoView({ block: "start" }); scroller.focus({ preventScroll: true }); } }, (x.textContent ?? "").trim().slice(0, 200))));
+    root.classList.toggle("has-outline", hs.length > 0);
+  }
+
+  /** Comes back to where the view was before a save: the paragraph at the top, and the caret. */
+  function applyKeep() {
+    if (!wanted) return;
+    const k = wanted;
+    const target = k.top ? col.querySelector<HTMLElement>(`[data-pi="${k.top.pi}"]`) : null;
+    const d = e.data as Doc;
+    if (k.top && !target && !d.done) return;
+    wanted = undefined;
+    if (target && k.top) {
+      // sections that were not laid out have a guessed height: place the paragraph again until the layout stops moving
+      const dy = k.top.dy;
+      let calm = 0, left = 40, mine = false;
+      const stop = () => { if (!mine) left = 0; };
+      scroller.addEventListener("wheel", stop, { once: true, passive: true }); scroller.addEventListener("touchstart", stop, { once: true, passive: true });
+      const place = () => {
+        if (destroyed || left-- <= 0) return;
+        const delta = target.getBoundingClientRect().top - (scroller.getBoundingClientRect().top + dy);
+        if (Math.abs(delta) > 1) { calm = 0; mine = true; scroller.scrollTop += delta; mine = false; } else calm++;
+        if (calm < 4) requestAnimationFrame(place);
+      };
+      place();
+    } else scroller.scrollTop = k.scroll;
+  }
+
   function render() {
     queued = false;
     if (destroyed) return;
@@ -119,20 +159,53 @@ export function docxView(e: Entry): View {
       const el = blockEl(d.blocks[rendered], lazy);
       els[rendered] = el; groups.add(el);
     }
-    if (d.outline.length !== outlineN) {
+    if (d.outline.length !== outlineN && !armed) {
       outlineN = d.outline.length;
       side.replaceChildren(...d.outline.map(o => h("button", { type: "button", class: "ol", style: `--lv:${Math.max(0, o.level - 1)}`, onclick: () => { els[o.block]?.scrollIntoView({ block: "start" }); scroller.focus({ preventScroll: true }); } }, o.text)));
       root.classList.toggle("has-outline", outlineN > 0);
     }
+    applyKeep();
+    if (e.done && d.done && d.env && !arming && !armed) void arm(d);
     firstDone();
+  }
+
+  async function arm(d: Doc) {
+    arming = true;
+    try {
+      const model = await DocxEdit.open(fileBytes(e.item), d.env!);
+      if (destroyed) return;
+      const ed = editing({ col, scroller, doc: d, model, ctx, render: b => blockEl(b, lazy), outline: outlineFromDom });
+      armed = ed;
+      impl.run = ed.run; impl.step = ed.step; impl.clear = () => ed.clearFind(); impl.replacer = () => ed.replacer;
+      v.editor = { log: ed.log, save: saveBytes(() => model.toBytes()) };
+      const k = ctx?.keep as Keep | undefined;
+      if (k?.sel && k.focus) {
+        const id = (i: number) => model.recs[i]?.id;
+        const a = id(k.sel.a.id), b = id(k.sel.b.id);
+        if (a !== undefined && b !== undefined) ed.restoreSel({ a: { id: a, off: k.sel.a.off }, b: { id: b, off: k.sel.b.off } });
+      }
+      ctx?.changed();
+    } catch { /* the file stays read only */ } finally { arming = false; }
   }
   const onProgress = () => { if (!queued) { queued = true; requestAnimationFrame(render); } };
   e.subs.add(onProgress);
   e.ready.then(render);
-  return {
-    el: root, ready, key, focus: () => scroller.focus({ preventScroll: true }),
-    destroy() { destroyed = true; e.subs.delete(onProgress); io.disconnect(); urls.forEach(u => URL.revokeObjectURL(u)); },
+  const v: View = {
+    el: root, ready,
+    key(cmd: Cmd) {
+      if (cmd === "find") { bar.open(); return true; }
+      if (cmd === "escape" && bar.isOpen()) { bar.close(); return true; }
+      if (armed?.key(cmd)) return true;
+      if (cmd === "pagedown" || cmd === "pageup") { scroller.scrollBy(0, (cmd === "pagedown" ? 1 : -1) * scroller.clientHeight * 0.9); return false; }
+      return key(cmd);
+    },
+    focus: () => { if (!armed || !wanted) scroller.focus({ preventScroll: true }); },
+    paste: t => armed?.paste(t) ?? false,
+    cut: () => armed?.cut() ?? null,
+    keep: () => (armed ? armed.keep() : { top: null, scroll: scroller.scrollTop, sel: null, focus: false } as Keep),
+    destroy() { destroyed = true; armed?.destroy(); e.subs.delete(onProgress); io.disconnect(); urls.forEach(u => URL.revokeObjectURL(u)); },
   };
+  return v;
 }
 
 /* ---------- markdown ---------- */

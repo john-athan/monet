@@ -7,6 +7,8 @@ import type { Block, Doc, Run } from "../viewer/types";
 const open = (body: string, extra: Partial<Parameters<typeof docxFile>[0]> = {}) => openDocx(bytesOf(docxFile({ body, ...extra })));
 type P = Extract<Block, { t: "p" }>;
 const text = (b: Block) => b.t === "p" ? b.runs.map(r => r.text).join("") : "";
+/** a block without the numbers that tie it to its XML (pi, ord, num, split), which have their own tests */
+const bare = (b: Block): Block => { const { pi, ord, num, split, ...r } = b as any; return r; };
 const kinds = (d: Doc) => d.blocks.map(b => b.t === "p" ? b.style : b.t);
 
 describe("paragraphs and styles", () => {
@@ -34,14 +36,15 @@ describe("paragraphs and styles", () => {
   });
   test("tab, line break as its own run, alignment, entities", async () => {
     const d = await open(`<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t>a</w:t><w:tab/><w:t>b &amp; c</w:t><w:br/><w:t>zwei</w:t></w:r></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr></w:p>`);
-    expect(d.blocks[0]).toEqual({ t: "p", style: "p", runs: [{ text: "a\tb & c" }, { text: "\n" }, { text: "zwei" }], align: "justify" });
+    expect(bare(d.blocks[0])).toEqual({ t: "p", style: "p", runs: [{ text: "a\tb & c" }, { text: "\n" }, { text: "zwei" }], align: "justify" });
     expect((d.blocks[1] as P).runs).toEqual([]);
     expect((d.blocks[1] as P).align).toBe("center");
   });
-  test("deleted text is dropped, inserted text, smart tags and content controls are kept", async () => {
+  test("deleted text is kept as a tracked deletion, inserted text, smart tags and content controls are read", async () => {
     const d = await open(`<w:p><w:r><w:t>vorher </w:t></w:r><w:del w:id="1"><w:r><w:delText>weg</w:delText><w:tab/></w:r></w:del><w:ins w:id="2"><w:r><w:t>neu </w:t></w:r></w:ins><w:smartTag w:uri="x" w:element="y"><w:r><w:t>tag </w:t></w:r></w:smartTag><w:sdt><w:sdtPr><w:alias w:val="A"/></w:sdtPr><w:sdtContent><w:r><w:t>sdt</w:t></w:r></w:sdtContent></w:sdt></w:p>`
       + `<w:sdt><w:sdtContent><w:p><w:r><w:t>Absatz im sdt</w:t></w:r></w:p></w:sdtContent></w:sdt>`);
-    expect(text(d.blocks[0])).toBe("vorher neu tag sdt");
+    expect(text(d.blocks[0])).toBe("vorher weg\tneu tag sdt");
+    expect((d.blocks[0] as P).runs.map(r => r.tc)).toEqual([undefined, "del", "ins", undefined]);
     expect(text(d.blocks[1])).toBe("Absatz im sdt");
   });
   test("mc:AlternateContent: the Choice is read, the Fallback is not", async () => {
@@ -109,7 +112,7 @@ describe("links and images", () => {
   });
   test("a picture: id is the media path, size from EMU / 9525, alt text, image() gives a Blob with its MIME", async () => {
     const d = await open(p("vor") + `<w:p>${drawing(1905000, 952500, "Ein <Bild>")}</w:p>` + `<w:p><w:r><w:t>Text </w:t></w:r>${drawing(9525, 9525)}</w:p>`, { rels: IMG_REL, media: { "word/media/image1.png": PNG1 } });
-    expect(d.blocks[1]).toEqual({ t: "img", id: "word/media/image1.png", w: 200, h: 100, alt: "Ein <Bild>" });
+    expect(bare(d.blocks[1])).toEqual({ t: "img", id: "word/media/image1.png", w: 200, h: 100, alt: "Ein <Bild>" });
     expect(kinds(d)).toEqual(["p", "img", "p", "img"]); // text first, then the picture of the same paragraph
     const blob = (await d.image("word/media/image1.png"))!;
     expect(blob.type).toBe("image/png");
@@ -118,7 +121,7 @@ describe("links and images", () => {
   });
   test("a legacy VML picture", async () => {
     const d = await open(`<w:p><w:r><w:pict><v:shape xmlns:v="v" style="position:absolute;width:150pt;height:75px"><v:imagedata r:id="rIdImg"/></v:shape></w:pict></w:r></w:p>`, { rels: IMG_REL, media: { "word/media/image1.png": PNG1 } });
-    expect(d.blocks[0]).toEqual({ t: "img", id: "word/media/image1.png", w: 200, h: 75 });
+    expect(bare(d.blocks[0])).toEqual({ t: "img", id: "word/media/image1.png", w: 200, h: 75 });
   });
 });
 
@@ -150,4 +153,17 @@ test("bullets written as symbol-font letters become real bullets (Word and Libre
   const item = (lv: number) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${lv}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
   const doc = await openDocx(bytesOf(docxFile({ body: [0, 1, 2, 3].map(item).join(""), numbering })));
   expect(doc.blocks.map(b => (b as any).list?.marker)).toEqual(["•", "◦", "▪", "◦"]);
+});
+
+describe("what the editor needs from the reader", () => {
+  test("every paragraph block carries its number in document order; pictures carry paragraph and order; a cut paragraph is marked split", async () => {
+    const d = await open(p("a") + `<w:tbl><w:tr><w:tc>${p("b")}</w:tc></w:tr></w:tbl>` + `<w:p><w:r><w:t>x</w:t></w:r>${drawing(9525, 9525)}<w:r><w:t>y</w:t></w:r></w:p>` + p("c"), { rels: IMG_REL, media: { "word/media/image1.png": PNG1 } });
+    const flat: Block[] = [];
+    for (const b of d.blocks) { if (b.t === "table") b.rows.forEach(r => r.cells.forEach(c => flat.push(...c.blocks))); else flat.push(b); }
+    expect(flat.map(b => (b.t === "p" ? `p${b.pi}${b.split ? "s" : ""}` : b.t === "img" ? `i${b.pi}.${b.ord}` : b.t))).toEqual(["p0", "p1", "p2s", "i2.0", "p2s", "p3"]);
+  });
+  test("tracked changes: runs carry their kind and id; the Fallback and moved-away text stay out", async () => {
+    const d = await open(`<w:p><w:ins w:id="3"><w:r><w:t>neu</w:t></w:r></w:ins><w:r><w:rPr><w:ins w:id="9"/></w:rPr><w:t>mark</w:t></w:r><w:moveFrom w:id="4"><w:r><w:t>fort</w:t></w:r></w:moveFrom></w:p>`);
+    expect((d.blocks[0] as P).runs).toEqual([{ text: "neu", tc: "ins", tid: "3" }, { text: "mark" }]);
+  });
 });

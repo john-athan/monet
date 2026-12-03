@@ -4,12 +4,12 @@ import type { Block, Bytes, Doc, Run, Zip } from "../types";
 import { Reporter, Slicer, XmlScanner, attr, decodeEntities, scanAll, throwIfAborted, unreadable, type XmlHandler } from "./util";
 import { openZip } from "./zip";
 
-type PStyle = Extract<Block, { t: "p" }>["style"];
+export type PStyle = Extract<Block, { t: "p" }>["style"];
 type Align = NonNullable<Extract<Block, { t: "p" }>["align"]>;
 
 /* ---------- styles.xml ---------- */
-interface StyleDef { id: string; type: string; name: string; basedOn?: string; outline?: number; numId?: string; ilvl?: number; b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string }
-function parseStyles(xml: string | null): Map<string, StyleDef> {
+export interface StyleDef { id: string; type: string; name: string; basedOn?: string; outline?: number; numId?: string; ilvl?: number; b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string }
+export function parseStyles(xml: string | null): Map<string, StyleDef> {
   const m = new Map<string, StyleDef>();
   if (!xml) return m;
   let cur: StyleDef | null = null, inPPr = false, inNum = false;
@@ -40,9 +40,9 @@ function parseStyles(xml: string | null): Map<string, StyleDef> {
 }
 const flag = (a: string) => !/^(0|false|off)$/.test(attr(a, "w:val") ?? "1");
 
-interface Resolved { kind: PStyle; level: number; numId?: string; ilvl?: number }
+export interface Resolved { kind: PStyle; level: number; numId?: string; ilvl?: number }
 const HEAD = /^(?:heading|überschrift)\s*(\d)$/;
-function resolveStyle(styles: Map<string, StyleDef>, id: string | undefined, cache: Map<string, Resolved>): Resolved {
+export function resolveStyle(styles: Map<string, StyleDef>, id: string | undefined, cache: Map<string, Resolved>): Resolved {
   const none: Resolved = { kind: "p", level: 0 };
   if (!id) return none;
   const hit = cache.get(id);
@@ -68,8 +68,8 @@ function resolveStyle(styles: Map<string, StyleDef>, id: string | undefined, cac
 
 /* ---------- numbering.xml ---------- */
 interface Lvl { fmt: string; text: string; start: number; font?: string }
-interface Numbering { abstract: Map<string, Lvl[]>; nums: Map<string, { abs: string; start: Map<number, number> }> }
-function parseNumbering(xml: string | null): Numbering {
+export interface Numbering { abstract: Map<string, Lvl[]>; nums: Map<string, { abs: string; start: Map<number, number> }> }
+export function parseNumbering(xml: string | null): Numbering {
   const n: Numbering = { abstract: new Map(), nums: new Map() };
   if (!xml) return n;
   let abs: string | null = null, lvls: Lvl[] = [], lvl: Lvl | null = null, lvlIdx = 0, num: string | null = null, ovl = -1;
@@ -119,7 +119,7 @@ function bulletOf(t: string, font?: string): string {
   if (font && /wingdings|webdings|symbol/i.test(font) && !/opensymbol/i.test(font)) return WINGDINGS[t] ?? (t === "o" ? "◦" : "•");
   return t === "o" ? "◦" : t === "§" ? "▪" : t;
 }
-class Counters {
+export class Counters {
   private state = new Map<string, (number | undefined)[]>();
   constructor(private n: Numbering) {}
   marker(numId: string, ilvl: number): string | null {
@@ -145,11 +145,12 @@ const HIGHLIGHT: Record<string, string> = {
   yellow: "#ffff00", green: "#00ff00", cyan: "#00ffff", magenta: "#ff00ff", blue: "#0000ff", red: "#ff0000", darkBlue: "#000080", darkCyan: "#008080",
   darkGreen: "#008000", darkMagenta: "#800080", darkRed: "#800000", darkYellow: "#808000", darkGray: "#808080", lightGray: "#c0c0c0", black: "#000000",
 };
-const SKIP = new Set(["w:del", "w:moveFrom", "mc:Fallback", "w:pPrChange", "w:rPrChange", "w:sectPrChange", "w:tblPrChange", "w:tcPrChange", "w:trPrChange", "w:numberingChange"]);
+/** Subtrees the reader does not read; the editor (edit/docx.ts) counts paragraphs outside them, the same way. */
+export const SKIP = new Set(["w:moveFrom", "mc:Fallback", "w:pPrChange", "w:rPrChange", "w:sectPrChange", "w:tblPrChange", "w:tcPrChange", "w:trPrChange", "w:numberingChange"]);
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", svg: "image/svg+xml", webp: "image/webp", tif: "image/tiff", tiff: "image/tiff", emf: "image/x-emf", wmf: "image/x-wmf" };
 const safeHref = (h: string) => (/^(https?:|mailto:|tel:)/i.test(h) ? h : undefined);
 
-interface P { styleId?: string; numId?: string; ilvl?: number; outline?: number; align?: Align; runs: Run[]; marks: { at: number; blk: Block }[] }
+interface P { pi: number; imgs: number; styleId?: string; numId?: string; ilvl?: number; outline?: number; align?: Align; runs: Run[]; marks: { at: number; blk: Block }[] }
 interface Tbl { rows: { cells: { blocks: Block[]; span?: number }[] }[]; row: { blocks: Block[]; span?: number }[] | null; cell: { blocks: Block[]; span?: number } | null; vcont: boolean }
 
 class DocParser implements XmlHandler {
@@ -160,6 +161,7 @@ class DocParser implements XmlHandler {
   private cur: Run | null = null; private rp: Partial<Run> = {};
   private href: string | undefined; private fields: { instr: string; sep: boolean; href?: string }[] = [];
   private inInstr = false;
+  private pcount = 0; private tc: { kind: "ins" | "del"; id?: string }[] = []; private selfTc = 0;
   private ext: [number, number] = [0, 0]; private alt: string | undefined; private vml: [number, number] = [300, 200];
   private resolved = new Map<string, Resolved>(); private counters: Counters;
   constructor(private doc: Doc, private styles: Map<string, StyleDef>, numbering: Numbering, private rels: Map<string, { target: string; ext: boolean }>) { this.counters = new Counters(numbering); }
@@ -181,14 +183,14 @@ class DocParser implements XmlHandler {
     if (!r || r.ext) return;
     const parts = ("word/" + r.target).split("/"), out: string[] = [];
     for (const x of r.target.startsWith("/") ? r.target.slice(1).split("/") : parts) { if (x === "..") out.pop(); else if (x !== ".") out.push(x); }
-    this.mark({ t: "img", id: out.join("/"), w: Math.round(w), h: Math.round(h), ...(alt ? { alt } : {}) });
+    this.mark({ t: "img", id: out.join("/"), w: Math.round(w), h: Math.round(h), ...(alt ? { alt } : {}), ...(this.p ? { pi: this.p.pi, ord: this.p.imgs++ } : {}) });
   }
 
   open(name: string, a: string, self: boolean) {
     if (this.skip) { if (name === this.skip && !self) this.skipDepth++; return; }
     if (SKIP.has(name) && !self) { this.skip = name; this.skipDepth = 1; return; }
     switch (name) {
-      case "w:p": if (this.p) { this.flush(); this.ps.push(this.p); } this.p = { runs: [], marks: [] }; this.cur = null; break;
+      case "w:p": if (this.p) { this.flush(); this.ps.push(this.p); } this.p = { pi: this.pcount++, imgs: 0, runs: [], marks: [] }; this.cur = null; break;
       case "w:pPr": this.inPPr = true; break;
       case "w:pStyle": if (this.p && this.inPPr) this.p.styleId = attr(a, "w:val"); break;
       case "w:numPr": if (this.inPPr) this.inNum = true; break;
@@ -197,7 +199,8 @@ class DocParser implements XmlHandler {
       case "w:outlineLvl": if (this.p && this.inPPr) this.p.outline = +(attr(a, "w:val") ?? 9); break;
       case "w:jc": if (this.p && this.inPPr) { const v = attr(a, "w:val"); this.p.align = v === "center" ? "center" : v === "right" || v === "end" ? "right" : v === "both" || v === "distribute" ? "justify" : "left"; } break;
       case "w:pageBreakBefore": if (this.p && this.inPPr && flag(a)) this.p.marks.push({ at: 0, blk: { t: "break" } }); break;
-      case "w:r": this.inR = true; this.rp = {}; this.cur = null; break;
+      case "w:r": { this.inR = true; this.rp = {}; this.cur = null; const t = this.tc[this.tc.length - 1]; if (t) { this.rp.tc = t.kind; if (t.id !== undefined) this.rp.tid = t.id; } break; }
+      case "w:ins": case "w:del": if (self || this.inPPr || this.inR) this.selfTc++; else this.tc.push({ kind: name === "w:ins" ? "ins" : "del", id: attr(a, "w:id") }); break;
       case "w:rStyle": if (this.inR) { const s = this.styles.get(attr(a, "w:val") ?? ""); if (s && s.name !== "hyperlink") { if (s.b) this.rp.b = true; if (s.i) this.rp.i = true; if (s.u) this.rp.u = true; if (s.s) this.rp.s = true; if (s.color) this.rp.color = s.color; } } break;
       case "w:b": if (this.inR && !this.inPPr) { if (flag(a)) this.rp.b = true; else delete this.rp.b; } break;
       case "w:i": if (this.inR && !this.inPPr) { if (flag(a)) this.rp.i = true; else delete this.rp.i; } break;
@@ -207,7 +210,7 @@ class DocParser implements XmlHandler {
       case "w:color": if (this.inR) { const c = attr(a, "w:val"); if (c && c !== "auto" && c.toLowerCase() !== "000000") this.rp.color = "#" + c.toLowerCase(); } break;
       case "w:highlight": if (this.inR) { const h = HIGHLIGHT[attr(a, "w:val") ?? ""]; if (h) this.rp.mark = h; } break;
       case "w:shd": if (this.inR && !this.inPPr && !this.rp.mark) { const f = attr(a, "w:fill"); if (f && f !== "auto" && /^[0-9a-fA-F]{6}$/.test(f) && f.toLowerCase() !== "ffffff") this.rp.mark = "#" + f.toLowerCase(); } break;
-      case "w:t": if (this.inR) this.inT = true; break;
+      case "w:t": case "w:delText": if (this.inR) this.inT = true; break;
       case "w:instrText": this.inInstr = true; break;
       case "w:tab": case "w:ptab": if (this.inR && !this.inPPr) this.ensure().text += "\t"; break;
       case "w:noBreakHyphen": if (this.inR) this.ensure().text += "-"; break;
@@ -249,7 +252,8 @@ class DocParser implements XmlHandler {
   close(name: string) {
     if (this.skip) { if (name === this.skip && --this.skipDepth === 0) this.skip = ""; return; }
     switch (name) {
-      case "w:t": this.inT = false; break;
+      case "w:t": case "w:delText": this.inT = false; break;
+      case "w:ins": case "w:del": if (this.selfTc) this.selfTc--; else this.tc.pop(); break;
       case "w:instrText": this.inInstr = false; break;
       case "w:pPr": this.inPPr = false; this.inNum = false; break;
       case "w:numPr": this.inNum = false; break;
@@ -283,7 +287,8 @@ class DocParser implements XmlHandler {
     }
     const top = this.tbls.length === 0 && this.ps.length === 0;
     const base = this.doc.blocks.length;
-    const make = (rs: Run[], first: boolean): Block => ({ t: "p", style: kind, runs: rs, ...(list && first ? { list } : {}), ...(p.align ? { align: p.align } : {}) });
+    const split = p.marks.length > 0;
+    const make = (rs: Run[], first: boolean): Block => ({ t: "p", style: kind, runs: rs, pi: p.pi, ...(split ? { split: true } : {}), ...(list && first ? { list, num: numId } : {}), ...(p.align ? { align: p.align } : {}) });
     if (!p.marks.length) { this.pushHeading(top, kind, level, runs, base); this.emit(make(runs, true)); return; }
     // page breaks and pictures split the paragraph: text before, the mark, text after
     p.marks.sort((x, y) => x.at - y.at);
@@ -302,11 +307,11 @@ class DocParser implements XmlHandler {
     if (text) this.doc.outline.push({ level, text, block });
   }
 }
-function mergeRuns(runs: Run[]): Run[] {
+export function mergeRuns(runs: Run[]): Run[] {
   const out: Run[] = [];
   for (const r of runs) {
     const l = out[out.length - 1];
-    if (l && r.text !== "\n" && l.text !== "\n" && !!l.b === !!r.b && !!l.i === !!r.i && !!l.u === !!r.u && !!l.s === !!r.s && !!l.sup === !!r.sup && !!l.sub === !!r.sub && l.color === r.color && l.mark === r.mark && l.href === r.href) l.text += r.text;
+    if (l && r.text !== "\n" && l.text !== "\n" && !!l.b === !!r.b && !!l.i === !!r.i && !!l.u === !!r.u && !!l.s === !!r.s && !!l.sup === !!r.sup && !!l.sub === !!r.sub && l.color === r.color && l.mark === r.mark && l.href === r.href && l.tc === r.tc && l.tid === r.tid) l.text += r.text;
     else out.push({ ...r });
   }
   return out;
@@ -331,6 +336,22 @@ export async function openDocx(src: Bytes, onProgress?: (d: Doc) => void, signal
       const b = await z.bytes(id);
       if (!b) return null;
       return new Blob([b], { type: MIME[id.slice(id.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream" });
+    },
+  };
+  doc.env = {
+    fragment(xml) {
+      const d: Doc = { blocks: [], outline: [], done: true, image: doc.image };
+      const sc = new XmlScanner(new DocParser(d, styles, numbering, rels));
+      sc.feed(xml);
+      return d.blocks;
+    },
+    styles: () => styles,
+    setStyles(xml) { styles = parseStyles(xml); },
+    setNumbering(xml) { numbering = parseNumbering(xml); },
+    numbering: () => numbering,
+    markers(items) {
+      const c = new Counters(numbering);
+      return items.map(it => c.marker(it.num, it.level));
     },
   };
   const parser = new DocParser(doc, styles, numbering, rels);

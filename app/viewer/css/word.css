@@ -1,0 +1,20 @@
+/* docx: the format bar, tracked changes, the editable column */
+.wbarw{position:sticky;top:0;z-index:4;height:0;pointer-events:none}
+.wbar{pointer-events:auto;position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;align-items:center;flex-wrap:wrap;gap:4px;width:max-content;max-width:calc(100vw - 32px);padding:5px 6px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--shadow);font-size:13px}
+.wbar[hidden],.wtc[hidden],.tcpop[hidden]{display:none}
+.wbar select{border:1px solid var(--rule);background:var(--ground);color:inherit;border-radius:6px;padding:3px 6px;font-size:13px}
+.wbar button,.tcpop button{border:0;background:transparent;color:inherit;padding:3px 8px;font-size:13px;line-height:1.3;border-radius:6px;white-space:nowrap}
+.wbar button:hover,.tcpop button:hover{background:var(--surface-2)}
+.wbar button[aria-pressed=true]{background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--rule)}
+.wbar .fb{font-weight:700}.wbar .fi{font-style:italic}.wbar .fu{text-decoration:underline}
+.wsep{width:1px;align-self:stretch;background:var(--rule);margin:0 2px}
+.wtc{display:flex;align-items:center;gap:4px;margin-left:6px;padding-left:8px;border-left:1px solid var(--rule);color:var(--muted)}
+:root[data-theme=ernst] .wbar,:root[data-theme=magritte] .wbar{border-radius:0}
+.tcpop{position:absolute;z-index:5;display:flex;gap:2px;padding:4px;background:var(--surface);border:1px solid var(--rule);border-radius:8px;box-shadow:var(--shadow)}
+.rcol ins.tc{color:var(--water);text-decoration:underline;text-decoration-thickness:1px;cursor:pointer}
+.rcol del.tc{color:var(--sun-ink);text-decoration:line-through;cursor:pointer}
+.rcol.editing{outline:none;caret-color:var(--ink);cursor:text}
+.rcol.editing :is(p,h1,h2,h3,h4,h5,h6,blockquote,pre,.lt,td){white-space:pre-wrap}
+.rcol.editing .mk{user-select:none}
+.rcol.editing figure.im{cursor:default}
+.rcol.editing figure.im.sel img{outline:3px solid var(--water);outline-offset:2px}
