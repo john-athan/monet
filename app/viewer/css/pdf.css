@@ -1,0 +1,42 @@
+
+/* pdf: the tool bar, the page overlay, form inputs, the Seiten panel, the signature pad */
+.pdfview{display:flex;flex-direction:column;overflow:hidden}
+.pdfview [hidden]{display:none!important}
+.ptools{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 12px;background:var(--surface);border-bottom:1px solid var(--rule)}
+.ptool[aria-pressed=true]{background:var(--sun);color:#22252B;border-color:var(--sun)}
+.psep{flex:none;width:1px;height:20px;background:var(--rule);margin:0 4px}
+.pbody{flex:1;min-height:0;display:flex}
+.pscroll{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden}
+.pg{position:relative}
+.pg .pimg{position:absolute;display:block;max-width:none;user-select:none;-webkit-user-drag:none}
+.pov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+.pform{position:absolute;inset:0;pointer-events:none}
+.pfield{position:absolute;box-sizing:border-box;margin:0;padding:0 2px;border:1px solid #6d8fe0;background:#dfe8ff;color:#111;font-family:Helvetica,Arial,sans-serif;pointer-events:none;resize:none}
+.pbox{padding:0;accent-color:#2a56c6}
+.tool-select .pfield{pointer-events:auto}
+.tool-select .pa *{pointer-events:visiblePainted;cursor:pointer}
+.tool-select .pa .hit{pointer-events:stroke}
+.tool-hl .pg,.tool-ink .pg,.tool-sig .pg{cursor:crosshair;touch-action:none}
+.tool-note .pg,.tool-text .pg{cursor:text;touch-action:none}
+.pg .efield{position:absolute;z-index:5;box-sizing:border-box;margin:0;padding:1px 3px;border:1px solid #2a7fff;background:#fff;color:#111;resize:none;overflow:hidden;line-height:1.2}
+.ppanel{flex:none;width:176px;display:flex;flex-direction:column;border-left:1px solid var(--rule);background:var(--surface)}
+.pphead{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px;border-bottom:1px solid var(--rule)}
+.plist{flex:1;overflow-y:auto;list-style:none;margin:0;padding:10px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.pthumb{display:flex;flex-direction:column;gap:4px;align-items:center;cursor:grab}
+.pthumbbox{position:relative;flex:none;background:#fff;box-shadow:0 1px 6px rgb(0 0 0 / .35);overflow:hidden}
+.pcap{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px;font-size:12px}
+.pmini{padding:1px 7px;font-size:12px;line-height:1.4;border-radius:6px}
+.pmini:disabled,.pphead .btn:disabled{opacity:.4}
+.sigpad{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgb(0 0 0 / .45)}
+.sigcard{background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow)}
+.sigcard .lead{font-family:var(--font-display);font-size:20px;margin:0}
+.sigcv{background:#fff;border:1px solid var(--rule);border-radius:8px;touch-action:none;cursor:crosshair}
+.sigrow{display:flex;gap:8px;justify-content:flex-end}
+@media (max-width:640px){.ppanel{width:132px}}
+
+/* Lichttisch: chosen tiles and the merge button */
+.tbar{position:sticky;top:0;height:0;z-index:4;overflow:visible}
+.tmerge{position:absolute;top:10px;right:16px;box-shadow:var(--shadow)}
+.ttile .tnum{display:none;position:absolute;top:6px;left:6px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--ink);color:var(--on-ink,var(--surface));font-size:12px;line-height:22px;text-align:center;font-weight:700}
+.ttile.chosen .tnum{display:block}
+.ttile.chosen{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}

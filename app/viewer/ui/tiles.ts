@@ -53,10 +53,32 @@ const CELL_W = 160, CELL_H = 188, GAP = 12;
 /** Columns of the Lichttisch for a width. */
 export const tischCols = (w: number) => Math.max(1, Math.floor((w - GAP) / (CELL_W + GAP)));
 
-export function makeTisch(items: FileRef[], cur: number, open: (idx: number) => void): Tisch {
+/** `merge` gets the chosen PDFs in the order they were chosen; the shell shows the result. */
+export function makeTisch(items: FileRef[], cur: number, open: (idx: number) => void, merge?: (pdfs: FileRef[]) => Promise<void>): Tisch {
   let sel = cur;
+  /** indexes of the chosen tiles, in the order of choosing (⌘-click or Shift-click) */
+  const chosen: number[] = [];
+  let busy = false;
+  const pdfs = () => chosen.map(i => items[i]).filter(it => kindOf(it.name) === "pdf");
+  const mergeBtn = h("button", { type: "button", class: "btn primary tmerge", hidden: true, onclick: async () => {
+    if (busy || !merge) return;
+    busy = true; mergeBtn.textContent = "…";
+    try { await merge(pdfs()); } finally { busy = false; update(); }
+  } }, "Zusammenfügen");
+  const bar = h("div", { class: "tbar" }, mergeBtn);
+  function update() {
+    const n = pdfs().length;
+    mergeBtn.hidden = !merge || n < 2;
+    mergeBtn.textContent = `Zusammenfügen (${n})`;
+    render();
+  }
+  function toggle(i: number) {
+    const at = chosen.indexOf(i);
+    if (at >= 0) chosen.splice(at, 1); else chosen.push(i);
+    sel = i; update();
+  }
   const sizer = h("div", { class: "tsizer" });
-  const el = h("div", { class: "tisch", tabindex: 0, role: "grid", "aria-label": "Lichttisch" }, sizer);
+  const el = h("div", { class: "tisch", tabindex: 0, role: "grid", "aria-label": "Lichttisch" }, bar, sizer);
   const live = new Map<number, HTMLElement>();
   const cols = () => tischCols(el.clientWidth);
   function render() {
@@ -71,11 +93,16 @@ export function makeTisch(items: FileRef[], cur: number, open: (idx: number) => 
       let t = live.get(i);
       if (!t) {
         const it = items[i];
-        t = h("button", { type: "button", class: "ttile", tabindex: -1, onclick: () => open(i) }, thumb(it, CELL_W, true), h("span", { class: "tname" }, it.name));
+        t = h("button", { type: "button", class: "ttile", tabindex: -1, "aria-pressed": "false", onclick: (e: MouseEvent) => { if (e.metaKey || e.shiftKey || e.ctrlKey) toggle(i); else open(i); } },
+          thumb(it, CELL_W, true), h("span", { class: "tname" }, it.name), h("span", { class: "tnum", "aria-hidden": "true" }));
         live.set(i, t); sizer.append(t);
       }
       t.style.left = x + "px"; t.style.top = y + "px";
       t.classList.toggle("on", i === sel);
+      const order = chosen.indexOf(i) + 1;
+      t.classList.toggle("chosen", order > 0);
+      t.setAttribute("aria-pressed", String(order > 0));
+      (t.lastElementChild as HTMLElement).textContent = order > 0 ? String(order) : "";
     }
   }
   function reveal() {
