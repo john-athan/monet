@@ -1,0 +1,26 @@
+/* image editing: the tool bar, the preview window, the crop frame (viewer/ui/imageview.ts) */
+.imgwrap{display:flex;flex-direction:column;background:var(--stage)}
+.imgwrap>.imgview{flex:1;min-height:0}
+.imgtools,.imgsub{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--rule);color:var(--ink)}
+.imgtools[hidden],.imgsub[hidden],.imgopen[hidden]{display:none}
+.imgsub{background:var(--surface-2)}
+.imgtools .btn.on,.imgsub .btn.on{background:var(--ink);color:var(--on-ink,var(--surface));border-color:var(--ink)}
+.imgtools .btn:disabled{opacity:.4}
+.imgtools .btn.x{order:0;margin-left:auto}
+.imgval{font-size:13px;color:var(--muted);min-width:5ch}
+.imgsub input[type=range]{width:min(360px,60vw)}
+.imgopen{position:absolute;top:8px;left:8px;z-index:3;background:var(--glass);color:var(--ink)}
+.imgview.editing{cursor:default;overflow:hidden;padding:12px;box-sizing:border-box}
+.imgview .imgwin{position:relative;overflow:hidden;margin:auto;flex:none}
+.imgview .imgwin img{position:absolute;max-width:none;max-height:none;margin:0;object-fit:fill;transform-origin:center;pointer-events:none}
+.imggrid{position:absolute;inset:0;display:none;pointer-events:none;background-image:linear-gradient(to right,rgb(255 255 255/.45) 1px,transparent 1px),linear-gradient(to bottom,rgb(255 255 255/.45) 1px,transparent 1px);background-size:10% 10%}
+.imgview.grid .imggrid{display:block}
+.imgframe{position:absolute;box-sizing:border-box;border:1px solid var(--ink);box-shadow:0 0 0 100vmax color-mix(in oklab,var(--stage) 62%,transparent);cursor:move;touch-action:none}
+.imgframe[hidden]{display:none}
+.imgh{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;background:var(--ink);border:1px solid var(--stage);box-sizing:border-box}
+.imgh::after{content:"";position:absolute;inset:-9px}
+.imgh.nw{left:0;top:0;cursor:nwse-resize}.imgh.n{left:50%;top:0;cursor:ns-resize}.imgh.ne{left:100%;top:0;cursor:nesw-resize}
+.imgh.e{left:100%;top:50%;cursor:ew-resize}.imgh.se{left:100%;top:100%;cursor:nwse-resize}.imgh.s{left:50%;top:100%;cursor:ns-resize}
+.imgh.sw{left:0;top:100%;cursor:nesw-resize}.imgh.w{left:0;top:50%;cursor:ew-resize}
+.imgtools .btn.on,.imgsub .btn.on,.imgsub .btn.primary,.imgopen:hover{color:var(--stage)}
+.imgsub .btn.primary{background:var(--ink);border-color:var(--ink)}
