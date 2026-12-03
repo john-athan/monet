@@ -13,6 +13,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
   window of such a launch quits Monet again.
 
 ### Fixed
+- `monet defaults set` takes every concrete type the viewer draws (public.jpeg, public.heic, xlsm, Python ...), not
+  only the umbrella types: Preview kept JPEG and PNG when only public.image changed. HTML stays the browser's.
 - The app has its icon: the water-lily bridge of the web app, in the Dock, the Finder and "Öffnen mit".
 
 ## [0.2.1] - 2026-12-03

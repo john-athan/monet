@@ -1,18 +1,32 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// `monet defaults`: which app opens each kind. Pure table and bookkeeping here; the system calls sit behind
 /// DefaultAppsBackend so the tests run with a fake and never touch the real Launch Services settings.
 enum DefaultsGroup: String, CaseIterable {
     case images, pdf, sheets, docs, text
 
+    /// The umbrella type first, then the concrete type of every extension the viewer draws (docs/viewer.md, "What
+    /// is shown how"). The umbrella alone is not enough: a concrete type with its own default (public.jpeg in
+    /// Preview) keeps it when only public.image changes. Left out: html (the browser's), and extensions without a
+    /// declared type, since a dynamic type cannot be given a default.
     var utis: [String] {
+        let umbrella: [String]
+        let exts: String
         switch self {
-        case .images: return ["public.image"]
-        case .pdf: return ["com.adobe.pdf"]
-        case .sheets: return ["org.openxmlformats.spreadsheetml.sheet", "public.comma-separated-values-text", "public.tab-separated-values-text"]
-        case .docs: return ["org.openxmlformats.wordprocessingml.document"]
-        case .text: return ["public.plain-text", "net.daringfireball.markdown", "public.json", "public.xml", "public.source-code"]
+        case .images: umbrella = ["public.image"]; exts = "jpg png gif webp avif heic heif tiff bmp dng cr2 cr3 nef arw raf orf rw2"
+        case .pdf: umbrella = ["com.adobe.pdf"]; exts = ""
+        case .sheets: umbrella = []; exts = "xlsx xlsm csv tsv"
+        case .docs: umbrella = []; exts = "docx"
+        case .text: umbrella = ["public.plain-text", "public.source-code"]
+            exts = "txt md log json xml yaml toml ini sh py js swift c h css sql"
         }
+        var out = umbrella
+        for e in exts.split(separator: " ") {
+            guard let t = UTType(filenameExtension: String(e)), !t.isDynamic, !out.contains(t.identifier) else { continue }
+            out.append(t.identifier)
+        }
+        return out
     }
 
     /// "images", ..., "all".

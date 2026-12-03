@@ -185,7 +185,11 @@ func runViewerTests() {
     Check.suite("defaults groups, remember and restore") {
         Check.equal(DefaultsGroup.parse("all")?.count, 5, "all"); Check.equal(DefaultsGroup.parse("pdf"), [.pdf], "one group")
         Check.isNil(DefaultsGroup.parse("videos"), "unknown group")
-        Check.that(DefaultsGroup.images.utis == ["public.image"] && DefaultsGroup.pdf.utis == ["com.adobe.pdf"], "table")
+        Check.that(DefaultsGroup.images.utis.first == "public.image" && DefaultsGroup.pdf.utis == ["com.adobe.pdf"], "table")
+        // the concrete types too: Preview keeps public.jpeg when only public.image changes
+        Check.that(DefaultsGroup.images.utis.contains("public.jpeg") && DefaultsGroup.images.utis.contains("public.heic")
+                   && DefaultsGroup.sheets.utis.contains("org.openxmlformats.spreadsheetml.sheet.macroenabled"), "concrete types")
+        Check.that(!DefaultsGroup.text.utis.contains("public.html"), "html stays the browser's")
         Check.that(DefaultsGroup.sheets.utis.contains("public.comma-separated-values-text") && DefaultsGroup.text.utis.contains("net.daringfireball.markdown"), "sheets and text")
         let all = DefaultsGroup.allCases.flatMap(\.utis)
         Check.equal(Set(all).count, all.count, "no type in two groups")
