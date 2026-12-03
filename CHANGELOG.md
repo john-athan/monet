@@ -1,0 +1,22 @@
+# Changelog
+
+The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The server deploys from main with
+`app/deploy/deploy.sh` and the Android app has its own `versionName`.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-03
+
+The first tagged release, and the first one Homebrew installs.
+
+### Added
+- The viewer: files on the Mac and on Android open in Monet straight from the disk, nothing uploaded. Excel, CSV,
+  Word, text, Markdown, PDF and images are drawn by Monet itself; everything else opens in Quick Look on the Mac.
+  Only the first screen is read before it is drawn: a sheet of 2.4 million cells is on screen in about 0.1 s.
+- The Lichttisch: arrow keys walk through the folder, G shows every file of it at once, U puts one into Monet.
+- `monet view <files>` opens a viewer from the command line; `monet defaults set|reset` makes Monet the default
+  app for a group of file types and gives each type back.
+- Android: Monet takes "Öffnen mit" and "Teilen" for the same kinds, and a folder granted once stays granted.
+
+### Fixed
+- An upload of a document from the Mac ended as "stuck", because its answer was read as a photo's.
