@@ -9,12 +9,19 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var pairingWindow: NSWindow?
-    private lazy var viewer = ViewerHost(env: .init(style: { [engine] in engine.style.key }, api: { [engine] in engine.viewerApi }))
+    // The upload is the only viewer action that needs the server, so it is the one that wakes the engine.
+    private lazy var viewer = ViewerHost(env: .init(style: { [engine] in engine.style.key },
+                                                    api: { [weak self] in self?.wake(); return self?.engine.viewerApi }))
+    /// Launched only to open files: the engine (and with it the Keychain, whose prompt comes once after every
+    /// upgrade of a self-signed app) waits until the menu bar icon or an upload needs it.
+    private var dormant = false
     private var launched = false
     private var waitingURLs: [[URL]] = []
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        engine.start()
+        // false when macOS started the app to open documents (double click, "Öffnen mit"), not by itself
+        dormant = (note.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool) == false
+        if !dormant { engine.start() }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = StatusIcon.image()
         statusItem.button?.toolTip = "Monet"
@@ -40,7 +47,15 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         launched = true
         for urls in waitingURLs { viewer.open(urls: urls) }
         waitingURLs = []
-        if !engine.isPaired && viewer.windows.isEmpty { showPairing() }
+        // Started only for files and never woken: the last window's close ends it, as if it had not run.
+        viewer.onAllClosed = { [weak self] in if self?.dormant == true { NSApp.terminate(nil) } }
+        if !dormant && !engine.isPaired && viewer.windows.isEmpty { showPairing() }
+    }
+
+    private func wake() {
+        guard dormant else { return }
+        dormant = false
+        engine.start()
     }
 
     /// Double click or "Öffnen mit": one viewer window for the files of one event.
@@ -51,6 +66,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     }
 
     @objc private func clicked() {
+        wake()
         if NSApp.currentEvent?.type == .rightMouseUp { showMenu(); return }
         guard engine.isPaired else { showPairing(); return }
         if popover.isShown { popover.performClose(nil); return }

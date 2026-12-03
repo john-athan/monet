@@ -75,7 +75,12 @@ final class Engine: ObservableObject {
 
     // MARK: Lifecycle
 
+    /// Whether start() has run. A launch that only opens files leaves the engine asleep (MenuBarApp.wake).
+    private(set) var started = false
+
     func start() {
+        guard !started else { return }
+        started = true
         refreshLight()
         isPaired = tokens.load() != nil && config.deviceId != nil
         if isPaired { startServices() }
