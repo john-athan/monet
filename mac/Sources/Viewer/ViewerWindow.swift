@@ -351,6 +351,13 @@ final class ViewerHost: NSObject {
     @objc private func undo() { front?.sendKey("undo") }
     @objc private func redo() { front?.sendKey("redo") }
 
+    /// ⌘Q closes every viewer window, each asking about unsaved changes like the red button does. A Monet that was
+    /// started only to show files quits with its last window (MenuBarApp); one whose backup engine runs stays in the
+    /// menu bar, so a ⌘Q in a viewer never stops the backup. The menu bar icon's "Monet beenden" quits all of it.
+    @objc private func quit() {
+        for w in windows { w.window.performClose(nil) }
+    }
+
     private func installMenu() {
         let main = NSMenu()
         func add(_ title: String, _ items: [NSMenuItem]) {
@@ -362,7 +369,9 @@ final class ViewerHost: NSObject {
             if shift { i.keyEquivalentModifierMask = [.command, .shift] }
             return i
         }
-        add("Monet", [item("Monet ausblenden", #selector(NSApplication.hide(_:)), "h")])
+        add("Monet", [item("Monet ausblenden", #selector(NSApplication.hide(_:)), "h"),
+                      .separator(),
+                      item("Monet beenden", #selector(quit), "q", target: self)])
         add("Datei", [item("Sichern", #selector(save), "s", target: self),
                       item("Kopie sichern", #selector(saveCopy), "s", target: self, shift: true),
                       .separator(),

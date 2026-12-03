@@ -13,6 +13,10 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
   is written: the rest of a file stays as it was.
 
 ### Fixed
+- ⌘Q in a viewer window did nothing. It now closes every viewer window (asking about unsaved changes), and a Monet
+  started only to show files quits with them; the backup agent in the menu bar keeps running.
+
+### Fixed
 - `monet defaults set|reset` says beforehand how many times macOS will ask (once per file type), the menu asks
   first, and a type any copy of Monet already opens is not asked about again.
 
