@@ -49,6 +49,15 @@ The Android app and the Mac menu bar agent do one thing: carry new photos home. 
 every original, and the server knows which ones it has. A Google Takeout export imports with its dates and places
 intact.
 
+## Open anything, upload nothing
+
+Monet is also a viewer for the files on the Mac and the phone. Double-click a spreadsheet, a Word file, a PDF or a
+photo and it opens in a Monet window straight from the disk, nothing uploaded. It reads only what the first screen
+needs, so a sheet of two million cells is on screen in about a tenth of a second, and the arrow keys walk through the
+rest of the folder. Press G for the Lichttisch, every file of the folder at once. One key puts a file into Monet when
+you want to keep it there. On the Mac, `monet defaults set sheets` makes it the default app for a kind of file, and
+`monet defaults reset` gives each type back.
+
 ## Run your own
 
 Monet is for people who trust each other, on a server one of them runs. There are no passwords and no mail:
