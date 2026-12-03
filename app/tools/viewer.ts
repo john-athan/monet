@@ -3,7 +3,7 @@
 //   mac/Resources/viewer.html   android/app/src/main/assets/viewer.html
 // Deterministic: the same sources give the same bytes. tests/viewer-build.test.ts fails while a copy is stale.
 //   bun tools/viewer.ts          write both copies
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { styleCss } from "./styles";
 
@@ -20,7 +20,10 @@ export async function bundleViewer(): Promise<string> {
 
 export async function buildViewer(): Promise<string> {
   const js = (await bundleViewer()).replace(/<\/script/gi, "<\\/script");
-  const css = (styleCss() + readFileSync(join(APP, "viewer/viewer.css"), "utf8")).replace(/<\/style/gi, "<\\/style");
+  // viewer.css, then each part's own file in viewer/css/ (sheet, word, pdf, image), in name order
+  const partsDir = join(APP, "viewer/css");
+  const parts = existsSync(partsDir) ? readdirSync(partsDir).filter(n => n.endsWith(".css")).sort().map(n => readFileSync(join(partsDir, n), "utf8")) : [];
+  const css = (styleCss() + readFileSync(join(APP, "viewer/viewer.css"), "utf8") + parts.join("")).replace(/<\/style/gi, "<\\/style");
   return `<!doctype html>
 <html lang="de">
 <head>

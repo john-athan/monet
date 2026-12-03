@@ -2,13 +2,17 @@
 import type { FileRef, Kind, Row } from "./types";
 import { kindOf } from "./read/kind";
 import { act, blockCache, getRow, platform } from "./ui/bridge";
+import { copyName } from "./edit/editor";
 import { h, errorBox } from "./ui/dom";
 import { Entries, DOC_KINDS } from "./ui/entries";
 import { gridView } from "./ui/grid";
 import { mapKey, type Cmd } from "./ui/keys";
 import { NIGHT_GROUND, startLook } from "./ui/look";
-import { imageView, otherView, pdfView, preloadMedia, resetMedia } from "./ui/media";
-import { docxView, markdownView } from "./ui/reading";
+import { otherView, preloadMedia, resetMedia } from "./ui/media";
+import { imageView } from "./ui/imageview";
+import { mergePdfs, pdfView } from "./ui/pdfview";
+import { docxView } from "./ui/reading";
+import { markdownEditView } from "./ui/mdedit";
 import { textView } from "./ui/textview";
 import { makeStrip, makeTisch, type Tisch } from "./ui/tiles";
 import type { Ctx, View } from "./ui/view";
@@ -22,15 +26,21 @@ startLook();
 const entries = new Entries();
 let row: Row = { items: [], start: 0, folder: null, canWiden: false };
 let idx = 0, view: View | null = null, tok = 0, firstDrawn = false, tisch: Tisch | null = null;
-let previewOn = false, asking = false;
+let previewOn = false;
 const uploaded = new Map<number, string>();
 let status = "";
+/** A question in the bar (upload, unsaved changes, rename, trash, conflict); Escape answers it with its last button. */
+interface Prompt { text: string; field?: HTMLInputElement; buttons: { label: string; primary?: boolean; on: () => void }[] }
+let prompt: Prompt | null = null;
+/** What the view kept before it was drawn again from the saved file (scroll, selection). */
+let keep: unknown = undefined;
 
 /* ---------- the page ---------- */
 const fname = h("h1", { class: "fname" }), count = h("span", { class: "count tnum" }), folder = h("span", { class: "folder" });
 const stat = h("span", { class: "status", role: "status" });
 const acts = h("div", { class: "acts" });
-const closeBtn = h("button", { type: "button", class: "btn x", "aria-label": "Schließen", onclick: () => { void act("close", { i: row.items[idx]?.i ?? 0 }); } }, "×");
+const closeBtn = h("button", { type: "button", class: "btn x", "aria-label": "Schließen", onclick: () => closeWindow() }, "×");
+function closeWindow() { guard(() => { void act("close", { i: row.items[idx]?.i ?? 0, force: 1 }); }); }
 const bar = h("header", { class: "bar" }, h("div", { class: "id" }, fname, count, folder), stat, acts, closeBtn);
 const content = h("div", { class: "content" });
 const prev = h("button", { type: "button", class: "edge prev", "aria-label": "Vorherige Datei", onclick: () => step(-1) }, "‹");
@@ -44,7 +54,9 @@ document.body.append(app);
 const btn = (label: string, on: () => void, cls = "") => h("button", { type: "button", class: "btn " + cls, onclick: on }, label);
 function renderBar() {
   const it = row.items[idx];
+  const dirty = !!view?.editor?.log.dirty;
   fname.textContent = it?.name ?? "";
+  fname.classList.toggle("dirty", dirty);
   count.textContent = it ? `${idx + 1} von ${row.items.length}` : "";
   folder.textContent = row.folder ?? "";
   stat.textContent = status;
@@ -52,16 +64,39 @@ function renderBar() {
   prev.hidden = !many || idx === 0; next.hidden = !many || idx === row.items.length - 1;
   strip.el.hidden = !many;
   acts.replaceChildren();
-  if (asking) {
-    acts.append(h("span", { class: "ask" }, "In die Ablage legen?"), btn("Ja", () => doUpload(), "primary"), btn("Nein", () => { asking = false; renderBar(); }));
+  if (prompt) {
+    const p = prompt;
+    acts.append(h("span", { class: "ask" }, p.text));
+    if (p.field) acts.append(p.field);
+    for (const b of p.buttons) acts.append(btn(b.label, b.on, b.primary ? "primary" : ""));
+    p.field?.focus();
     return;
   }
+  if (dirty) acts.append(btn("Sichern", () => { void save(false); }, "primary"));
   acts.append(btn("In die Ablage", askUpload));
   if (macLike) acts.append(btn("Original", original));
-  acts.append(btn("Bearbeiten", edit));
+  acts.append(btn("In anderer App öffnen", edit));
   if (macLike) acts.append(btn("Im Finder zeigen", () => { void act("reveal", { i: it.i }); }));
   if (row.canWiden) acts.append(btn("Ganzen Ordner zeigen", () => { void act("widen", { i: it.i }); }));
   if (many) acts.append(btn("Lichttisch", toggleTisch));
+  if (it) acts.append(moreMenu());
+}
+function ask(p: Prompt | null) { prompt = p; renderBar(); }
+const cancelPrompt = () => { const p = prompt; if (!p) return; p.buttons[p.buttons.length - 1].on(); };
+
+/** The bar's "…": the file actions, and saving a copy. */
+function moreMenu(): HTMLElement {
+  const it = row.items[idx];
+  const item = (label: string, on: () => void) => h("button", { type: "button", role: "menuitem", onclick: () => { menu.hidden = true; on(); } }, label);
+  const menu = h("div", { class: "menu", role: "menu", hidden: true },
+    item("Kopie sichern", () => { void save(true); }),
+    item("Umbenennen", () => guard(rename)),
+    item("Duplizieren", () => guard(duplicate)),
+    item("In den Papierkorb", () => guard(trash)));
+  void it;
+  const b = h("button", { type: "button", class: "btn more", "aria-label": "Mehr", "aria-haspopup": "menu", onclick: () => { menu.hidden = !menu.hidden; } }, "…");
+  addEventListener("pointerdown", e => { if (!b.parentElement?.contains(e.target as Node)) menu.hidden = true; }, { capture: true });
+  return h("span", { class: "morewrap" }, b, menu);
 }
 let flashT: ReturnType<typeof setTimeout> | undefined;
 /** A message in the bar; it goes away by itself after 5 s (the upload answers, pressing U shows them again). */
@@ -74,15 +109,105 @@ const setStatus = (s: string, flash = false) => {
 function askUpload() {
   const it = row.items[idx];
   if (uploaded.has(it.i)) { setStatus(uploaded.get(it.i)!, true); return; }
-  asking = true; renderBar();
+  ask({ text: "In die Ablage legen?", buttons: [{ label: "Ja", primary: true, on: () => { void doUpload(); } }, { label: "Nein", on: () => ask(null) }] });
 }
 async function doUpload() {
   const it = row.items[idx];
-  asking = false; setStatus("…"); renderBar();
+  ask(null); setStatus("…");
   const r = await act("upload", { i: it.i });
   const msg = r.ok ? "Liegt jetzt in deiner Ablage." : r.message || "Das hat nicht geklappt.";
   if (r.ok) uploaded.set(it.i, msg);
   if (row.items[idx]?.i === it.i) setStatus(msg, true);
+}
+
+/* ---------- saving (docs/viewer.md, "Editing") ---------- */
+const dirty = () => !!view?.editor?.log.dirty;
+/** Runs `then` now, or after the question about unsaved changes was answered with Sichern or Verwerfen. */
+function guard(then: () => void) {
+  if (!dirty()) { then(); return; }
+  ask({ text: "Änderungen sichern?", buttons: [
+    { label: "Sichern", primary: true, on: async () => { ask(null); if (await save(false)) then(); } },
+    { label: "Verwerfen", on: () => { ask(null); view?.editor?.log.markSaved(); dropCurrent(); then(); } },
+    { label: "Abbrechen", on: () => ask(null) },
+  ] });
+}
+/** The opened document of the current file is thrown away (its edits with it), so the next show reads the disk. */
+function dropCurrent() {
+  const it = row.items[idx];
+  if (it) { entries.drop(it.i); blockCache.clear(); resetMedia(); }
+}
+let saving = false;
+async function save(copy: boolean): Promise<boolean> {
+  const ed = view?.editor, it = row.items[idx];
+  if (!ed || !it || saving) return false;
+  if (!copy && !ed.log.dirty) return true;
+  if (!copy && (it.w === false || ed.copyOnly)) copy = true;
+  saving = true; setStatus("…");
+  try {
+    const r = await ed.save(it, copy ? { copy: ed.copyOnly ?? copyName(it.name) } : { replace: true });
+    if (!r.ok) {
+      setStatus("");
+      if (r.conflict) ask({ text: r.message ?? "Die Datei wurde inzwischen geändert.", buttons: [
+        { label: "Als Kopie sichern", primary: true, on: () => { ask(null); void save(true); } },
+        { label: "Abbrechen", on: () => ask(null) }] });
+      else setStatus(r.message ?? "Das ließ sich nicht schreiben.", true);
+      return false;
+    }
+    if (r.pending) { setStatus(""); return false; } // Android asks where the copy goes, and reloads when it is written
+    ed.log.markSaved();
+    // the file on disk is new: read it again, and come back to where the view was
+    keep = view?.keep?.();
+    dropCurrent();
+    row = await getRow();
+    strip.refresh(row.items, idx);
+    const at = typeof r.i === "number" && r.i >= 0 ? r.i : idx;
+    await show(at, performance.now(), true);
+    setStatus(copy ? `Gesichert als ${r.name ?? "Kopie"}.` : "Gesichert.", true);
+    return true;
+  } finally { saving = false; }
+}
+
+/* ---------- file actions ---------- */
+async function reloadAt(i: number | undefined, fallback: number) {
+  dropCurrent();
+  row = await getRow();
+  strip.refresh(row.items, idx);
+  const at = typeof i === "number" && i >= 0 ? i : Math.min(fallback, row.items.length - 1);
+  await show(Math.max(0, at), performance.now(), true);
+}
+function rename() {
+  const it = row.items[idx];
+  const field = h("input", { type: "text", class: "afield", value: it.name, "aria-label": "Neuer Name", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
+  const go = async () => {
+    const name = field.value.trim();
+    if (!name || name === it.name) { ask(null); return; }
+    ask(null);
+    const r = await act("rename", { i: it.i, name });
+    if (!r.ok) { setStatus(r.message || "Das hat nicht geklappt.", true); return; }
+    await reloadAt(r.i as number, idx);
+  };
+  field.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); void go(); } if (e.key === "Escape") { e.preventDefault(); ask(null); } });
+  ask({ text: "Umbenennen:", field, buttons: [{ label: "Umbenennen", primary: true, on: () => { void go(); } }, { label: "Abbrechen", on: () => ask(null) }] });
+  const dot = it.name.lastIndexOf(".");
+  queueMicrotask(() => field.setSelectionRange(0, dot > 0 ? dot : it.name.length));
+}
+async function duplicate() {
+  const r = await act("duplicate", { i: row.items[idx].i });
+  if (!r.ok) { setStatus(r.message || "Das hat nicht geklappt.", true); return; }
+  await reloadAt(r.i as number, idx);
+  setStatus("Dupliziert.", true);
+}
+function trash() {
+  const it = row.items[idx];
+  ask({ text: `„${it.name}“ in den Papierkorb legen?`, buttons: [
+    { label: "In den Papierkorb", primary: true, on: async () => {
+      ask(null);
+      const r = await act("trash", { i: it.i });
+      if (!r.ok) { setStatus(r.message || "Das hat nicht geklappt.", true); return; }
+      if (row.items.length <= 1) { void act("close", { i: it.i, force: 1 }); return; }
+      await reloadAt(undefined, idx);
+    } },
+    { label: "Abbrechen", on: () => ask(null) }] });
 }
 const edit = () => { void act("edit", { i: row.items[idx].i }); };
 function insets() {
@@ -98,25 +223,35 @@ function preview(on: boolean) {
 function original() { void act("original", { i: row.items[idx].i }); }
 
 /* ---------- views ---------- */
+let hooked: unknown = null;
+/** The bar follows the current editor's log (dirty dot, "Sichern"); an editor may appear after the view is drawn. */
+function hookEditor() {
+  const ed = view?.editor;
+  if (!ed || hooked === ed) return;
+  hooked = ed;
+  ed.log.onChange(() => { if (view?.editor === ed) renderBar(); });
+}
 function makeView(it: FileRef, kind: Kind): View {
-  const ctx: Ctx = { item: it, row, step, upload: askUpload, edit };
+  const ctx: Ctx = { item: it, row, step, upload: askUpload, edit, status: setStatus, changed: () => { hookEditor(); renderBar(); }, keep: keep,
+    rowChanged: () => { void getRow().then(r => { const cur = row.items[idx]?.name; row = r; const k = row.items.findIndex(x => x.name === cur); if (k >= 0) idx = k; strip.refresh(row.items, idx); strip.set(idx); renderBar(); }); } };
   switch (kind) {
     case "image": return imageView(it, ctx);
     case "pdf": return pdfView(it, ctx);
-    case "sheet": return gridView(entries.get(it, kind), true);
-    case "csv": return gridView(entries.get(it, kind), false);
-    case "docx": return docxView(entries.get(it, kind));
-    case "markdown": return markdownView(entries.get(it, kind));
-    case "text": return textView(entries.get(it, kind));
+    case "sheet": return gridView(entries.get(it, kind), true, ctx);
+    case "csv": return gridView(entries.get(it, kind), false, ctx);
+    case "docx": return docxView(entries.get(it, kind), ctx);
+    case "markdown": return markdownEditView(entries.get(it, kind), ctx);
+    case "text": return textView(entries.get(it, kind), ctx);
     default: return otherView(ctx, !isMac);
   }
 }
 
-async function show(i: number, t0 = performance.now()) {
+async function show(i: number, t0 = performance.now(), restore = false) {
   const my = ++tok;
   closeTisch(false);
+  if (!restore) keep = undefined;
   view?.destroy(); view = null;
-  asking = false;
+  prompt = null;
   preview(false);
   idx = i;
   const it = row.items[i];
@@ -132,6 +267,8 @@ async function show(i: number, t0 = performance.now()) {
   let v: View;
   try { v = makeView(it, kind); } catch { v = { el: errorBox(), ready: Promise.resolve(), destroy() {} }; }
   view = v;
+  keep = undefined;
+  hookEditor();
   content.replaceChildren(v.el);
   v.focus?.();
   if (kind === "other" && isMac) { preview(true); previewOn = true; }
@@ -163,8 +300,7 @@ function prepare(i: number) {
 let navStart = 0;
 function goto(i: number) {
   if (i < 0 || i >= row.items.length || i === idx) return;
-  navStart = performance.now();
-  void show(i, navStart);
+  guard(() => { navStart = performance.now(); void show(i, navStart); });
 }
 function step(d: -1 | 1) { goto(idx + d); }
 
@@ -179,7 +315,12 @@ function toggleTisch() {
   if (tisch) { closeTisch(true); return; }
   if (row.items.length < 2) return;
   preview(false);
-  tisch = makeTisch(row.items, idx, i => { if (i === idx) closeTisch(true); else { navStart = performance.now(); void show(i, navStart); } });
+  tisch = makeTisch(row.items, idx, i => { if (i === idx) closeTisch(true); else guard(() => { navStart = performance.now(); void show(i, navStart); }); }, async pdfs => {
+    setStatus("…");
+    const r = await mergePdfs(pdfs);
+    if (!r.ok) { setStatus(r.message ?? "Das ließ sich nicht schreiben.", true); return; }
+    guard(() => { void (async () => { closeTisch(false); dropCurrent(); row = await getRow(); strip.refresh(row.items, idx); await show(typeof r.i === "number" && r.i >= 0 ? r.i : idx, performance.now()); setStatus(`Gesichert als ${r.name ?? "Zusammengefügt.pdf"}.`, true); })(); });
+  });
   stage.append(tisch.el);
   tisch.el.focus();
 }
@@ -191,8 +332,8 @@ function handle(cmd: Cmd, shift: boolean): boolean {
     if (cmd === "left" || cmd === "right" || cmd === "up" || cmd === "down" || cmd === "enter" || cmd === "pageup" || cmd === "pagedown" || cmd === "home" || cmd === "end") { tisch.key(cmd); return true; }
     return true;
   }
-  if (asking && cmd === "escape") { asking = false; renderBar(); return true; }
-  if (asking && cmd === "enter") { void doUpload(); return true; }
+  if (prompt && cmd === "escape") { cancelPrompt(); return true; }
+  if (prompt && cmd === "enter" && !prompt.field) { prompt.buttons[0].on(); return true; }
   if (view?.key?.(cmd, shift)) return true;
   switch (cmd) {
     case "left": if (row.items.length < 2) return false; step(-1); return true;
@@ -201,24 +342,44 @@ function handle(cmd: Cmd, shift: boolean): boolean {
     case "original": if (!macLike) return false; original(); return true;
     case "upload": askUpload(); return true;
     case "edit": edit(); return true;
-    case "escape":
-      void act("close", { i: row.items[idx]?.i ?? 0 }); return true;
+    case "escape": closeWindow(); return true;
+    case "undo": return !!view?.editor?.log.undo();
+    case "redo": return !!view?.editor?.log.redo();
+    case "save": if (!view?.editor) return false; void save(false); return true;
+    case "savecopy": if (!view?.editor) return false; void save(true); return true;
     default: return false;
   }
 }
 addEventListener("keydown", e => {
   const t = e.target as HTMLElement;
-  const m = mapKey({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, inField: t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" });
+  const inField = t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || !!t?.isContentEditable;
+  // a printable key goes to the view first: a sheet starts editing the cell, a document types
+  if (!inField && !prompt && !tisch && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== " " && view?.typed?.(e.key)) { e.preventDefault(); return; }
+  const m = mapKey({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, inField });
   if (!m || (e.target as HTMLElement)?.tagName === "BUTTON" && (m.cmd === "enter" || m.cmd === "original")) return;
   if (m.cmd === "copy") return;
   if (handle(m.cmd, m.shift)) e.preventDefault();
 });
 
-// ⌘C is the standard copy command on the Mac: answer the event, not the key
+// ⌘C, ⌘X, ⌘V are the standard commands on the Mac: answer the events, not the keys
+const fieldFocused = () => { const t = document.activeElement as HTMLElement | null; return t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || !!t?.isContentEditable; };
 addEventListener("copy", e => {
+  if (fieldFocused() && !(document.activeElement as HTMLElement)?.dataset.viewer) return;
   const t = view?.copyText?.();
   if (t != null && e.clipboardData) { e.clipboardData.setData("text/plain", t); e.preventDefault(); }
 });
+addEventListener("cut", e => {
+  if (fieldFocused() && !(document.activeElement as HTMLElement)?.dataset.viewer) return;
+  const t = view?.cut?.();
+  if (t != null && e.clipboardData) { e.clipboardData.setData("text/plain", t); e.preventDefault(); }
+});
+addEventListener("paste", e => {
+  if (fieldFocused() && !(document.activeElement as HTMLElement)?.dataset.viewer) return;
+  const t = e.clipboardData?.getData("text/plain");
+  if (t != null && view?.paste?.(t)) e.preventDefault();
+});
+// a page that is left (reload, window closed by force) with changes: the browser's own question, the last net
+addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
 
 /* ---------- start ---------- */
 async function load(first: boolean) {
@@ -234,7 +395,10 @@ async function load(first: boolean) {
 }
 (window as any).monetViewer = {
   timings,
+  /** Native asks before it closes the window: true closes; false, and the page asks and closes itself. */
+  closing: () => { if (!dirty()) return true; closeWindow(); return false; },
   reload: async () => {
+    if (dirty()) view?.editor?.log.markSaved();
     entries.clear(); blockCache.clear(); resetMedia();
     row = await getRow();
     strip.refresh(row.items, row.start);

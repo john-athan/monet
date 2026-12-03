@@ -2,7 +2,7 @@
 // One file: its folder is the row (Finder's order, hidden files left out). Several: those. Images are served as
 // they are, thumbnails of everything else come from Quick Look (qlmanage) when there is one; PDFs have no renderer
 // here, so /pdf is a 404 and the viewer shows its error.
-import { readdirSync, statSync, mkdtempSync, existsSync, readFileSync } from "node:fs";
+import { readdirSync, statSync, mkdtempSync, existsSync, readFileSync, writeFileSync, renameSync, copyFileSync, accessSync, constants } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { buildViewer } from "./viewer";
@@ -32,6 +32,24 @@ function listing(): { files: string[]; start: number; folder: string | null } {
   return { files: paths, start: 0, folder: null };
 }
 let L = listing();
+// a set of files opened together gains what is written next to them (a copy, a duplicate)
+function addToSet(file: string) { if (paths.length > 1 || !statSync(paths[0]).isFile()) { if (!paths.includes(file)) paths.push(file); } }
+function swapInSet(from: string, to: string) { const k = paths.indexOf(from); if (k >= 0) paths[k] = to; }
+/** "a.xlsx" -> "a 2.xlsx" while the name exists. */
+function freeName(dir: string, name: string): string {
+  const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  let n = name;
+  for (let k = 2; existsSync(join(dir, n)); k++) n = `${stem} ${k}${ext}`;
+  return n;
+}
+const writable = (f: string) => { try { accessSync(f, constants.W_OK); accessSync(dirname(f), constants.W_OK); return true; } catch { return false; } };
+function indexOf(file: string) { L = listing(); return L.files.indexOf(file); }
+/** Write next to the file, then rename over it: a failed write never leaves half a file. */
+function atomicWrite(file: string, bytes: Uint8Array) {
+  const tmpf = join(dirname(file), `.${basename(file)}.monet-${process.pid}`);
+  writeFileSync(tmpf, bytes);
+  renameSync(tmpf, file);
+}
 const tmp = mkdtempSync(join(tmpdir(), "monet-viewer-"));
 const noStore = { "cache-control": "no-store" };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...noStore } });
@@ -46,7 +64,7 @@ Bun.serve({
     }
     if (p === "/row") {
       L = listing();
-      return json({ items: L.files.map((f, i) => { const s = statSync(f); return { i, name: basename(f), size: s.size, mtime: Math.round(s.mtimeMs) }; }), start: L.start, folder: L.folder, canWiden: false });
+      return json({ items: L.files.map((f, i) => { const s = statSync(f); return { i, name: basename(f), size: s.size, mtime: Math.round(s.mtimeMs), w: writable(f) }; }), start: L.start, folder: L.folder, canWiden: false });
     }
     let m = /^\/f\/(\d+)(?:\/(image|thumb|pdf)(?:\/(\d+))?)?$/.exec(p);
     if (m) {
@@ -86,7 +104,58 @@ Bun.serve({
       }
       return new Response("no pdf renderer in the dev server", { status: 404 });
     }
+    m = /^\/w\/(\d+)$/.exec(p);
+    if (m && req.method === "POST") {
+      const file = L.files[Number(m[1])];
+      if (!file || !existsSync(file)) return json({ ok: false, message: "Die Datei gibt es nicht mehr." });
+      const st = statSync(file), body = new Uint8Array(await req.arrayBuffer());
+      const copy = u.searchParams.get("copy");
+      if (!copy && (String(st.size) !== u.searchParams.get("size") || String(Math.round(st.mtimeMs)) !== u.searchParams.get("mtime")))
+        return json({ ok: false, conflict: true, message: "Die Datei wurde inzwischen geändert." });
+      let target = file;
+      if (copy) { target = join(dirname(file), freeName(dirname(file), basename(copy))); addToSet(target); }
+      atomicWrite(target, body);
+      const s2 = statSync(target);
+      return json({ ok: true, i: indexOf(target), name: basename(target), size: s2.size, mtime: Math.round(s2.mtimeMs) });
+    }
     m = /^\/act\/(\w+)$/.exec(p);
+    if (m && ["rename", "duplicate", "trash", "imagesave"].includes(m[1])) {
+      const file = L.files[Number(u.searchParams.get("i"))];
+      if (!file || !existsSync(file)) return json({ ok: false, message: "Die Datei gibt es nicht mehr." });
+      const dir = dirname(file);
+      if (m[1] === "rename") {
+        const name = (u.searchParams.get("name") ?? "").trim();
+        if (!name || name.includes("/")) return json({ ok: false, message: "Dieser Name geht nicht." });
+        const to = join(dir, name);
+        if (existsSync(to)) return json({ ok: false, message: "Diesen Namen gibt es hier schon." });
+        renameSync(file, to); swapInSet(file, to);
+        if (paths.length === 1 && paths[0] === file) paths[0] = to;
+        return json({ ok: true, i: indexOf(to) });
+      }
+      if (m[1] === "duplicate") {
+        const n = basename(file), dot = n.lastIndexOf(".");
+        const to = join(dir, freeName(dir, dot > 0 ? `${n.slice(0, dot)} Kopie${n.slice(dot)}` : `${n} Kopie`));
+        copyFileSync(file, to); addToSet(to);
+        return json({ ok: true, i: indexOf(to) });
+      }
+      if (m[1] === "trash") {
+        const bin = join(process.env.HOME ?? tmp, ".Trash");
+        renameSync(file, join(existsSync(bin) ? bin : tmp, freeName(existsSync(bin) ? bin : tmp, basename(file))));
+        const k = paths.indexOf(file); if (k >= 0 && paths.length > 1) paths.splice(k, 1);
+        L = listing();
+        return json({ ok: true });
+      }
+      // imagesave, dev only: sips turns and shrinks; crop and straighten are the apps' (they answer the same call)
+      const rot = Number(u.searchParams.get("rot") ?? 0), max = Number(u.searchParams.get("max") ?? 0), copy = u.searchParams.get("copy") === "1";
+      const n = basename(file), dot = n.lastIndexOf(".");
+      const to = copy ? join(dir, freeName(dir, `${n.slice(0, dot)} Kopie${n.slice(dot)}`)) : file;
+      const tmpf = join(dir, `.${n}.monet-${process.pid}${n.slice(dot)}`);
+      const a = ["sips"]; if (rot) a.push("-r", String(rot)); if (max) a.push("-Z", String(max)); a.push(file, "--out", tmpf);
+      const r = Bun.spawnSync(a, { stdout: "ignore", stderr: "ignore" });
+      if (r.exitCode !== 0) return json({ ok: false, message: "Das ließ sich nicht schreiben." });
+      renameSync(tmpf, to); if (copy) addToSet(to);
+      return json({ ok: true, i: indexOf(to) });
+    }
     if (m) {
       console.log("act", m[1], Object.fromEntries(u.searchParams));
       return json(m[1] === "upload" ? { ok: false, message: "Nur in der App." } : { ok: true });

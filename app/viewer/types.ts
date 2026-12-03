@@ -1,7 +1,7 @@
 // The contract between the readers (viewer/read/, pure, no DOM) and the UI (viewer/ui/). docs/viewer.md is the whole picture.
 
-/** One file of the row, as GET /row reports it. */
-export interface FileRef { i: number; name: string; size: number; mtime: number }
+/** One file of the row, as GET /row reports it. `w`: it can be written back (docs/viewer.md, "Editing"). */
+export interface FileRef { i: number; name: string; size: number; mtime: number; w?: boolean }
 export interface Row { items: FileRef[]; start: number; folder: string | null; canWiden: boolean }
 
 /** A file seen through ranged reads (GET /f/<i>?o=&l= in the UI, a Uint8Array in tests). */
@@ -76,15 +76,21 @@ export interface Run {
   sup?: boolean; sub?: boolean;
   /** '#rrggbb' */ color?: string; mark?: string;
   href?: string;
+  /** a tracked change: the run is inserted (`ins`) or deleted (`del`) text, `tid` the change's w:id */
+  tc?: "ins" | "del"; tid?: string;
   /** a line break inside the paragraph comes as its own run with text "\n" */
 }
 export type Block =
   | { t: "p"; style: "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "title" | "quote" | "code"; runs: Run[];
       /** list item: nesting level from 0 and the marker to draw ("•", "1.", "a)") */
       list?: { level: number; marker: string };
+      /** numbering id of the list (renumbering after an edit) */ num?: string;
+      /** the paragraph's number in document order (w:p elements outside the subtrees the reader skips): ties the block to its XML for the editor */
+      pi?: number;
+      /** a picture or page break cut the paragraph into several blocks (they share `pi`) */ split?: boolean;
       align?: "left" | "center" | "right" | "justify" }
   | { t: "table"; rows: { cells: { blocks: Block[]; span?: number }[] }[] }
-  | { t: "img"; id: string; w: number; h: number; alt?: string }
+  | { t: "img"; id: string; w: number; h: number; alt?: string; /** paragraph number and the picture's order in it, for deleting it */ pi?: number; ord?: number }
   | { t: "break" };
 export interface DocOutlineEntry { level: number; text: string; block: number }
 export interface Doc {
@@ -94,6 +100,20 @@ export interface Doc {
   done: boolean;
   /** The picture behind an img block, read from the zip when asked. */
   image(id: string): Promise<Blob | null>;
+  /** For the editor: reads a piece of body XML (paragraphs) with this document's styles, numbering and relationships. */
+  env?: DocEnv;
+}
+export interface DocEnv {
+  /** Blocks of a fragment; `pi` counts from 0 inside the fragment. */
+  fragment(xml: string): Block[];
+  /** The style of each kind, as the document defines it (null when it has none). */
+  styles(): Map<string, import("./read/docx").StyleDef>;
+  /** Replace styles.xml / numbering.xml after the editor added to them. */
+  setStyles(xml: string): void;
+  setNumbering(xml: string): void;
+  numbering(): import("./read/docx").Numbering;
+  /** Markers for list paragraphs in document order (null where the list is unknown). */
+  markers(items: { num: string; level: number }[]): (string | null)[];
 }
 
 /* ---------- text ---------- */

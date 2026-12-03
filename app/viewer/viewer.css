@@ -148,3 +148,17 @@ h1,h2,h3,h4,h5,h6{font-family:var(--font-display);font-weight:400;margin:0}
 @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important}}
 .rcol.md li>p{margin:0 0 .3em}
 .rcol table.md-t th{text-align:left;background:var(--surface-2);font-weight:600}
+/* ---------- editing (docs/viewer.md, "Editing") ---------- */
+.fname.dirty::after{content:"";display:inline-block;width:8px;height:8px;margin-left:8px;border-radius:50%;background:var(--sun,var(--ink));vertical-align:middle}
+.morewrap{position:relative;display:inline-block}
+.btn.more{padding:3px 11px;font-size:15px;line-height:1.2}
+.menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:190px;display:flex;flex-direction:column;padding:4px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--shadow)}
+.menu[hidden]{display:none}
+.menu button{border:0;background:transparent;text-align:left;padding:6px 10px;font-size:14px;border-radius:6px;color:var(--ink)}
+.menu button:hover,.menu button:focus-visible{background:var(--surface-2)}
+.afield{border:1px solid var(--rule);background:var(--ground);color:var(--ink);border-radius:6px;padding:4px 8px;font-size:14px;width:min(40ch,50vw)}
+.frep{display:flex;align-items:center;gap:4px}
+.frep[hidden]{display:none}
+.findbar .frep button{font-size:13px;border:1px solid var(--rule);border-radius:999px;padding:2px 10px}
+.efield{position:absolute;z-index:6;box-sizing:border-box;margin:0;padding:2px 4px;border:2px solid var(--sun,var(--ink));border-radius:2px;background:var(--surface);color:var(--ink);resize:none;overflow:hidden;white-space:pre;outline:none;font:14px/1.3 var(--font-body)}
+.tedit{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;margin:0;padding:8px 16px;border:0;outline:none;resize:none;background:var(--ground);color:var(--ink);font:13px/20px ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:4}

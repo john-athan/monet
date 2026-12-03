@@ -1,9 +1,11 @@
 // The find bar (one per view) and a finder that walks the text nodes of a rendered view.
 import { h } from "./dom";
 
-export interface FindBar { el: HTMLElement; open(): void; close(): void; isOpen(): boolean; status(s: string): void }
+export interface FindBar { el: HTMLElement; open(): void; close(): void; isOpen(): boolean; status(s: string): void; query(): string }
+/** What a view that can change its text gives the bar: replace the current match, or all; each returns the status line. */
+export interface Replacer { one(withText: string): string; all(withText: string): string }
 /** onQuery and onStep return the line to show next to the field ("" for nothing). */
-export function findBar(onQuery: (q: string) => string, onStep: (dir: 1 | -1) => string, onClose: () => void): FindBar {
+export function findBar(onQuery: (q: string) => string, onStep: (dir: 1 | -1) => string, onClose: () => void, replace?: () => Replacer | null): FindBar {
   const input = h("input", { type: "search", placeholder: "Suchen", "aria-label": "Suchen", autocomplete: "off", spellcheck: "false" });
   const st = h("span", { class: "fstat" });
   const el = h("div", { class: "findbar", hidden: true },
@@ -12,13 +14,22 @@ export function findBar(onQuery: (q: string) => string, onStep: (dir: 1 | -1) =>
     h("button", { type: "button", "aria-label": "Nächster Treffer", onclick: () => status(onStep(1)) }, "↓"),
     h("button", { type: "button", "aria-label": "Schließen", onclick: () => close() }, "×"));
   const status = (s: string) => { st.textContent = s; };
+  // "Ersetzen": shown when the view can change its text at the moment the bar opens
+  const rep = h("input", { type: "text", placeholder: "Ersetzen durch", "aria-label": "Ersetzen durch", autocomplete: "off", spellcheck: "false" });
+  const repRow = h("span", { class: "frep", hidden: true }, rep,
+    h("button", { type: "button", onclick: () => { const r = replace?.(); if (r) status(r.one(rep.value)); } }, "Ersetzen"),
+    h("button", { type: "button", onclick: () => { const r = replace?.(); if (r) status(r.all(rep.value)); } }, "Alle ersetzen"));
+  el.insertBefore(repRow, el.lastChild);
+  rep.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); const r = replace?.(); if (r) status(e.altKey ? r.all(rep.value) : r.one(rep.value)); }
+  });
   input.addEventListener("input", () => status(onQuery(input.value)));
   input.addEventListener("keydown", e => {
     if (e.key === "Enter") { e.preventDefault(); status(onStep(e.shiftKey ? -1 : 1)); }
   });
-  function open() { el.hidden = false; input.focus(); input.select(); if (input.value) status(onQuery(input.value)); }
+  function open() { el.hidden = false; repRow.hidden = !replace?.(); input.focus(); input.select(); if (input.value) status(onQuery(input.value)); }
   function close() { if (el.hidden) return; el.hidden = true; status(""); onClose(); }
-  return { el, open, close, isOpen: () => !el.hidden, status };
+  return { el, open, close, isOpen: () => !el.hidden, status, query: () => input.value };
 }
 
 /** Finds a query in the text nodes under `root` and shows the matches with the CSS Custom Highlight API where there

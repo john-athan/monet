@@ -124,3 +124,61 @@ Strings (German, du-form): "In die Ablage", "Original", "Bearbeiten", "Im Finder
 - Android: `ViewerActivity` takes `ACTION_VIEW`, `ACTION_SEND` and `ACTION_SEND_MULTIPLE` for the kinds above.
   A folder granted once (`takePersistableUriPermission`) stays granted; a file opened later from that folder gets
   its folder as the row without asking again.
+
+## Editing
+
+Every file the viewer draws can also be changed, in the viewer, with one code path: the change happens in the page's
+TypeScript (`viewer/edit/`), so the Mac and Android share it and `bun test` covers it. The native side reads and
+writes bytes, renders, and does the two things a browser cannot: encode HEIC and RAW, and file actions (rename,
+duplicate, trash).
+
+### The shared part (`viewer/edit/`)
+
+| Piece | File | What |
+|---|---|---|
+| Edit log | `edit/log.ts` | `EditLog`: every change is an `Op {label, do(), undo(), merge?(next)}`. Undo (⌘Z), redo (⇧⌘Z, ⌘Y), `dirty`, `markSaved()`, `onChange`. Typing coalesces through `merge`. |
+| Editor | `edit/editor.ts` | what a view hands the shell: `{log, save(mode)}`. `saveBytes()` is the save of every byte format: `serialize()` then `writeFile`. |
+| Write back | `ui/bridge.ts` `writeFile` | one call: the new bytes replace the file (`replace`) or become a sibling (`copy`, with a name). Refused with `conflict` when the file changed on disk since it was opened (size or mtime differ from the row). |
+| Zip patch | `edit/zipwrite.ts` | `patchZip(src, zip, changes)`: a new zip in which changed entries are deflated again and every other entry is copied as stored bytes, never inflated. xlsx and docx save through it. |
+| Field | `edit/field.ts` | the one text input laid over a canvas or a page (cells, PDF text boxes and form fields): Enter, Tab, Esc, German numbers and dates are the caller's. |
+| Find and replace | `ui/find.ts` | the find bar takes an optional `replace {one(with), all(with)}`; a view that can replace passes it and the bar shows "Ersetzen" and "Alle ersetzen". |
+| Clipboard | `View.paste(text)`, `View.cut()` | the shell answers the `paste` and `cut` events like `copy`: tab separated text in and out. |
+| Typing | `View.typed(ch)` | a printable key without a modifier goes to the view first (a sheet starts editing the cell); only when the view declines is it a command (G, U, E). |
+
+The shell (`main.ts`) owns saving: ⌘S saves (`replace`), ⇧⌘S saves a copy next to the file ("<name> Kopie.<ext>",
+then " 2", " 3"), "Sichern" shows in the bar and a dot after the file name while the log is dirty. Leaving a dirty
+file (arrow, strip, Lichttisch, close) asks in the bar: "Änderungen sichern?" with "Sichern", "Verwerfen",
+"Abbrechen". Nothing is ever written without ⌘S or "Sichern". A conflict says "Die Datei wurde inzwischen
+geändert." and offers "Als Kopie sichern".
+
+### Bridge additions
+
+| Request | Answer |
+|---|---|
+| `/row` items | gain `w`: true when the file can be written back. False on Android for a file granted read only; its save goes to `copy`, which there asks for a place (`ACTION_CREATE_DOCUMENT`). |
+| `POST /w/<i>?size=<bytes>&mtime=<ms>[&copy=<name>]`, body = the new file | `{ok:true, i, name, size, mtime}`: written atomically (temporary file in the same folder, then renamed over the original; the original's permissions kept). With `copy` the file is new, next to the original, never overwriting (an existing name gets " 2"). The row is read again; `i` is the written file's index in it. `{ok:false, conflict:true, message}` when `size`/`mtime` no longer match the file. Mac and dev: a fetch with the body (checked with a real WKWebView up to 40 MB as `Uint8Array` or `ArrayBuffer`; WKWebView delivers no body for a `Blob`, so `bridge.ts` must send bytes). Android has no request bodies in `shouldInterceptRequest`, so the same call goes through `window.monetAndroid`: `writeBegin(i, size, mtime, copy) -> token`, `writeChunk(token, base64)` (1 MiB pieces), `writeCommit(token) -> the same JSON`. `bridge.ts` hides which. |
+| `/act/rename?i=&name=` | `{ok, i}` (the row read again; refused when the name exists) |
+| `/act/duplicate?i=` | `{ok, i}`: "<name> Kopie.<ext>" next to it |
+| `/act/trash?i=` | `{ok}`: into the system Trash (Mac), `DocumentsContract.deleteDocument` (Android, asks nothing: the bar asked) |
+| `/act/imagesave?i=&rot=&crop=&angle=&max=&copy=` | `{ok, i}`: the native side decodes, turns by `rot` (0, 90, 180, 270, clockwise, after the EXIF orientation), straightens by `angle` (degrees, -45 to 45, clockwise, the corners cropped away so no empty edge shows), crops to `crop` (`x,y,w,h` as fractions of the turned and straightened picture), shrinks so the longest side is at most `max` (0: as it is), and writes the same format with its metadata, orientation set to 1. A format the platform cannot encode (RAW everywhere, HEIC and WebP on Android) is written as a copy "<name>.jpg" (".png" with alpha). `copy=1` always writes a copy. |
+| `monetViewer.closing()` | native asks before it closes the window (red button, ⌘W, Android back): true closes now; false means the page asks and then calls `/act/close?force=1` itself. |
+| `monetViewer.key(name)` | also `"undo"`, `"redo"`, `"save"`, `"savecopy"`: the Mac's menu items "Widerrufen", "Wiederholen", "Sichern", "Kopie sichern" send them, since a menu key equivalent never reaches the page. "Ausschneiden", "Kopieren", "Einsetzen" stay the standard selectors, which fire the page's events. |
+
+### Per format
+
+| Format | Changes | Written by |
+|---|---|---|
+| xlsx, xlsm | cell values (text, numbers and dates typed the German way, formulas starting with `=` kept as formulas and shown as their text until Excel computes them), clear, fill down (⌘D) and right (⌘R), paste a block, insert and delete rows and columns (cells, merges, frozen panes, formula references, defined names and the dimension shift along), add, rename, delete and move sheets, column widths by dragging the header edge. Find and replace. | `edit/xlsx.ts`: the changed sheets' XML rewritten (only `sheetData`, `mergeCells`, `dimension`, `cols` touched, the rest kept as it was), new strings inline (`t="inlineStr"`), `workbook.xml` gets `<calcPr fullCalcOnLoad="1"/>` so Excel computes every formula on opening. Through `patchZip`. |
+| csv, tsv | the same grid changes without sheets, formulas and widths | `edit/csv.ts`: the original delimiter, quoting, encoding (UTF-8 with or without BOM, windows-1252) and line ending |
+| docx | typing in paragraphs and table cells, bold (⌘B), italic (⌘I), underline (⌘U), paragraph kind (title, heading 1 to 3, body, quote) and bulleted or numbered list on and off from the bar, new paragraph (Enter), joining (Backspace at the start), delete an image, accept and reject tracked changes. Find and replace. | `edit/docx.ts`: only the changed `<w:p>` (and `<w:tbl>`) elements of `word/document.xml` are written again; each keeps its `w:pPr`, and a run keeps the `w:rPr` it had (bold, italic, underline added or removed). Lists use the numbering the document already has, or add one abstract numbering for bullets and one for numbers. Through `patchZip`. |
+| pdf | highlight (drag a box), note, freehand, text box, signature (drawn once, kept in `localStorage`, placed as a picture), form fields filled, pages turned, deleted, moved and extracted (to a new file), several PDFs merged into a new file from the Lichttisch ("Zusammenfügen" with two or more PDFs chosen). No redaction: a black box hides nothing in a PDF. | `edit/pdf/`: a parser for objects, xref tables and xref streams, object streams; changes are an incremental update appended to the file (the original bytes stay as they are); extract and merge write a new file with the reachable objects renumbered. An encrypted PDF stays read only ("Diese PDF ist verschlüsselt."). The page images still come from the native renderer: until the file is saved the page shows the changes drawn over it by the page. |
+| images | turn left and right, crop, straighten, make smaller | a JPEG that is only turned changes its EXIF orientation in `edit/exif.ts` (nothing recompressed) and saves through `writeFile`; everything else is `/act/imagesave`. |
+| text, markdown, code | typing (files up to 5 MB; a larger file says "Zu groß zum Bearbeiten."), find and replace | `edit/text.ts`: the encoding, BOM and line ending of the original |
+| all | rename, duplicate, move to the Trash: the bar's "…" menu and in the Lichttisch | native, through `/act/` |
+
+View only, with "In anderer App öffnen" (E): xls, doc, ppt, pptx, Pages, Numbers, Keynote, ODF, everything else.
+
+Strings: "Sichern", "Kopie sichern", "Änderungen sichern?", "Verwerfen", "Abbrechen", "Gesichert.",
+"Die Datei wurde inzwischen geändert.", "Als Kopie sichern", "Ersetzen", "Alle ersetzen", "Umbenennen",
+"Duplizieren", "In den Papierkorb", "Zusammenfügen", "Zu groß zum Bearbeiten.", "Diese PDF ist verschlüsselt.",
+"In anderer App öffnen".

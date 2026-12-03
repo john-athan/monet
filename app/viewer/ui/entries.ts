@@ -74,5 +74,7 @@ export class Entries {
     const pos = order.indexOf(cur);
     for (const [k, e] of this.map) if (Math.abs(order.indexOf(k) - pos) > 1 && !e.done) { e.ctrl.abort(); this.map.delete(k); }
   }
+  /** Forget one file's document (it was saved or its changes thrown away), so the next get reads the disk. */
+  drop(i: number) { const e = this.map.get(i); if (e) { e.ctrl.abort(); this.map.delete(i); } }
   clear() { for (const e of this.map.values()) e.ctrl.abort(); this.map.clear(); }
 }
