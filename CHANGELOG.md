@@ -11,7 +11,7 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [0.2.0] - 2026-12-03
 
-The first tagged release, and the first one Homebrew installs.
+The first tagged release. Its Homebrew formula did not build; 0.2.1 does.
 
 ### Added
 - The viewer: files on the Mac and on Android open in Monet straight from the disk, nothing uploaded. Excel, CSV,
