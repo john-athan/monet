@@ -5,6 +5,11 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-03
+
+### Changed
+- Mac: monet defaults sets each concrete type, not only the umbrella
+
 ## [0.2.2] - 2026-12-03
 
 ### Changed
