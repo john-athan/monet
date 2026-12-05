@@ -2,12 +2,11 @@
   // Ablage: one tree of folders holding files and photos. Folders first, then files, then photos; pick things to move or delete.
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import type { DocSummary, FolderOut, NewDocIn } from "../../shared/types";
+  import type { FolderOut, NewDocIn } from "../../shared/types";
   import { app, view, viewing, toast } from "../lib/state.svelte";
   import { gone, deleteItems } from "../lib/actions.svelte";
   import { dest } from "../lib/upload.svelte";
-  import { post } from "../lib/api";
-  import { coverUrl, createFolder, deleteDoc, deleteFolder, loadFolder, onUploaded, renameFolder, restoreDoc } from "../lib/files.svelte";
+  import { coverUrl, createFolder, deleteDoc, deleteFolder, loadFolder, newFile, onUploaded, renameFolder, restoreDoc } from "../lib/files.svelte";
   import { count } from "../lib/format";
   import { stroke } from "../lib/motion";
   import PageHead from "../components/PageHead.svelte";
@@ -58,13 +57,10 @@
 
   // "Neu": an empty file in this folder, opened in the editor at once (docs/files.md, "New files")
   let newing = $state(false);
-  const NEW: [NewDocIn["format"], string][] = [["docx", "Dokument"], ["xlsx", "Tabelle"], ["md", "Notiz"]];
-  async function newFile(format: NewDocIn["format"]) {
+  const NEW: [NewDocIn["format"], string][] = [["docx", "Dokument"], ["xlsx", "Tabelle"], ["pptx", "Präsentation"], ["md", "Notiz"]];
+  async function makeNew(format: NewDocIn["format"]) {
     newing = false; busy = true;
-    try {
-      const d = await post<DocSummary>("/api/docs/new", { format, folderId: id } satisfies NewDocIn);
-      location.assign(`/bearbeiten/${d.id}?back=${encodeURIComponent(location.pathname)}`);
-    } catch (e: any) { toast(e.message); busy = false; }
+    try { await newFile(format, id); } catch (e: any) { toast(e.message); busy = false; }
   }
   $effect(() => {
     if (!newing) return;
@@ -114,7 +110,7 @@
           <button type="button" class="btn" class:ic={!app.wide} aria-label="Neu" title="Neu" aria-haspopup="menu" aria-expanded={newing} disabled={busy} onclick={() => { end(); newing = !newing; }}><Icon name="plus" size={app.wide ? 18 : 20} sw={1.9} />{#if app.wide}Neu{/if}</button>
           {#if newing}
             <span class="newmenu" role="menu">
-              {#each NEW as [f, label] (f)}<button type="button" role="menuitem" onclick={() => newFile(f)}>{label}</button>{/each}
+              {#each NEW as [f, label] (f)}<button type="button" role="menuitem" onclick={() => makeNew(f)}>{label}</button>{/each}
             </span>
           {/if}
         </span>

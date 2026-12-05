@@ -2,10 +2,10 @@
 // format allows and still opened by Word, Excel and the readers here. Pure, no DOM: the server and the viewer share it.
 import { storeZip } from "./zipwrite";
 
-export const BLANK_FORMATS = ["docx", "xlsx", "md", "csv", "txt"] as const;
+export const BLANK_FORMATS = ["docx", "xlsx", "pptx", "md", "csv", "txt"] as const;
 export type BlankFormat = typeof BLANK_FORMATS[number];
 /** The name a new file starts with, before " 2", " 3" make it unique. */
-export const BLANK_NAMES: Record<BlankFormat, string> = { docx: "Neues Dokument", xlsx: "Neue Tabelle", md: "Neue Notiz", csv: "Neue Tabelle", txt: "Neuer Text" };
+export const BLANK_NAMES: Record<BlankFormat, string> = { docx: "Neues Dokument", xlsx: "Neue Tabelle", pptx: "Neue Präsentation", md: "Neue Notiz", csv: "Neue Tabelle", txt: "Neuer Text" };
 export const isBlankFormat = (f: unknown): f is BlankFormat => typeof f === "string" && (BLANK_FORMATS as readonly string[]).includes(f);
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -61,10 +61,52 @@ function xlsx(when: Date): [string, string][] {
   ];
 }
 
+/** One empty 16:9 slide with a title and a text placeholder; master, layout and theme are the smallest PowerPoint,
+ *  Keynote and LibreOffice accept. Monet shows slides but does not edit them: this file is made to be downloaded. */
+function pptx(when: Date): [string, string][] {
+  const P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="' + REL + '" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+  const PT = CT + "presentationml.";
+  const sp = (id: number, name: string, type: string, idx: string, x: number, y: number, w: number, h: number) =>
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="${type}"${idx}/></p:nvPr></p:nvSpPr>`
+    + `<p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="de-DE"/></a:p></p:txBody></p:sp>`;
+  const tree = (shapes: string) => `<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes}</p:spTree></p:cSld>`;
+  const shapes = sp(2, "Titel", "title", "", 838200, 365125, 10515600, 1325563) + sp(3, "Text", "body", ' idx="1"', 838200, 1825625, 10515600, 4351338);
+  const solid = (c: string) => `<a:solidFill><a:schemeClr val="${c}"/></a:solidFill>`;
+  const theme = `${XML}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Monet"><a:themeElements>`
+    + `<a:clrScheme name="Monet"><a:dk1><a:srgbClr val="22305E"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1A1E44"/></a:dk2><a:lt2><a:srgbClr val="EEF2EA"/></a:lt2>`
+    + `<a:accent1><a:srgbClr val="3D6FB0"/></a:accent1><a:accent2><a:srgbClr val="EE7A2F"/></a:accent2><a:accent3><a:srgbClr val="4C8A52"/></a:accent3><a:accent4><a:srgbClr val="7D6BB8"/></a:accent4>`
+    + `<a:accent5><a:srgbClr val="2F7F86"/></a:accent5><a:accent6><a:srgbClr val="E2AE1C"/></a:accent6><a:hlink><a:srgbClr val="3D6FB0"/></a:hlink><a:folHlink><a:srgbClr val="7D6BB8"/></a:folHlink></a:clrScheme>`
+    + `<a:fontScheme name="Monet"><a:majorFont><a:latin typeface="Calibri Light"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>`
+    + `<a:fmtScheme name="Monet"><a:fillStyleLst>${solid("phClr").repeat(3)}</a:fillStyleLst><a:lnStyleLst>${`<a:ln w="6350">${solid("phClr")}</a:ln>`.repeat(3)}</a:lnStyleLst>`
+    + `<a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${solid("phClr").repeat(3)}</a:bgFillStyleLst></a:fmtScheme>`
+    + `</a:themeElements></a:theme>`;
+  const rels = (items: [string, string][]) => `${XML}<Relationships xmlns="${PKG}">${items.map(([t, target], k) => `<Relationship Id="rId${k + 1}" Type="${REL}/${t}" Target="${target}"/>`).join("")}</Relationships>`;
+  return [
+    ["[Content_Types].xml", `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
+      + `<Override PartName="/ppt/presentation.xml" ContentType="${PT}presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="${PT}slideMaster+xml"/>`
+      + `<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="${PT}slideLayout+xml"/><Override PartName="/ppt/slides/slide1.xml" ContentType="${PT}slide+xml"/>`
+      + `<Override PartName="/ppt/theme/theme1.xml" ContentType="${CT}theme+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`],
+    ["_rels/.rels", rootRels("ppt/presentation.xml")],
+    ["ppt/presentation.xml", `${XML}<p:presentation ${P}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst>`
+      + `<p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`],
+    ["ppt/_rels/presentation.xml.rels", rels([["slideMaster", "slideMasters/slideMaster1.xml"], ["slide", "slides/slide1.xml"], ["theme", "theme/theme1.xml"]])],
+    ["ppt/slideMasters/slideMaster1.xml", `${XML}<p:sldMaster ${P}>${tree(shapes)}<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>`
+      + `<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="4400"/></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr><a:defRPr sz="2800"/></a:lvl1pPr></p:bodyStyle><p:otherStyle/></p:txStyles></p:sldMaster>`],
+    ["ppt/slideMasters/_rels/slideMaster1.xml.rels", rels([["slideLayout", "../slideLayouts/slideLayout1.xml"], ["theme", "../theme/theme1.xml"]])],
+    ["ppt/slideLayouts/slideLayout1.xml", `${XML}<p:sldLayout ${P} type="obj" preserve="1">${tree(shapes)}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`],
+    ["ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels([["slideMaster", "../slideMasters/slideMaster1.xml"]])],
+    ["ppt/slides/slide1.xml", `${XML}<p:sld ${P}>${tree(shapes)}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`],
+    ["ppt/slides/_rels/slide1.xml.rels", rels([["slideLayout", "../slideLayouts/slideLayout1.xml"]])],
+    ["ppt/theme/theme1.xml", theme],
+    ["docProps/core.xml", core(when)],
+  ];
+}
+
 /** The bytes of an empty file of `format`. Text formats are one line break (an empty file is no file to the server's sniffing). */
 export function blankFile(format: BlankFormat, when = new Date()): Uint8Array {
   const enc = new TextEncoder();
-  if (format === "docx" || format === "xlsx") return storeZip((format === "docx" ? docx(when) : xlsx(when)).map(([n, s]) => [n, enc.encode(s)]), when);
+  if (format === "docx" || format === "xlsx" || format === "pptx")
+    return storeZip((format === "docx" ? docx(when) : format === "xlsx" ? xlsx(when) : pptx(when)).map(([n, s]) => [n, enc.encode(s)]), when);
   return enc.encode("\n");
 }
 

@@ -174,7 +174,7 @@ export interface DocDetail extends Omit<DocSummary, "owner"> {
 export interface DocVersion { id: number; savedAt: number; bytes: number; source: string | null; current: boolean }
 export interface DocVersions { versions: DocVersion[] }
 /** POST /api/docs/new: an empty file of `format` in a folder of your own (null: the top of the Ablage) */
-export interface NewDocIn { format: "docx" | "xlsx" | "md" | "csv" | "txt"; folderId: number | null }
+export interface NewDocIn { format: "docx" | "xlsx" | "pptx" | "md" | "csv" | "txt"; folderId: number | null }
 export interface DocList { docs: DocSummary[]; next: string | null }
 /** a window of one sheet: rows[from .. from + rows.length), each row padded to the sheet's cols */
 export interface SheetRows { from: number; rows: string[][] }

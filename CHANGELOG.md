@@ -5,6 +5,14 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Added
+- "Neu" on Dokumente, Tabellen and Präsentationen, and "Präsentation" in the Ablage's "Neu": an empty presentation
+  (one 16:9 slide) to download into Keynote or PowerPoint.
+
+### Changed
+- The Mac app knows no server of its own any more: the pairing screen asks for the address. A paired Mac keeps the one
+  it has.
+
 ## [0.3.1] - 2026-12-05
 
 ### Added

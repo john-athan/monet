@@ -18,7 +18,8 @@ struct FolderSource: Codable, Equatable, Identifiable {
 
 /// Plain settings. Nothing secret: the token is in the Keychain.
 struct Config: Codable, Equatable {
-    var serverURL: String = "https://monet.kaleve.dev"
+    /// Empty until pairing names one: the app knows no server of its own (anyone can install it from the tap).
+    var serverURL: String = ""
     var deviceId: String?
     var folders: [FolderSource] = []
     var photosEnabled = false

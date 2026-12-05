@@ -32,7 +32,7 @@ func runIoTests() {
         c.save(to: url)
         Check.equal(Config.load(from: url), c, "config round trip")
         Check.that(!Config.load(from: url).photosEnabled, "Photos is off by default")
-        Check.equal(Config().serverURL, "https://monet.kaleve.dev", "default server")
+        Check.equal(Config().serverURL, "", "no default server: pairing names it")
         let t = FileTokenStore(url: dir.appendingPathComponent("token"))
         Check.that(t.save("secret"), "file token saved"); Check.equal(t.load(), "secret", "file token loaded")
         t.delete(); Check.isNil(t.load(), "file token deleted")

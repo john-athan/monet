@@ -3,8 +3,10 @@
   // own days (docs/together.md), with the band to jump through the years. A search keeps the timeline, of its hits.
   import { onMount, untrack } from "svelte";
   import type { DocKind } from "../../shared/types";
-  import { app, viewing } from "../lib/state.svelte";
-  import { KINDS, onUploaded } from "../lib/files.svelte";
+  import { app, toast, viewing } from "../lib/state.svelte";
+  import { KINDS, newFile, onUploaded } from "../lib/files.svelte";
+  import Icon from "../components/Icon.svelte";
+  import type { NewDocIn } from "../../shared/types";
   import { band, loadBand, kindTimeline, makeTimeline, jumper } from "../lib/stores.svelte";
   import { count } from "../lib/format";
   import PageHead from "../components/PageHead.svelte";
@@ -51,11 +53,23 @@
   });
   onUploaded(() => { cur.refresh(); loadBand(key, unit, `var(${k.room})`); });
   const total = $derived(band.key === key ? band.months.reduce((n, m) => n + m.n, 0) : 0);
+  // "Neu" on the lists of the kinds Monet can make: an empty file at the top of the Ablage, opened at once
+  const NEW: Partial<Record<DocKind, NewDocIn["format"]>> = { doc: "docx", sheet: "xlsx", slides: "pptx" };
+  let making = $state(false);
+  async function make(format: NewDocIn["format"]) {
+    making = true;
+    try { await newFile(format, null); } catch (e: any) { toast(e.message); making = false; }
+  }
   const empty = $derived(`Noch ${NONE[kind]}. ${app.wide ? `Ziehe ${DROP[kind] ?? "Dateien"} in das Fenster oder wähle` : "Wähle"} „Importieren“.`);
 </script>
 <FilePills />
 <PageHead title={k.title} room={k.room} sub={band.loaded && band.key === key && !shownQ && total ? count(total, k.one, kind === "audio" ? "Titel" : k.title) : ""}>
-  {#if !app.wide && viewing() == null}<button type="button" class="pill" onclick={() => (importing = true)}>Importieren</button>{/if}
+  {#if viewing() == null}
+    <span class="acts">
+      {#if NEW[kind]}<button type="button" class="pill neu" disabled={making} onclick={() => make(NEW[kind]!)}><Icon name="plus" size={18} sw={1.9} />Neu</button>{/if}
+      {#if !app.wide}<button type="button" class="pill" onclick={() => (importing = true)}>Importieren</button>{/if}
+    </span>
+  {/if}
 </PageHead>
 <div class="bar"><input type="search" bind:value={q} placeholder="{k.title} durchsuchen" aria-label="{k.title} durchsuchen" /></div>
 {#if s.error}<p class="m" role="alert">{s.error}</p>{/if}
@@ -71,6 +85,8 @@
   input { width: 100%; height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); font-size: 16px; }
   input:focus { box-shadow: inset 0 0 0 1.5px var(--water); }
   .m { padding: 18px 14px; color: var(--muted); }
+  .acts { display: flex; gap: 8px; }
+  .neu { display: inline-flex; align-items: center; gap: 7px; } .neu:disabled { opacity: .5; }
   .pill { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--surface-2); font-size: 14px; font-weight: 650; }
   .tlwrap { padding-right: 22px; }
   .tlwrap.wide { padding-right: 0; }

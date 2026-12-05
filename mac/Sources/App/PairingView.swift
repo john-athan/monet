@@ -19,7 +19,7 @@ struct PairingView: View {
                 .foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Server").foregroundStyle(p.muted)
-                field($form.server, prompt: "https://monet.kaleve.dev", mono: false)
+                field($form.server, prompt: "https://monet.example.org", mono: false)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Code").foregroundStyle(p.muted)
@@ -66,7 +66,7 @@ struct PairingView: View {
 
 @MainActor
 final class PairingForm: ObservableObject {
-    @Published var server = "https://monet.kaleve.dev"
+    @Published var server = ""
     @Published var code = ""
     @Published var busy = false
 }

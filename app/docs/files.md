@@ -76,9 +76,14 @@ that was running for the old content does not write its result, server/docs.ts c
 ## New files
 
 "Neu" makes an empty file (`viewer/edit/blank.ts`, shared by the server and the viewer): docx (one empty paragraph,
-styles for title, headings and quote), xlsx (one sheet "Tabelle1"), md, csv and txt (one line break: an empty file is
-no file to the sniffing). The name is "Neues Dokument", "Neue Tabelle", "Neue Notiz", "Neuer Text", then " 2", " 3"
-for the first one the folder does not have. A docx or xlsx carries the moment it was made in docProps/core.xml.
+styles for title, headings and quote), xlsx (one sheet "Tabelle1"), pptx (one empty 16:9 slide with title and text),
+md, csv and txt (one line break: an empty file is no file to the sniffing). The name is "Neues Dokument", "Neue
+Tabelle", "Neue Präsentation", "Neue Notiz", "Neuer Text", then " 2", " 3" for the first one the folder does not have.
+A docx, xlsx or pptx carries the moment it was made in docProps/core.xml.
+
+Where: the Ablage ("Neu": Dokument, Tabelle, Präsentation, Notiz, into the folder on screen), and the lists Dokumente,
+Tabellen and Präsentationen ("Neu": their kind, at the top of the Ablage), only in your own library. A new file opens
+in the editor; a presentation opens on its page, since Monet shows slides but does not edit them.
 
 ## Editing in the browser
 
@@ -209,7 +214,7 @@ DocDetail gains `editable` (the editor opens it) and `versions` (how many earlie
   Präsentationen).
 - Lists (Dokumente, Tabellen, Präsentationen): covers in a grid grouped by month of `modifiedAt` ("November 2026"),
   a search field filtering by `q`. The Ablage: path as breadcrumb, folders first, then files, then photos as tiles.
-  Select to move or delete; "Neu" (Dokument, Tabelle, Notiz: made, then opened in the editor); "Neuer Ordner"; rename
+  Select to move or delete; "Neu" (Dokument, Tabelle, Präsentation, Notiz; see New files); "Neuer Ordner"; rename
   a folder in place.
 - Viewer `/datei/<id>`: doc pages stacked (lazy, the box sized from w/h before the image arrives); slides one large
   with a strip of `t` thumbnails, arrow keys and swipe; sheets a grid with column letters and row numbers, sheet

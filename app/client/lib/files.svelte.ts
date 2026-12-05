@@ -1,6 +1,6 @@
 // Files beside the photos: the three lists (Dokumente, Tabellen, Präsentationen), the folders of the Ablage, and what a
 // person does with them. The contract is docs/files.md.
-import type { DocKind, DocList, DocSummary, FolderOut, FolderSummary, MoveIn } from "../../shared/types";
+import type { DocKind, DocList, DocSummary, FolderOut, FolderSummary, MoveIn, NewDocIn } from "../../shared/types";
 import { api, post } from "./api";
 
 /** Each kind with its page, German name, the room it is painted in and its icon. */
@@ -56,4 +56,11 @@ export async function albumOf(d: DocSummary): Promise<DocSummary[]> {
     if (!r.next) break; cursor = r.next;
   }
   return out.length ? out.sort(byTrack) : [d];
+}
+
+/** "Neu" (docs/files.md, "New files"): an empty file in a folder of your own (null: the top of the Ablage), then the
+ *  editor, which comes back to this page. A presentation opens on its own page: Monet shows slides, it does not edit them. */
+export async function newFile(format: NewDocIn["format"], folderId: number | null): Promise<void> {
+  const d = await post<DocSummary>("/api/docs/new", { format, folderId } satisfies NewDocIn);
+  location.assign(format === "pptx" ? `/datei/${d.id}` : `/bearbeiten/${d.id}?back=${encodeURIComponent(location.pathname)}`);
 }

@@ -25,7 +25,7 @@ describe("blank files", () => {
     expect(Bun.hash(a)).not.toBe(Bun.hash(b));
   });
   test("every part of the zips is well formed xml", async () => {
-    for (const f of ["docx", "xlsx"] as const) {
+    for (const f of ["docx", "xlsx", "pptx"] as const) {
       const z = (await openZip(bytesOf(blankFile(f))))!;
       for (const name of z.entries.keys()) expect(wellFormed((await z.text(name))!)).toBe(true);
     }
@@ -50,6 +50,21 @@ describe("blank files", () => {
     const wb2 = await openXlsx(bytesOf(await saveXlsx(book)));
     expect((await wb2.load(0)).cell(0, 0)?.v).toBe("Miete");
   });
+  test("pptx: LibreOffice converts it to a one-page PDF (where it is installed; the server renders with it)", async () => {
+    const soffice = Bun.which("soffice");
+    if (!soffice) return;
+    const { mkdtempSync, writeFileSync, existsSync, rmSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const dir = mkdtempSync(join((await import("node:os")).tmpdir(), "monet-pptx-"));
+    try {
+      writeFileSync(join(dir, "n.pptx"), blankFile("pptx"));
+      const p = Bun.spawnSync([soffice, `-env:UserInstallation=file://${dir}/lo`, "--headless", "--convert-to", "pdf", "--outdir", dir, join(dir, "n.pptx")], { stdout: "ignore", stderr: "ignore" });
+      expect(p.exitCode).toBe(0);
+      expect(existsSync(join(dir, "n.pdf"))).toBe(true);
+      const info = Bun.spawnSync(["pdfinfo", join(dir, "n.pdf")]).stdout.toString();
+      if (info) expect(info).toMatch(/Pages:\s+1\b/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 120_000);
   test("names: the first free one", () => {
     const have = new Set(["Neues Dokument.docx", "Neues Dokument 2.docx"]);
     expect(freshName("docx", n => have.has(n))).toBe("Neues Dokument 3.docx");
