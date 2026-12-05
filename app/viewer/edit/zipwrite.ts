@@ -106,3 +106,35 @@ async function centralCrc(_src: Bytes, name: string, zip: Zip, fallback: number)
   const b = await zip.bytes(name);
   return b ? crc32(b) : fallback;
 }
+
+/** A new zip from scratch, every entry stored as it is (no compression): for the small blank files of "Neu". */
+export function storeZip(files: [string, Uint8Array][], when = new Date()): Uint8Array {
+  const enc = new TextEncoder();
+  const time = (when.getHours() << 11) | (when.getMinutes() << 5) | (when.getSeconds() >> 1);
+  const date = ((when.getFullYear() - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate();
+  const parts: Uint8Array[] = [], central: Uint8Array[] = [];
+  let pos = 0;
+  for (const [n, data] of files) {
+    const name = enc.encode(n), crc = crc32(data);
+    const lh = new Uint8Array(30 + name.length), v = new DataView(lh.buffer);
+    v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true); v.setUint16(8, 0, true);
+    v.setUint16(10, time, true); v.setUint16(12, date, true); v.setUint32(14, crc, true);
+    v.setUint32(18, data.length, true); v.setUint32(22, data.length, true); v.setUint16(26, name.length, true);
+    lh.set(name, 30);
+    const ch = new Uint8Array(46 + name.length), c = new DataView(ch.buffer);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true);
+    c.setUint32(42, pos, true);
+    ch.set(name, 46);
+    parts.push(lh, data); central.push(ch); pos += lh.length + data.length;
+  }
+  const cdStart = pos, cdLen = central.reduce((s, b) => s + b.length, 0);
+  const end = new Uint8Array(22), ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdLen, true); ev.setUint32(16, cdStart, true);
+  const out = new Uint8Array(cdStart + cdLen + 22);
+  let p = 0;
+  for (const b of [...parts, ...central, end]) { out.set(b, p); p += b.length; }
+  return out;
+}

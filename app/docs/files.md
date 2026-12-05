@@ -51,7 +51,54 @@ text by name with no NUL in the head) and decides finally in `finish`, where the
   - `<sha>-c.webp`: the cover, 480 px wide (sheets: a grid of the first cells drawn as SVG and rendered by libvips)
   - `<sha>-p<n>.webp`: page n (1-based) 1600 px wide, `<sha>-t<n>.webp` 320 px wide; made when first asked for
   - `<sha>-s<i>.json`: sheet i (0-based) as JSON `string[][]`, every row padded to the sheet's column count
-- Delete is a soft delete (`deleted_at`), purged after 30 days with its derived files, like items.
+  - `<sha>-e<p>-<w>.webp`: page p (0-based) of a PDF for the browser's editor, w rounded up to 200 (at most 2400)
+- Delete is a soft delete (`deleted_at`), purged after 30 days with its derived files and its versions, like items.
+- One owner may hold the same bytes in several files (a duplicate, two empty notes): `(owner_id, sha256)` is indexed,
+  not unique. An upload still finds the file it already has by that pair. An original or a derived file goes only when
+  no file and no version points at it any more.
+
+## Versions
+
+A file's row is its current content. Saving a new content (the editor, a restore) keeps the one before as a row of
+`doc_version(doc_id, sha256, format, mime, bytes, orig_path, saved_at, source)`: its original stays where it was,
+`saved_at` is when it became the current one. The row then points at the new original, `modified_at` is the save, and
+the file is rendered again like a new upload (text, pages, vectors and words of the old content are dropped; a render
+that was running for the old content does not write its result, server/docs.ts checks the hash).
+
+| Rule | Why |
+|---|---|
+| A save names the size and `modified_at` it started from; a file changed since is a 409 `conflict` | two tabs or devices never overwrite each other unseen |
+| The new bytes must sniff as the file's own format | an editor never turns a sheet into something else |
+| The same bytes again make no version | ⌘S on an unchanged file is not history |
+| A restore keeps the current content as a version first | nothing is lost by going back |
+| All versions of the last 30 days stay; older ones only the last of each month (every 6 hours, `pruneVersions`) | the laptop's disk is shared and no disk will be bought |
+
+## New files
+
+"Neu" makes an empty file (`viewer/edit/blank.ts`, shared by the server and the viewer): docx (one empty paragraph,
+styles for title, headings and quote), xlsx (one sheet "Tabelle1"), md, csv and txt (one line break: an empty file is
+no file to the sniffing). The name is "Neues Dokument", "Neue Tabelle", "Neue Notiz", "Neuer Text", then " 2", " 3"
+for the first one the folder does not have. A docx or xlsx carries the moment it was made in docProps/core.xml.
+
+## Editing in the browser
+
+`/bearbeiten/<id>` is the viewer of docs/viewer.md, the same viewer.html the apps carry (build.ts writes it to
+`dist/viewer.html`), served with its own policy: `script-src` is the hash of its one inline script. Without
+`platform=web` the server redirects to `?platform=web&base=/api/edit/<id>&style=<your style>&back=<path>`; `back`
+(a path of this site, else `/datei/<id>`) is where closing goes. The page speaks the bridge protocol under `base`:
+
+| Request | Answer |
+|---|---|
+| `GET /api/edit/<id>/row` | the files of `<id>`'s folder the editor opens (docx, xlsx, xlsm, csv, tsv, text, Markdown, PDF), Finder's order, at most 200 (the opened one and the newest others). `i` is the file's id. `w` true for your own files. `folder`: the folder's name, "Ablage" at the top. |
+| `GET /api/edit/<id>/f/<i>?o=&l=` | the current original's bytes |
+| `GET /api/edit/<id>/f/<i>/thumb` | the cover, 404 before the render |
+| `GET /api/edit/<id>/f/<i>/pdf`, `/pdf/<p>?w=` | page sizes in points (pdfinfo), page images from the original (not from the render, which may still be running) |
+| `POST /api/edit/<id>/w/<i>?size=&mtime=[&copy=<name>]` | a save (Versions), or with `copy` a new file next to it (your own top level when it is someone else's); the copy's bytes must be what its extension says |
+| `POST /api/edit/<id>/act/<name>?i=` | `rename` (the extension stays the format), `duplicate`, `trash` (soft delete), `edit` (answers the download url); `ready`, `shown` ok; the rest `{ok:false}` |
+
+Actions are POST on the web (the server refuses state changes by GET and from another origin). A refusal is
+`{ok:false, message[, conflict]}` with status 200, as the bridge expects. Saves are limited by the server's request
+size (40 MiB).
 
 ## Rendering (server/docs.ts)
 
@@ -143,7 +190,13 @@ POST /api/move MoveIn             moves photos, files and folders of your own li
 POST /api/search                  SearchOut gains `docs: DocSummary[]` (at most 12, FTS over title and text of the
                                   content and text chips); empty when the search has no words
 GET  /api/status                  gains `docs: {n, pending}`
+GET  /api/docs/:id/versions       -> DocVersions  the current content first (id 0), then the earlier ones, newest first
+POST /api/docs/:id/versions/:v/restore            -> {id, name, size, mtime}; the owner's
+GET  /media/doc/:id/v/:v          a version's original, as a download named "<title> (<day>).<format>"
+POST /api/docs/new NewDocIn       -> DocSummary   an empty file in a folder of your own (New files)
+GET  /bearbeiten/:id              the editor page (Editing in the browser); /api/edit/:id/... its bridge
 ```
+DocDetail gains `editable` (the editor opens it) and `versions` (how many earlier contents it keeps).
 
 ## Client
 
@@ -156,12 +209,14 @@ GET  /api/status                  gains `docs: {n, pending}`
   Präsentationen).
 - Lists (Dokumente, Tabellen, Präsentationen): covers in a grid grouped by month of `modifiedAt` ("November 2026"),
   a search field filtering by `q`. The Ablage: path as breadcrumb, folders first, then files, then photos as tiles.
-  Select to move or delete; "Neuer Ordner"; rename a folder in place.
+  Select to move or delete; "Neu" (Dokument, Tabelle, Notiz: made, then opened in the editor); "Neuer Ordner"; rename
+  a folder in place.
 - Viewer `/datei/<id>`: doc pages stacked (lazy, the box sized from w/h before the image arrives); slides one large
   with a strip of `t` thumbnails, arrow keys and swipe; sheets a grid with column letters and row numbers, sheet
   tabs, rows fetched in windows as you scroll; txt and md as text (md: headings, lists, emphasis, code, links shown
-  as text: escape first, never `{@html}` on file content). Header: title, Herunterladen, In Ordner verschieben,
-  Löschen, details (format, size, date, folder). Pending: "Wird aufbereitet" and a poll every 3 s.
+  as text: escape first, never `{@html}` on file content). Header: title, Bearbeiten (when `editable`; a link to
+  `/bearbeiten/<id>?back=<this page>`), Herunterladen, In Ordner verschieben, Löschen, details (format, size, date,
+  folder, and "Versionen": date and time, size, Herunterladen, and Wiederherstellen for the owner). Pending: "Wird aufbereitet" and a poll every 3 s.
 - Books: covers on a shelf (Bücher, grouped by author); the reader shows one spine document at a time in the
   sandboxed iframe, a table of contents to jump, previous and next chapter, the place kept in the URL hash.
 - Audio: a list grouped by album (artist and album as heading, tracks in track order, duration); a click plays the

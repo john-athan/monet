@@ -33,7 +33,8 @@ self.addEventListener("fetch", e => {
     e.respondWith(caches.open(THUMBS).then(async c => (await c.match(e.request)) || fetch(e.request).then(res => { if (res.ok) e.waitUntil(keepThumb(e.request, res.clone())); return res; })));
     return;
   }
-  if (e.request.mode === "navigate") {
+  // the editor (/bearbeiten/<id>) is its own page, not the app's shell: never cached as "/"
+  if (e.request.mode === "navigate" && !u.pathname.startsWith("/bearbeiten/")) {
     e.respondWith(fetch(e.request).then(res => { if (res.ok) { const copy = res.clone(); caches.open(V).then(c => c.put("/", copy)); } return res; }).catch(() => caches.match("/")));
   }
 });

@@ -8,6 +8,7 @@ import { bookText, entryMap, parseBook, withSource } from "./epub";
 import { titleWords } from "./chunks";
 import { DATA, enqueue, ORIGINALS } from "./ingest";
 import { HttpError, json, localDay, now, run, runText } from "./util";
+import { kindOf } from "../viewer/read/kind";
 import type { BookOut, DocDetail, DocKind, DocList, DocSummary, SheetRows, Transcript } from "../shared/types";
 
 const VIPS_ENV = { VIPS_CONCURRENCY: "1" };
@@ -76,7 +77,12 @@ export function detail(id: number): DocDetail | null {
     transcript: transcriptRow("doc", id),
     labels: (db.query("SELECT label FROM doc_label WHERE doc_id = ? ORDER BY score DESC").all(id) as { label: string }[]).map(x => x.label),
     links: db.query(`SELECT l.kind, l.ref_id AS id, coalesce(p.name, pl.name) AS name FROM doc_link l LEFT JOIN person p ON l.kind = 'person' AND p.id = l.ref_id
-      LEFT JOIN place pl ON l.kind = 'place' AND pl.id = l.ref_id WHERE l.doc_id = ? ORDER BY l.kind, name`).all(id) as { kind: "person" | "place"; id: number; name: string }[] };
+      LEFT JOIN place pl ON l.kind = 'place' AND pl.id = l.ref_id WHERE l.doc_id = ? ORDER BY l.kind, name`).all(id) as { kind: "person" | "place"; id: number; name: string }[],
+    editable: editable(r.format), versions: (db.query("SELECT count(*) AS n FROM doc_version WHERE doc_id = ?").get(id) as { n: number }).n };
+}
+/** The browser's editor (the viewer page, docs/files.md "Editing in the browser") can open and save this format. */
+export function editable(format: string): boolean {
+  return ["docx", "sheet", "csv", "text", "markdown", "pdf"].includes(kindOf(`x.${format}`));
 }
 /** The transcript of a video (`item`) or a recording (`doc`), or null while there is none. */
 export function transcriptRow(ref: "item" | "doc", id: number): Transcript | null {
@@ -149,12 +155,10 @@ export function softDelete(owner: number, id: number, restore = false) {
 export function purgeDocs(olderThanMs = 30 * 86400_000): number {
   const rows = db.query("SELECT id, sha256, orig_path FROM doc WHERE deleted_at IS NOT NULL AND deleted_at < ?").all(now() - olderThanMs) as { id: number; sha256: string; orig_path: string }[];
   for (const r of rows) {
-    if (!db.query("SELECT 1 FROM doc WHERE orig_path = ? AND id != ?").get(r.orig_path, r.id)) rmSync(join(ORIGINALS, r.orig_path), { force: true });
-    if (!db.query("SELECT 1 FROM doc WHERE sha256 = ? AND id != ?").get(r.sha256, r.id)) {
-      let names: string[] = [];
-      try { names = readdirSync(derivedDir(r.sha256)); } catch { /* never rendered */ }
-      for (const f of names) if (f.startsWith(r.sha256 + ".") || f.startsWith(r.sha256 + "-")) rmSync(join(derivedDir(r.sha256), f), { force: true });
-    }
+    // its versions go with it: rows first, so the checks below no longer count them
+    const old = db.query("DELETE FROM doc_version WHERE doc_id = ? RETURNING orig_path").all(r.id) as { orig_path: string }[];
+    for (const p of new Set([r.orig_path, ...old.map(o => o.orig_path)])) dropOriginal(p, r.id);
+    dropDerived(r.sha256, r.id);
     db.query("DELETE FROM doc_fts WHERE rowid = ?").run(r.id);
     db.query("DELETE FROM transcript WHERE ref = 'doc' AND ref_id = ?").run(r.id);
     db.query("DELETE FROM doc WHERE id = ?").run(r.id);
@@ -162,22 +166,35 @@ export function purgeDocs(olderThanMs = 30 * 86400_000): number {
   return rows.length;
 }
 
+/** An original goes when no file (other than `except`) and no version still points at it. */
+export function dropOriginal(rel: string, except = 0) {
+  if (db.query("SELECT 1 FROM doc WHERE orig_path = ? AND id != ?").get(rel, except) || db.query("SELECT 1 FROM doc_version WHERE orig_path = ?").get(rel)) return;
+  rmSync(join(ORIGINALS, rel), { force: true });
+}
+/** What was made from a content (pages, cover, sheets) goes when no file (other than `except`) shows that content now. */
+export function dropDerived(sha: string, except = 0) {
+  if (db.query("SELECT 1 FROM doc WHERE sha256 = ? AND id != ?").get(sha, except)) return;
+  let names: string[] = [];
+  try { names = readdirSync(derivedDir(sha)); } catch { return; /* never rendered */ }
+  for (const f of names) if (f.startsWith(sha + ".") || f.startsWith(sha + "-")) rmSync(join(derivedDir(sha), f), { force: true });
+}
+
 /* ---------- ingest: the row and the original ---------- */
 export type DocIn = { owner: number; sha: string; tmp: string; bytes: number; name: string | null; mtime: number | null; source: string; deviceId: number | null; type: DocType;
   /** undefined: the client named no folder; null: the top of the Ablage */
-  folderId: number | null | undefined };
+  folderId: number | null | undefined;
+  /** a new file of its own even when the library has these bytes already ("Neu", a copy saved from the editor) */
+  fresh?: boolean };
 /** The upload is verified and sniffed: store the original, insert the row (pending) and queue the render. A known file keeps its
  *  row and goes into the folder only if it had none. */
 export function ingestDoc(i: DocIn): { id: number; duplicate: boolean } {
-  const have = db.query("SELECT id, folder_id FROM doc WHERE owner_id = ? AND sha256 = ?").get(i.owner, i.sha) as { id: number; folder_id: number | null } | null;
+  const have = i.fresh ? null : db.query("SELECT id, folder_id FROM doc WHERE owner_id = ? AND sha256 = ?").get(i.owner, i.sha) as { id: number; folder_id: number | null } | null;
   if (have) {
     rmSync(i.tmp, { force: true });
     if (i.folderId != null && have.folder_id == null) db.query("UPDATE doc SET folder_id = ? WHERE id = ?").run(i.folderId, have.id);
     return { id: have.id, duplicate: true };
   }
-  const uploadedAt = now(), day = localDay(uploadedAt, null);
-  const rel = `docs/${day.slice(0, 4)}/${day.slice(5, 7)}/${i.sha}.${i.type.format}`, dest = join(ORIGINALS, rel);
-  if (existsSync(dest)) rmSync(i.tmp, { force: true }); else { mkdirSync(dirname(dest), { recursive: true }); place(i.tmp, dest); } // never overwrite an original
+  const uploadedAt = now(), rel = storeOriginal(i.tmp, i.sha, i.type.format, uploadedAt), dest = join(ORIGINALS, rel);
   // a mtime in the future or before 1990 is a broken clock, not a date (as chooseDate treats it)
   const modified = i.mtime && i.mtime > 631152000_000 && i.mtime < uploadedAt + 86400_000 ? i.mtime : uploadedAt;
   const name = i.name ? basename(i.name).slice(0, 200) : null, title = splitName(i.name).title.slice(0, 200);
@@ -190,6 +207,31 @@ export function ingestDoc(i: DocIn): { id: number; duplicate: boolean } {
   reindexDoc(row.id);
   if (!other) queueRender(row.id); else void afterRender(row.id);
   return { id: row.id, duplicate: false };
+}
+
+/** The original of a new content goes to docs/<yyyy>/<mm>/<sha>.<format>; its path relative to ORIGINALS. One that is there
+ *  already stays as it is (an original is never overwritten) and `tmp` goes. */
+export function storeOriginal(tmp: string, sha: string, format: string, at: number): string {
+  const day = localDay(at, null), rel = `docs/${day.slice(0, 4)}/${day.slice(5, 7)}/${sha}.${format}`, dest = join(ORIGINALS, rel);
+  if (existsSync(dest)) rmSync(tmp, { force: true }); else { mkdirSync(dirname(dest), { recursive: true }); place(tmp, dest); }
+  return rel;
+}
+
+/** A file's content is now another one (a version saved or restored, docs/files.md "Versions"): the row points at it, what was
+ *  made from the old content is out of date (text, pages, vectors, words), and it is rendered again like a new upload. */
+export function setContent(id: number, c: { sha: string; rel: string; bytes: number; mime: string; at: number }) {
+  const d = rowById(id);
+  if (!d) throw new HttpError(404, "Das gibt es nicht (mehr).");
+  const other = d.kind === "other", isText = other && !!d.is_text;
+  const text = isText ? decodeText(readHeadSync(join(ORIGINALS, c.rel), TEXT_CAP)).slice(0, TEXT_CAP) : null;
+  db.transaction(() => {
+    db.query(`UPDATE doc SET sha256 = ?, orig_path = ?, bytes = ?, mime = ?, modified_at = ?, state = ?, error = NULL, text = ?, vec_ok = 0, words_ok = 0 WHERE id = ?`)
+      .run(c.sha, c.rel, c.bytes, c.mime, c.at, other ? "ok" : "pending", text, id);
+    db.query("DELETE FROM doc_vec WHERE doc_id = ?").run(id);
+  })();
+  reindexDoc(id);
+  if (d.sha256 !== c.sha) dropDerived(d.sha256);
+  if (!other) queueRender(id); else void afterRender(id);
 }
 
 /* ---------- rendering ---------- */
@@ -246,13 +288,14 @@ export async function renderDoc(id: number) {
       : d.kind === "other" ? { kind: "other", pages: null, w: 0, h: 0, text: null, sheets: null } satisfies Rendered : await renderPages(d, work);
     const named = splitName(d.orig_name).title, tag = r.title?.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200) || null;
     db.query(`UPDATE doc SET state = 'ok', error = NULL, kind = ?, pages = ?, width = ?, height = ?, text = ?, sheets = ?, by_name = ?, album = ?, track = ?, duration_ms = ?, book = ?,
-      title = CASE WHEN ? IS NOT NULL AND title = ? THEN ? ELSE title END WHERE id = ?`)
-      .run(r.kind, r.pages, r.w, r.h, r.text, r.sheets, r.by ?? null, r.album ?? null, r.track ?? null, r.durationMs ?? null, r.book ?? null, tag, named, tag, id);
+      title = CASE WHEN ? IS NOT NULL AND title = ? THEN ? ELSE title END WHERE id = ? AND sha256 = ?`)
+      .run(r.kind, r.pages, r.w, r.h, r.text, r.sheets, r.by ?? null, r.album ?? null, r.track ?? null, r.durationMs ?? null, r.book ?? null, tag, named, tag, id, d.sha256);
+    // (sha256: a version saved while this one was rendered is newer; its own render, queued behind this one, fills the row)
     // the title is read again: a rename while the file was being rendered must not be undone in the search index
     reindexDoc(id);
   } catch (e) {
     console.error(`render doc ${id} (${d.title}.${d.format}):`, (e as Error).message);
-    db.query("UPDATE doc SET state = 'failed', error = ? WHERE id = ?").run(FAILED, id);
+    db.query("UPDATE doc SET state = 'failed', error = ? WHERE id = ? AND sha256 = ?").run(FAILED, id, d.sha256);
   } finally { rmSync(work, { recursive: true, force: true }); }
   await afterRender(id);
 }
@@ -469,6 +512,51 @@ export async function pageFile(d: Row, k: "p" | "t", n: number): Promise<string 
     inflight.set(out, p);
   }
   return p;
+}
+
+/* ---------- pages for the browser's editor (docs/files.md, "Editing in the browser") ---------- */
+// The editor draws a PDF from page images of the current content, before and after the render of the file: so these come
+// straight from the original, not from the rendered pages, and are cached under the content's hash.
+const sizesOf = new Map<string, [number, number][]>();
+/** Every page's size in PDF points, from pdfinfo; when that fails, the first page's size (vips) for all of them. */
+export async function pdfSizes(d: Row): Promise<[number, number][] | null> {
+  if (d.format !== "pdf") return null;
+  const hit = sizesOf.get(d.sha256);
+  if (hit) return hit;
+  const pdf = join(ORIGINALS, d.orig_path);
+  let out: [number, number][] = [];
+  try {
+    const t = await runText(["pdfinfo", "-f", "1", "-l", "100000", pdf], 30_000);
+    for (const m of t.matchAll(/^Page\s+\d+\s+size:\s+([\d.]+)\s+x\s+([\d.]+)/gm)) out.push([Number(m[1]), Number(m[2])]);
+    const rot = [...t.matchAll(/^Page\s+(\d+)\s+rot:\s+(\d+)/gm)];
+    for (const m of rot) { const k = Number(m[1]) - 1; if (out[k] && Number(m[2]) % 180) out[k] = [out[k][1], out[k][0]]; }
+  } catch { out = []; }
+  if (!out.length) {
+    try {
+      const n = await vipsInt("n-pages", pdf), w = await vipsInt("width", pdf), h = await vipsInt("height", pdf);
+      if (n >= 1 && w > 0 && h > 0) out = Array.from({ length: n }, () => [w, h]);
+    } catch { return null; }
+  }
+  if (!out.length) return null;
+  if (sizesOf.size > 64) sizesOf.delete(sizesOf.keys().next().value!);
+  sizesOf.set(d.sha256, out);
+  return out;
+}
+/** Page `p` (0-based) at about `w` pixels wide (rounded up to 200, at most 2400), as webp; null when there is none. */
+export async function pdfPageAt(d: Row, p: number, w: number): Promise<string | null> {
+  const sizes = await pdfSizes(d);
+  if (!sizes || !Number.isInteger(p) || p < 0 || p >= sizes.length) return null;
+  const wq = Math.min(2400, Math.max(200, Math.ceil((Number.isFinite(w) ? w : 1200) / 200) * 200));
+  const out = derived(d.sha256, `-e${p}-${wq}.webp`);
+  if (existsSync(out)) return out;
+  let job = inflight.get(out);
+  if (!job) {
+    job = enqueue(async () => { if (!existsSync(out)) await vipsWebp(`${join(ORIGINALS, d.orig_path)}[page=${p}]`, out, `${wq}x`, 85); return out; })
+      .catch((e): null => { console.error(`editor page ${p} of doc ${d.id}:`, (e as Error).message); return null; })
+      .finally(() => inflight.delete(out));
+    inflight.set(out, job);
+  }
+  return job;
 }
 
 /* ---------- sheets ---------- */

@@ -2,11 +2,11 @@
   // One file, for viewing only. It fills the screen like a photo does; the header carries the title and what you can do
   // with the file, the body is one of the viewers: pages, slides, sheet, book, audio, text, or a download panel.
   import { untrack } from "svelte";
-  import type { DocDetail, DocKind, FindHit, FindOut } from "../../shared/types";
+  import type { DocDetail, DocKind, DocVersion, DocVersions, FindHit, FindOut } from "../../shared/types";
   import { KINDS, fileSign } from "../lib/files.svelte";
   import { api, post } from "../lib/api";
   import { backOr, go, toast, house, app as appState } from "../lib/state.svelte";
-  import { bytes, duration, fullDate, num } from "../lib/format";
+  import { bytes, clock, duration, fullDate, num, shortDate } from "../lib/format";
   import Icon from "../components/Icon.svelte";
   import Link from "../components/Link.svelte";
   import Loading from "../components/Loading.svelte";
@@ -92,6 +92,22 @@
     else if (e.key === "Enter") { e.preventDefault(); if (fq.trim() !== searched) run(fq.trim()); else step(e.shiftKey ? -1 : 1); }
   };
 
+  /* ---- editing and versions (docs/files.md): the editor is its own page, it comes back here when it closes */
+  const editUrl = $derived(`/bearbeiten/${id}?back=${encodeURIComponent(typeof location === "undefined" ? `/datei/${id}` : location.pathname)}`);
+  let vers = $state<DocVersion[] | null>(null), restoring = $state(0);
+  $effect(() => {
+    if (!d || !details || !d.versions) { vers = null; return; }
+    const my = d.id, n = d.versions;
+    untrack(() => { api<DocVersions>(`/api/docs/${my}/versions`).then(r => { if (my === d?.id && n === d?.versions) vers = r.versions; }).catch(() => {}); });
+  });
+  async function restoreVersion(v: DocVersion) {
+    if (!d || !mine || restoring) return;
+    restoring = v.id;
+    try { await post(`/api/docs/${d.id}/versions/${v.id}/restore`); toast("Diese Version ist wieder die aktuelle."); await load(true); }
+    catch (e: any) { toast(e.message); }
+    finally { restoring = 0; }
+  }
+
   // back: where you came from, else the list of its kind
   const back = () => backOr(LIST);
 
@@ -137,6 +153,9 @@
       {#if findable}
         <button type="button" class="pill ib" aria-label="In der Datei suchen" aria-pressed={finding} onclick={() => (finding ? closeFind() : openFind())}><Icon name="suche" size={20} sw={1.9} /><span class="lbl">Suchen</span></button>
       {/if}
+      {#if d?.editable}
+        <a class="pill ib" href={editUrl} aria-label="Bearbeiten"><Icon name="stift" size={20} sw={1.9} /><span class="lbl">Bearbeiten</span></a>
+      {/if}
       {#if d}
         <a class="pill ib" href="/media/doc/{id}/o" download aria-label="Herunterladen"><Icon name="herunterladen" size={20} sw={1.9} /><span class="lbl">Herunterladen</span></a>
         {#if mine}
@@ -177,6 +196,20 @@
         </dd>
         {#if d.origName}<dt>Originalname</dt><dd>{d.origName}</dd>{/if}
       </dl>
+      {#if d.versions && vers}
+        <h2 class="vh">Versionen</h2>
+        <ol class="vers tnum">
+          {#each vers as v (v.id)}
+            <li>
+              <span class="vd">{shortDate(v.savedAt)}, {clock(v.savedAt)}<span class="vs">{` · ${bytes(v.bytes)}${v.current ? " · aktuell" : ""}`}</span></span>
+              {#if !v.current}
+                <a class="vb" href="/media/doc/{id}/v/{v.id}" download>Herunterladen</a>
+                {#if mine}<button type="button" class="vb" disabled={!!restoring} onclick={() => restoreVersion(v)}>{restoring === v.id ? "…" : "Wiederherstellen"}</button>{/if}
+              {/if}
+            </li>
+          {/each}
+        </ol>
+      {/if}
     </section>
   {/if}
 
@@ -241,6 +274,12 @@
   .details { position: absolute; z-index: 5; top: calc(60px + env(safe-area-inset-top)); right: 10px; width: min(420px, calc(100% - 20px)); padding: 14px 18px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
   dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); row-gap: 6px; column-gap: 10px; margin: 0; font-size: 13.5px; }
   dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+  .vh { margin: 14px 0 6px; font-size: 13.5px; font-weight: 650; }
+  .vers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; max-height: 40vh; overflow: auto; }
+  .vers li { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+  .vd { flex: 1; min-width: 0; } .vs { color: var(--muted); }
+  .vb { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; }
+  .vb:hover { background: var(--surface-3); } .vb:disabled { opacity: .5; }
   .path :global(a) { color: var(--water); } .path :global(a:hover) { text-decoration: underline; }
   .find { position: absolute; z-index: 6; top: calc(66px + env(safe-area-inset-top)); right: 10px; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 8px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); max-width: calc(100% - 20px); }
   .find input { width: min(260px, 44vw); height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--surface-2); font-size: 15px; }

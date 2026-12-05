@@ -30,6 +30,7 @@
     tablet: '<rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M11 18h2"/>',
     pfeil: '<path d="M3 9h26M23 4l6 5-6 5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    stift: '<path d="M4.5 19.5l1-4.5L15.8 4.7a2 2 0 0 1 2.9 0l.6.6a2 2 0 0 1 0 2.9L9 18.5z"/><path d="M13.8 6.7l3.5 3.5"/>',
     hoch: '<path d="M12 19.5V5M6 11l6-6 6 6"/>',
     ort: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
     // files: a drawer, a page with lines, a grid, a screen, folders, download, move

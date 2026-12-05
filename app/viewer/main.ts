@@ -1,8 +1,9 @@
 // The viewer page: the bar, the content of one file at a time, the strip, the Lichttisch, the keys. docs/viewer.md.
 import type { FileRef, Kind, Row } from "./types";
 import { kindOf } from "./read/kind";
-import { act, blockCache, getRow, platform } from "./ui/bridge";
+import { act, blockCache, getRow, platform, writeFile } from "./ui/bridge";
 import { copyName } from "./edit/editor";
+import { blankFile, freshName, type BlankFormat } from "./edit/blank";
 import { h, errorBox } from "./ui/dom";
 import { Entries, DOC_KINDS } from "./ui/entries";
 import { gridView } from "./ui/grid";
@@ -20,7 +21,9 @@ import type { Ctx, View } from "./ui/view";
 const T0 = 0; // performance.now() counts from navigation start
 const timings: { row?: number; first?: number; open?: number; nav?: number; navs: number[] } = { navs: [] };
 const wantTimings = new URLSearchParams(location.search).has("timings");
-const isMac = platform === "mac", macLike = platform !== "android"; // the dev server shows the Mac's buttons too
+const isMac = platform === "mac", web = platform === "web";
+// the dev server shows the Mac's buttons too; the web app has no Finder, no Quick Look and is the Ablage already
+const macLike = platform !== "android" && !web;
 
 startLook();
 const entries = new Entries();
@@ -73,9 +76,9 @@ function renderBar() {
     return;
   }
   if (dirty) acts.append(btn("Sichern", () => { void save(false); }, "primary"));
-  acts.append(btn("In die Ablage", askUpload));
+  if (!web) acts.append(btn("In die Ablage", askUpload));
   if (macLike) acts.append(btn("Original", original));
-  acts.append(btn("In anderer App öffnen", edit));
+  acts.append(btn(web ? "Herunterladen" : "In anderer App öffnen", edit));
   if (macLike) acts.append(btn("Im Finder zeigen", () => { void act("reveal", { i: it.i }); }));
   if (row.canWiden) acts.append(btn("Ganzen Ordner zeigen", () => { void act("widen", { i: it.i }); }));
   if (many) acts.append(btn("Lichttisch", toggleTisch));
@@ -89,6 +92,7 @@ function moreMenu(): HTMLElement {
   const it = row.items[idx];
   const item = (label: string, on: () => void) => h("button", { type: "button", role: "menuitem", onclick: () => { menu.hidden = true; on(); } }, label);
   const menu = h("div", { class: "menu", role: "menu", hidden: true },
+    item("Neu", () => guard(askNew)),
     item("Kopie sichern", () => { void save(true); }),
     item("Umbenennen", () => guard(rename)),
     item("Duplizieren", () => guard(duplicate)),
@@ -106,7 +110,13 @@ const setStatus = (s: string, flash = false) => {
 };
 
 /* ---------- actions ---------- */
+/** The index in the row of the file the bridge answered with (`i` names a file, it is not a position on every platform). */
+function at(i: unknown, fallback: number): number {
+  const k = typeof i === "number" ? row.items.findIndex(x => x.i === i) : -1;
+  return k >= 0 ? k : Math.max(0, Math.min(fallback, row.items.length - 1));
+}
 function askUpload() {
+  if (web) return;
   const it = row.items[idx];
   if (uploaded.has(it.i)) { setStatus(uploaded.get(it.i)!, true); return; }
   ask({ text: "In die Ablage legen?", buttons: [{ label: "Ja", primary: true, on: () => { void doUpload(); } }, { label: "Nein", on: () => ask(null) }] });
@@ -160,8 +170,7 @@ async function save(copy: boolean): Promise<boolean> {
     dropCurrent();
     row = await getRow();
     strip.refresh(row.items, idx);
-    const at = typeof r.i === "number" && r.i >= 0 ? r.i : idx;
-    await show(at, performance.now(), true);
+    await show(at(r.i, idx), performance.now(), true);
     setStatus(copy ? `Gesichert als ${r.name ?? "Kopie"}.` : "Gesichert.", true);
     return true;
   } finally { saving = false; }
@@ -172,8 +181,7 @@ async function reloadAt(i: number | undefined, fallback: number) {
   dropCurrent();
   row = await getRow();
   strip.refresh(row.items, idx);
-  const at = typeof i === "number" && i >= 0 ? i : Math.min(fallback, row.items.length - 1);
-  await show(Math.max(0, at), performance.now(), true);
+  await show(at(i, fallback), performance.now(), true);
 }
 function rename() {
   const it = row.items[idx];
@@ -209,7 +217,30 @@ function trash() {
     } },
     { label: "Abbrechen", on: () => ask(null) }] });
 }
-const edit = () => { void act("edit", { i: row.items[idx].i }); };
+/** "Neu": an empty file next to the current one, opened at once (docs/viewer.md, "Editing"). */
+function askNew() {
+  const make = (f: BlankFormat) => async () => {
+    ask(null);
+    const it = row.items[idx];
+    if (!it) return;
+    setStatus("…");
+    const r = await writeFile(it, blankFile(f), { copy: freshName(f, n => row.items.some(x => x.name === n)) });
+    if (!r.ok) { setStatus(r.message ?? "Das ließ sich nicht schreiben.", true); return; }
+    if (r.pending) { setStatus(""); return; } // Android asks where it goes, and reloads when it is written
+    await reloadAt(r.i, idx);
+    setStatus(`${r.name ?? "Neue Datei"} ist angelegt.`, true);
+  };
+  ask({ text: "Neu:", buttons: [
+    { label: "Dokument", primary: true, on: make("docx") },
+    { label: "Tabelle", on: make("xlsx") },
+    { label: "Notiz", on: make("md") },
+    { label: "Abbrechen", on: () => ask(null) }] });
+}
+/** Another app on the Mac and Android; on the web the original is downloaded. */
+async function edit() {
+  const r = await act("edit", { i: row.items[idx].i });
+  if (web && r.ok && typeof r.url === "string" && r.url.startsWith("/")) location.assign(r.url);
+}
 function insets() {
   const top = Math.round(bar.getBoundingClientRect().bottom), bottom = strip.el.hidden ? 0 : Math.round(innerHeight - strip.el.getBoundingClientRect().top);
   return { top, bottom };
@@ -319,7 +350,7 @@ function toggleTisch() {
     setStatus("…");
     const r = await mergePdfs(pdfs);
     if (!r.ok) { setStatus(r.message ?? "Das ließ sich nicht schreiben.", true); return; }
-    guard(() => { void (async () => { closeTisch(false); dropCurrent(); row = await getRow(); strip.refresh(row.items, idx); await show(typeof r.i === "number" && r.i >= 0 ? r.i : idx, performance.now()); setStatus(`Gesichert als ${r.name ?? "Zusammengefügt.pdf"}.`, true); })(); });
+    guard(() => { void (async () => { closeTisch(false); dropCurrent(); row = await getRow(); strip.refresh(row.items, idx); await show(at(r.i, idx), performance.now()); setStatus(`Gesichert als ${r.name ?? "Zusammengefügt.pdf"}.`, true); })(); });
   });
   stage.append(tisch.el);
   tisch.el.focus();
@@ -340,8 +371,8 @@ function handle(cmd: Cmd, shift: boolean): boolean {
     case "right": if (row.items.length < 2) return false; step(1); return true;
     case "lichttisch": toggleTisch(); return true;
     case "original": if (!macLike) return false; original(); return true;
-    case "upload": askUpload(); return true;
-    case "edit": edit(); return true;
+    case "upload": if (web) return false; askUpload(); return true;
+    case "edit": void edit(); return true;
     case "escape": closeWindow(); return true;
     case "undo": return !!view?.editor?.log.undo();
     case "redo": return !!view?.editor?.log.redo();

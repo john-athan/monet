@@ -11,7 +11,7 @@ if (DB_PATH !== ":memory:") mkdirSync(dirname(DB_PATH), { recursive: true });
 export const db = new Database(DB_PATH, { create: true, strict: true });
 db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
 
-const MIGRATIONS: string[] = [
+const MIGRATIONS: (string | { foreignKeysOff: string })[] = [
   `CREATE TABLE owner (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT;
    CREATE TABLE credential (id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owner(id), public_key BLOB NOT NULL, alg INTEGER NOT NULL,
      sign_count INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER) STRICT;
@@ -136,11 +136,58 @@ const MIGRATIONS: string[] = [
   // the text of a file's pages where it stands (server/doctext.ts): 0 not yet, 1 from the PDF, 2 from OCR, 3 none, 4 waiting for OCR
   `ALTER TABLE doc ADD COLUMN words_ok INTEGER NOT NULL DEFAULT 0;
    CREATE INDEX doc_words ON doc(words_ok) WHERE words_ok IN (0, 4);`,
+  // versions of a file (docs/files.md, "Versions"): the row of `doc` is the current content; every content it had before
+  // is a row here, its original kept where it was. saved_at: when that content became the current one.
+  `CREATE TABLE doc_version (id INTEGER PRIMARY KEY, doc_id INTEGER NOT NULL REFERENCES doc(id) ON DELETE CASCADE, sha256 TEXT NOT NULL,
+     format TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL, orig_path TEXT NOT NULL, saved_at INTEGER NOT NULL, source TEXT) STRICT;
+   CREATE INDEX doc_version_doc ON doc_version(doc_id, saved_at);
+   CREATE INDEX doc_version_path ON doc_version(orig_path);`,
+  // one owner may hold the same bytes in two files (docs/files.md, "New files"): a duplicate, two empty notes, a version
+  // restored that another file also has. The unique (owner_id, sha256) goes, so the table is built again; an upload still
+  // finds a file it has by the same pair, now through a plain index. Other tables reference doc: foreign keys are off for
+  // this step (SQLite's procedure for changing a table), so dropping the old table deletes none of their rows.
+  { foreignKeysOff: `CREATE TABLE doc_new (
+     id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owner(id), sha256 TEXT NOT NULL,
+     kind TEXT NOT NULL CHECK (kind IN ('doc','sheet','slides','book','audio','other')), format TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL,
+     title TEXT NOT NULL, orig_name TEXT, folder_id INTEGER REFERENCES folder(id) ON DELETE SET NULL,
+     pages INTEGER, width REAL NOT NULL DEFAULT 0, height REAL NOT NULL DEFAULT 0,
+     modified_at INTEGER NOT NULL, uploaded_at INTEGER NOT NULL, source TEXT NOT NULL, device_id INTEGER, orig_path TEXT NOT NULL,
+     state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','ok','failed')), error TEXT, text TEXT,
+     sheets TEXT, deleted_at INTEGER,
+     by_name TEXT, album TEXT, track INTEGER, duration_ms INTEGER, is_text INTEGER NOT NULL DEFAULT 0, book TEXT, taken_at INTEGER, taken_src TEXT, day TEXT,
+     stack_id INTEGER, stack_rank INTEGER, unstacked INTEGER NOT NULL DEFAULT 0, vec_ok INTEGER NOT NULL DEFAULT 0, speech_ok INTEGER NOT NULL DEFAULT 0,
+     words_ok INTEGER NOT NULL DEFAULT 0) STRICT;
+   INSERT INTO doc_new (id, owner_id, sha256, kind, format, mime, bytes, title, orig_name, folder_id, pages, width, height, modified_at, uploaded_at, source, device_id,
+       orig_path, state, error, text, sheets, deleted_at, by_name, album, track, duration_ms, is_text, book, taken_at, taken_src, day, stack_id, stack_rank, unstacked,
+       vec_ok, speech_ok, words_ok)
+     SELECT id, owner_id, sha256, kind, format, mime, bytes, title, orig_name, folder_id, pages, width, height, modified_at, uploaded_at, source, device_id,
+       orig_path, state, error, text, sheets, deleted_at, by_name, album, track, duration_ms, is_text, book, taken_at, taken_src, day, stack_id, stack_rank, unstacked,
+       vec_ok, speech_ok, words_ok FROM doc;
+   DROP TABLE doc;
+   ALTER TABLE doc_new RENAME TO doc;
+   CREATE INDEX doc_kind ON doc(owner_id, kind, modified_at);
+   CREATE INDEX doc_folder ON doc(folder_id) WHERE folder_id IS NOT NULL;
+   CREATE INDEX doc_pending ON doc(state) WHERE state = 'pending';
+   CREATE INDEX doc_day ON doc(owner_id, day);
+   CREATE INDEX doc_stack ON doc(stack_id) WHERE stack_id IS NOT NULL;
+   CREATE INDEX doc_words ON doc(words_ok) WHERE words_ok IN (0, 4);
+   CREATE INDEX doc_sha ON doc(owner_id, sha256);` },
 ];
 
 const version = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
-  db.transaction(() => { db.exec(MIGRATIONS[v]); db.exec(`PRAGMA user_version = ${v + 1}`); })();
+  const m = MIGRATIONS[v];
+  if (typeof m === "string") { db.transaction(() => { db.exec(m); db.exec(`PRAGMA user_version = ${v + 1}`); })(); continue; }
+  // a table built again: foreign keys off outside the transaction (inside it the pragma does nothing), checked before the commit
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
+    db.transaction(() => {
+      db.exec(m.foreignKeysOff);
+      const broken = db.query("PRAGMA foreign_key_check").all();
+      if (broken.length) throw new Error(`migration ${v + 1}: ${broken.length} broken references`);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+    })();
+  } finally { db.exec("PRAGMA foreign_keys = ON"); }
 }
 
 // accounts (server/accounts, docs/accounts.md): passkeys, sessions, devices and links in the module's auth_* tables,

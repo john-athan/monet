@@ -10,7 +10,8 @@ test("both copies of viewer.html are what a fresh build writes (run `bun tools/v
 test("viewer.html is self-contained and a build is deterministic", async () => {
   const a = await buildViewer(), b = await buildViewer();
   expect(a).toBe(b);
-  // XML namespace names are addresses that are never fetched: the W3C's, and the Office ones the docx and xlsx writers put into files
-  expect(a).not.toMatch(/<script[^>]*\ssrc=|<link[^>]*rel=["']?stylesheet|@import|https?:\/\/(?!www\.w3\.org|schemas\.openxmlformats\.org)/);
+  // XML namespace names are addresses that are never fetched: the W3C's, and the Office ones the docx and xlsx writers put into files,
+  // and Dublin Core's (purl.org) in the core properties of a new file (viewer/edit/blank.ts)
+  expect(a).not.toMatch(/<script[^>]*\ssrc=|<link[^>]*rel=["']?stylesheet|@import|https?:\/\/(?!www\.w3\.org|schemas\.openxmlformats\.org|purl\.org\/dc\/)/);
   expect(a).toContain(":root[data-theme=ernst]");
 });

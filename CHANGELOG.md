@@ -5,6 +5,17 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Added
+- Editing in the Ablage, in the browser: "Bearbeiten" on a Word, Excel, CSV, text, Markdown or PDF file opens the
+  viewer's editor on the server's copy. Every save keeps the content before as a version; the file's details list
+  them with Herunterladen and Wiederherstellen. A save from a stale tab is refused and offered as a copy.
+- "Neu" in the Ablage and in the viewer's "…" menu: an empty document, table or note, opened at once.
+- Versions are kept for 30 days, after that the last one of each month.
+
+### Changed
+- A library may now hold the same file twice (a duplicate, two empty notes). The database drops the rule against it
+  once, on the first start.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

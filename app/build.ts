@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, copyFi
 import { join } from "node:path";
 import { buildApp, mime } from "./tools/build-app";
 import { styleCss } from "./tools/styles";
+import { buildViewer } from "./tools/viewer";
 import { STYLES, THEME_KEYS } from "./shared/styles";
 
 const root = import.meta.dir;
@@ -29,7 +30,9 @@ await buildApp({
     icons,
     shortcuts: [{ name: "Suche", url: "/suche" }, { name: "Personen", url: "/personen" }],
   }),
-  after({ out, files, compress }) {
+  async after({ out, files, compress }) {
+    // the viewer page for editing in the browser (docs/files.md): the server serves it at /bearbeiten/<id> with its own policy
+    writeFileSync(join(out, "viewer.html"), await buildViewer());
     // onnxruntime-web, unchanged: the worker imports it from /vendor/ort/
     if (existsSync(join(root, "vendor/ort"))) {
       mkdirSync(join(out, "vendor/ort"), { recursive: true });

@@ -165,7 +165,16 @@ export interface DocDetail extends Omit<DocSummary, "owner"> {
   labels: string[];
   /** the named people and the places of the library this file mentions */
   links: { kind: "person" | "place"; id: number; name: string }[];
+  /** the browser's editor can change it (docx, xlsx, csv, text, Markdown, PDF): /bearbeiten/<id> */
+  editable: boolean;
+  /** how many earlier contents it keeps (docs/files.md, "Versions") */
+  versions: number;
 }
+/** One content a file had or has (docs/files.md, "Versions"). id 0 is the current one. */
+export interface DocVersion { id: number; savedAt: number; bytes: number; source: string | null; current: boolean }
+export interface DocVersions { versions: DocVersion[] }
+/** POST /api/docs/new: an empty file of `format` in a folder of your own (null: the top of the Ablage) */
+export interface NewDocIn { format: "docx" | "xlsx" | "md" | "csv" | "txt"; folderId: number | null }
 export interface DocList { docs: DocSummary[]; next: string | null }
 /** a window of one sheet: rows[from .. from + rows.length), each row padded to the sheet's cols */
 export interface SheetRows { from: number; rows: string[][] }

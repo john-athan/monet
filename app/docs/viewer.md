@@ -29,6 +29,11 @@ The viewer page and the files share one origin, so the page fetches relative pat
 | Mac | `monet-file://viewer` | `WKURLSchemeHandler` in the viewer window's WKWebView |
 | Android | `https://monet.viewer` | `WebViewClient.shouldInterceptRequest`; nothing reaches the network |
 | dev, tests | `http://127.0.0.1:<port>` | `app/tools/viewer-dev.ts` |
+| web | the site, under `base` | the server's `/api/edit/<id>/...` (docs/files.md, "Editing in the browser") |
+
+`?base=<path>` puts every request below under that path (the web app has its own routes at the root); the apps and the
+dev server give none. `i` names a file: an index of the row on the Mac, Android and dev, the file's id on the web. The
+page therefore finds an answered `i` in the row (`at()` in main.ts), never uses it as a position.
 
 Every response carries `Cache-Control: no-store` except page images, which may be cached by the WebView.
 
@@ -41,7 +46,7 @@ Every response carries `Cache-Control: no-store` except page images, which may b
 | `GET /f/<i>/thumb?w=<px>` | a thumbnail, longest side at most `w`, or 404. Mac: QLThumbnailGenerator (every type). Android: images and the first PDF page. |
 | `GET /f/<i>/pdf` | `{pages:[[w,h], ...]}` in PDF points, 404 when not a PDF |
 | `GET /f/<i>/pdf/<p>?w=<px>` | page `p` (0-based) as JPEG (quality 90), `w` pixels wide, on white; PNG of a full screen page is too slow to encode |
-| `GET /act/<name>?i=<i>[&...]` | an action, answered `{ok:true, ...}` or `{ok:false, message}` (German, shown as it is) |
+| `GET /act/<name>?i=<i>[&...]` | an action, answered `{ok:true, ...}` or `{ok:false, message}` (German, shown as it is). On the web a POST, and `close` goes to `?back=` without asking the server. |
 
 Actions:
 
@@ -145,6 +150,14 @@ duplicate, trash).
 | Clipboard | `View.paste(text)`, `View.cut()` | the shell answers the `paste` and `cut` events like `copy`: tab separated text in and out. |
 | Typing | `View.typed(ch)` | a printable key without a modifier goes to the view first (a sheet starts editing the cell); only when the view declines is it a command (G, U, E). |
 
+With `platform=web` the bar has no "In die Ablage", "Original" or "Im Finder zeigen" (U does nothing), and "In anderer
+App öffnen" is "Herunterladen" (`edit` answers the original's url).
+
+"Neu" in the bar's "…" menu asks "Dokument", "Tabelle" or "Notiz" and writes an empty file of that format
+(`edit/blank.ts`) through `writeFile` as a copy next to the current file, named "Neues Dokument.docx" (" 2" while the
+row has the name), then opens it. One call on every platform: the Mac and the dev server write it into the folder,
+Android asks for a place when the folder is granted read only, the web makes it a file of the folder.
+
 The shell (`main.ts`) owns saving: ⌘S saves (`replace`), ⇧⌘S saves a copy next to the file ("<name> Kopie.<ext>",
 then " 2", " 3"), "Sichern" shows in the bar and a dot after the file name while the log is dirty. Leaving a dirty
 file (arrow, strip, Lichttisch, close) asks in the bar: "Änderungen sichern?" with "Sichern", "Verwerfen",
@@ -178,7 +191,7 @@ geändert." and offers "Als Kopie sichern".
 
 View only, with "In anderer App öffnen" (E): xls, doc, ppt, pptx, Pages, Numbers, Keynote, ODF, everything else.
 
-Strings: "Sichern", "Kopie sichern", "Änderungen sichern?", "Verwerfen", "Abbrechen", "Gesichert.",
+Strings: "Neu", "Neu:", "Dokument", "Tabelle", "Notiz", "<name> ist angelegt.", "Herunterladen", "Sichern", "Kopie sichern", "Änderungen sichern?", "Verwerfen", "Abbrechen", "Gesichert.",
 "Die Datei wurde inzwischen geändert.", "Als Kopie sichern", "Ersetzen", "Alle ersetzen", "Umbenennen",
 "Duplizieren", "In den Papierkorb", "Zusammenfügen", "Zu groß zum Bearbeiten.", "Diese PDF ist verschlüsselt.",
 "In anderer App öffnen".

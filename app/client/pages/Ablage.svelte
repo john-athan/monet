@@ -2,10 +2,11 @@
   // Ablage: one tree of folders holding files and photos. Folders first, then files, then photos; pick things to move or delete.
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import type { FolderOut } from "../../shared/types";
+  import type { DocSummary, FolderOut, NewDocIn } from "../../shared/types";
   import { app, view, viewing, toast } from "../lib/state.svelte";
   import { gone, deleteItems } from "../lib/actions.svelte";
   import { dest } from "../lib/upload.svelte";
+  import { post } from "../lib/api";
   import { coverUrl, createFolder, deleteDoc, deleteFolder, loadFolder, onUploaded, renameFolder, restoreDoc } from "../lib/files.svelte";
   import { count } from "../lib/format";
   import { stroke } from "../lib/motion";
@@ -55,6 +56,24 @@
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   });
 
+  // "Neu": an empty file in this folder, opened in the editor at once (docs/files.md, "New files")
+  let newing = $state(false);
+  const NEW: [NewDocIn["format"], string][] = [["docx", "Dokument"], ["xlsx", "Tabelle"], ["md", "Notiz"]];
+  async function newFile(format: NewDocIn["format"]) {
+    newing = false; busy = true;
+    try {
+      const d = await post<DocSummary>("/api/docs/new", { format, folderId: id } satisfies NewDocIn);
+      location.assign(`/bearbeiten/${d.id}?back=${encodeURIComponent(location.pathname)}`);
+    } catch (e: any) { toast(e.message); busy = false; }
+  }
+  $effect(() => {
+    if (!newing) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); newing = false; } };
+    const off = (e: PointerEvent) => { if (!(e.target as Element)?.closest(".newwrap")) newing = false; };
+    addEventListener("keydown", k, true); addEventListener("pointerdown", off, true);
+    return () => { removeEventListener("keydown", k, true); removeEventListener("pointerdown", off, true); };
+  });
+
   // new folder and rename, inline
   let creating = $state(false), name = $state(""), renaming = $state<number | null>(null), rename = $state("");
   const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
@@ -91,6 +110,14 @@
     <div class="acts">
       {#if !app.wide}<button type="button" class="btn ic" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} sw={1.9} /></button>{/if}
       {#if mine}
+        <span class="newwrap">
+          <button type="button" class="btn" class:ic={!app.wide} aria-label="Neu" title="Neu" aria-haspopup="menu" aria-expanded={newing} disabled={busy} onclick={() => { end(); newing = !newing; }}><Icon name="plus" size={app.wide ? 18 : 20} sw={1.9} />{#if app.wide}Neu{/if}</button>
+          {#if newing}
+            <span class="newmenu" role="menu">
+              {#each NEW as [f, label] (f)}<button type="button" role="menuitem" onclick={() => newFile(f)}>{label}</button>{/each}
+            </span>
+          {/if}
+        </span>
         <button type="button" class="btn" class:ic={!app.wide} aria-label="Neuer Ordner" title="Neuer Ordner" onclick={() => { end(); creating = !creating; }}><Icon name="ordner-neu" size={app.wide ? 18 : 20} sw={1.9} />{#if app.wide}Neuer Ordner{/if}</button>
         <button type="button" class="btn" onclick={() => (picking ? end() : (picking = true))}>{picking ? "Fertig" : "Auswählen"}</button>
       {/if}
@@ -176,7 +203,11 @@
   .acts { display: flex; gap: 8px; justify-content: flex-end; flex: none; }
   .btn.ic { width: 44px; padding: 0; justify-content: center; }
   .btn { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--surface-2); font-weight: 650; font-size: 14px; display: inline-flex; align-items: center; gap: 7px; }
-  .btn:hover { background: var(--surface-3); }
+  .btn:hover { background: var(--surface-3); } .btn:disabled { opacity: .5; }
+  .newwrap { position: relative; display: inline-flex; }
+  .newmenu { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; min-width: 160px; display: flex; flex-direction: column; padding: 6px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+  .newmenu button { height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: left; font-size: 15px; font-weight: 600; }
+  .newmenu button:hover, .newmenu button:focus-visible { background: var(--surface-2); }
   .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 0 18px; min-height: 32px; font-size: 14px; color: var(--muted); }
   .crumbs :global(a) { color: var(--muted); } .crumbs :global(a:hover) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
   .crumbs [aria-current] { color: var(--ink); font-weight: 650; }

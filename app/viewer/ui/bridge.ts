@@ -4,17 +4,23 @@ import { BlockCache } from "./blockcache";
 
 export const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search); // tests import this without a page
 export const platform = params.get("platform") ?? "dev";
+/** The web app serves the bridge under a path of its own (docs/files.md, "Editing in the browser"); native and dev at the root. */
+const rawBase = params.get("base") ?? "";
+export const base = /^\/[A-Za-z0-9/_-]*$/.test(rawBase) ? rawBase.replace(/\/+$/, "") : "";
+const web = platform === "web";
+/** Where the web viewer goes when it closes: a path of this site, never another one. */
+const back = (() => { const b = params.get("back") ?? ""; return /^\/(?![\/\\])[^\s]*$/.test(b) ? b : "/"; })();
 
 export interface ActResult { ok: boolean; message?: string; url?: string; [k: string]: unknown }
 
 export async function getRow(): Promise<Row> {
-  const r = await fetch("/row", { cache: "no-store" });
+  const r = await fetch(`${base}/row`, { cache: "no-store" });
   if (!r.ok) throw new Error("row " + r.status);
   return r.json();
 }
 
 const cache = new BlockCache(async (i, off, len) => {
-  const r = await fetch(`/f/${i}?o=${off}&l=${len}`);
+  const r = await fetch(`${base}/f/${i}?o=${off}&l=${len}`);
   if (!r.ok) throw new Error(`file ${i}: ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
 });
@@ -24,15 +30,18 @@ export function fileBytes(f: FileRef): Bytes {
   return { size: f.size, read: (off, len) => cache.read(f.i, f.size, off, len) };
 }
 
-export const imageUrl = (i: number, w: number) => `/f/${i}/image?w=${Math.round(w)}`;
-export const thumbUrl = (i: number, w: number) => `/f/${i}/thumb?w=${Math.round(w)}`;
-export const pdfUrl = (i: number) => `/f/${i}/pdf`;
-export const pdfPageUrl = (i: number, p: number, w: number) => `/f/${i}/pdf/${p}?w=${Math.round(w)}`;
+export const imageUrl = (i: number, w: number) => `${base}/f/${i}/image?w=${Math.round(w)}`;
+export const thumbUrl = (i: number, w: number) => `${base}/f/${i}/thumb?w=${Math.round(w)}`;
+export const pdfUrl = (i: number) => `${base}/f/${i}/pdf`;
+export const pdfPageUrl = (i: number, p: number, w: number) => `${base}/f/${i}/pdf/${p}?w=${Math.round(w)}`;
 
 export async function act(name: string, args: Record<string, string | number> = {}): Promise<ActResult> {
   const q = new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(v)]));
+  // the web page has no window of its own to close: it goes back to where it was opened from
+  if (web && name === "close") { location.assign(back); return { ok: true }; }
   try {
-    const r = await fetch(`/act/${name}?${q}`, { cache: "no-store" });
+    // on the web an action changes the server's files, so it is a POST (the server refuses a state change by GET)
+    const r = await fetch(`${base}/act/${name}?${q}`, { method: web ? "POST" : "GET", cache: "no-store" });
     return await r.json();
   } catch { return { ok: false }; }
 }
@@ -67,7 +76,7 @@ export async function writeFile(item: FileRef, bytes: Uint8Array, mode: { replac
     } else {
       const q = new URLSearchParams({ size: String(item.size), mtime: String(item.mtime) });
       if (copy) q.set("copy", copy);
-      const res = await fetch(`/w/${item.i}?${q}`, { method: "POST", body: bytes, cache: "no-store" });
+      const res = await fetch(`${base}/w/${item.i}?${q}`, { method: "POST", body: bytes, cache: "no-store" });
       r = await res.json();
     }
     if (!r.ok && r.conflict && !r.message) r.message = "Die Datei wurde inzwischen geändert.";

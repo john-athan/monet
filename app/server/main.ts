@@ -6,6 +6,8 @@ import { extname, join, normalize, sep } from "node:path";
 import { accounts, can, clientIp, ORIGIN, sameOrigin, type Principal } from "./auth";
 import { db } from "./db";
 import * as docs from "./docs";
+import * as edit from "./edit";
+import * as versions from "./versions";
 import * as folders from "./folders";
 import { ackExport, exportList, status } from "./status";
 import { applySidecar, DATA, supersede, ORIGINALS, placeVideos, sweep, thumbPath } from "./ingest";
@@ -309,6 +311,28 @@ route("GET", "/media/doc/(\\d+)/play", c => {
 });
 route("GET", "/media/doc/(\\d+)/(c|o|text)", mediaDoc);
 route("GET", "/media/doc/(\\d+)/(p|t)/(\\d+)", mediaDoc);
+/* ---------- versions, new files, editing in the browser (docs/files.md) ---------- */
+route("GET", "/api/docs/(\\d+)/versions", c => { browser(c.p); return J({ versions: versions.versions(id(c.m[1])) }); });
+route("POST", "/api/docs/(\\d+)/versions/(\\d+)/restore", c => J(versions.restore(browser(c.p).owner, id(c.m[1]), id(c.m[2]))));
+route("GET", "/media/doc/(\\d+)/v/(\\d+)", c => {
+  browser(c.p);
+  const v = versions.versionFile(id(c.m[1]), id(c.m[2]));
+  return v ? fileResponse(c.req, v.path, v.mime, `"${v.sha}-o"`, IMMUTABLE, { "content-disposition": attachment(v.name) }) : fail(404, "Diese Version gibt es nicht (mehr).");
+});
+route("POST", "/api/docs/new", async c => { const b = await body(c.req); return J(versions.newFile(browser(c.p).owner, b.format, b.folderId ?? null)); });
+route("GET", "/bearbeiten/(\\d+)", c => {
+  if (c.p?.kind !== "browser") return new Response(null, { status: 302, headers: { location: "/" } });
+  const i = id(c.m[1]);
+  if (c.url.searchParams.get("platform") !== "web") {
+    const theme = (db.query("SELECT theme FROM owner WHERE id = ?").get(c.p.owner) as { theme: string } | null)?.theme ?? "monet";
+    return new Response(null, { status: 302, headers: { location: `/bearbeiten/${i}?${edit.pageQuery(i, theme, c.url.searchParams.get("back"))}` } });
+  }
+  const pg = edit.pageHtml();
+  if (!pg) return fail(503, "Der Editor ist nicht gebaut (MONET_DIST).");
+  return new Response(pg.html, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": pg.csp, "cache-control": "no-store" } });
+});
+route("GET", "/api/edit/(\\d+)/(.+)", c => edit.get(c.req, c.url, browser(c.p).owner, id(c.m[1]), c.m[2]));
+route("POST", "/api/edit/(\\d+)/(.+)", c => edit.post(c.req, c.url, browser(c.p).owner, id(c.m[1]), c.m[2]));
 route("GET", "/api/folders/(\\d+)", c => {
   browser(c.p);
   const f = Number(c.m[1]);
@@ -468,8 +492,8 @@ if (import.meta.main) {
     .finally(() => docs.sweepDocs().then(k => k && console.log(`sweep: rendered ${k} pending files`)).catch(e => console.error("sweep docs:", e))
       .finally(() => together.sweepTogether().then(r => (r.dated || r.reindexed) && console.log(`together: dated ${r.dated} files, reindexed ${r.reindexed}, ${r.stacks} stacks`)).catch(e => console.error("sweep together:", e))));
   setInterval(() => void together.relinkAll().catch(e => console.error("relink:", e)), 6 * 3600_000).unref();
-  lib.purge();
-  setInterval(() => lib.purge(), 6 * 3600_000).unref();
+  lib.purge(); versions.pruneVersions();
+  setInterval(() => { lib.purge(); versions.pruneVersions(); }, 6 * 3600_000).unref();
   zoom.evict(); setInterval(() => zoom.evict(), 6 * 3600_000).unref();
   const parts = () => { const k = evictParts(); if (k) console.log(`uploads: removed ${k} unfinished uploads untouched for a day`); };
   parts(); setInterval(parts, 6 * 3600_000).unref();
