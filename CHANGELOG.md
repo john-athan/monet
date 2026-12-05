@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-05
+
 ### Added
 - Editing in the Ablage, in the browser: "Bearbeiten" on a Word, Excel, CSV, text, Markdown or PDF file opens the
   viewer's editor on the server's copy. Every save keeps the content before as a version; the file's details list
