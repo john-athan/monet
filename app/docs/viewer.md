@@ -72,7 +72,7 @@ native side caught, such as `ArrowRight` while a Quick Look view has focus). The
 
 | Kind | Extensions | Shown by |
 |---|---|---|
-| image | jpg jpeg png gif webp avif heic heif tif tiff bmp dng cr2 cr3 nef arw raf orf rw2 | `/image?w=` at screen size times devicePixelRatio; a click zooms to the full size |
+| image | jpg jpeg png gif webp avif heic heif tif tiff bmp dng cr2 cr3 nef arw raf orf rw2 | `/image?w=` at screen size times devicePixelRatio; a pinch (touch or trackpad), Ctrl/⌘ + wheel or + - 0 zoom at the point, a click or double tap goes fit and 1:1, drag or two-finger scroll moves; past the screen copy `/image?w=8192` loads once |
 | pdf | pdf | page images from `/pdf/<p>`, loaded as they come near the screen, sized from `/pdf` first |
 | sheet | xlsx xlsm | read/xlsx.ts into the canvas grid |
 | csv | csv tsv | read/csv.ts (server/docsniff.ts CsvReader) into the same grid |

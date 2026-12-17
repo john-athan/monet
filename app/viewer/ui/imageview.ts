@@ -1,6 +1,6 @@
-// An image: the system decodes, the page shows; a click zooms to the full size. With the tool bar open the page also
-// turns, crops, straightens and shrinks it: the preview is this page's own picture under CSS transforms, nothing is
-// re-encoded until the file is saved (docs/viewer.md, "Editing", images).
+// An image: the system decodes, the page shows; a pinch, Ctrl/⌘ + wheel or a click zooms, up to the full size.
+// With the tool bar open the page also turns, crops, straightens and shrinks it: the preview is this page's own
+// picture under CSS transforms, nothing is re-encoded until the file is saved (docs/viewer.md, "Editing", images).
 import type { FileRef } from "../types";
 import { h, errorBox } from "./dom";
 import { act, fileBytes, imageUrl, writeFile, type SaveResult } from "./bridge";
@@ -8,6 +8,7 @@ import { dpr, screenW, swipe, take } from "./media";
 import type { Cmd } from "./keys";
 import type { Ctx, View } from "./view";
 import { EditLog } from "../edit/log";
+import { clamp, zoomAt, maxScale, oneToOne, type View as ZView, type Box } from "../../client/lib/zoom";
 import type { SaveMode } from "../edit/editor";
 import { imageSize, turnJpeg } from "../edit/exif";
 import {
@@ -38,40 +39,103 @@ export function imageView(item: FileRef, ctx: Ctx): View {
     else { img.addEventListener("load", ok, { once: true }); img.addEventListener("error", bad, { once: true }); }
   });
 
-  /* ---------- zoom (unchanged: only while no edit is on the picture) ---------- */
-  function zoom(ev: MouseEvent) {
-    if (editing()) return;
-    const r = img.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
-    const big = new Image();
-    big.onload = () => {
-      if (destroyed || editing()) return;
-      zoomed = true; root.classList.add("zoomed");
-      img.src = big.src;
-      const w = big.naturalWidth / dpr();
-      img.style.width = w + "px"; img.style.height = (big.naturalHeight / dpr()) + "px";
-      root.scrollLeft = fx * w - root.clientWidth / 2; root.scrollTop = fy * (big.naturalHeight / dpr()) - root.clientHeight / 2;
-    };
-    big.src = src(8192);
+  /* ---------- zoom: only while no edit is on the picture ----------
+     The fitted picture is laid out by CSS; zooming pins that size and moves it with a transform (client/lib/zoom.ts,
+     the photo page's arithmetic). A pinch on touch or the trackpad, Ctrl or ⌘ with the wheel, Safari's gesture and
+     + - 0 zoom at the point; a click (a double tap on touch) goes fit <-> 1:1; dragging or two-finger scrolling moves
+     the zoomed picture. Past the screen-sized copy the full size is fetched once. */
+  let zv: ZView = { s: 1, x: 0, y: 0 }, box: Box = { fx: 0, fy: 0, fw: 1, fh: 1, W: 1, H: 1 }, bigAsked = false;
+  const fullW = () => {
+    const long = Math.min(8192, orig ? Math.max(orig[0], orig[1]) : Math.max(nw, nh));
+    return long * box.fw / Math.max(box.fw, box.fh);
+  };
+  const sMax = () => maxScale(box, fullW(), dpr());
+  function measure() {
+    img.style.removeProperty("width"); img.style.removeProperty("height"); img.style.removeProperty("transform");
+    box = { fx: img.offsetLeft, fy: img.offsetTop, fw: img.offsetWidth || 1, fh: img.offsetHeight || 1, W: root.clientWidth, H: root.clientHeight };
   }
-  function unzoom() { zoomed = false; root.classList.remove("zoomed"); img.removeAttribute("style"); img.src = url; }
-  let drag: { x: number; y: number; sl: number; st: number; moved: boolean } | null = null;
+  function show(n: ZView) {
+    if (editing() || !nw || destroyed) return;
+    if (!zoomed) measure();
+    zv = clamp(n, box, sMax());
+    if (zv.s <= 1.01) { unzoom(); return; }
+    zoomed = true; root.classList.add("zoomed");
+    img.style.width = box.fw + "px"; img.style.height = box.fh + "px";
+    img.style.transform = `translate(${zv.x}px,${zv.y}px) scale(${zv.s})`;
+    if (!bigAsked && box.fw * zv.s * dpr() > img.naturalWidth * 1.15) {
+      bigAsked = true;
+      const big = new Image(); big.decoding = "async";
+      big.onload = () => { if (!destroyed && !editing()) img.src = big.src; };
+      big.src = src(8192);
+    }
+  }
+  function unzoom() {
+    zv = { s: 1, x: 0, y: 0 };
+    if (!zoomed) return;
+    zoomed = false; root.classList.remove("zoomed"); img.removeAttribute("style");
+  }
+  const local = (e: { clientX: number; clientY: number }) => { const r = root.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const zoomTo = (s: number, px: number, py: number) => { if (!zoomed) measure(); show(zoomAt(zv, s, px, py, box)); };
+  function flip(px: number, py: number) {
+    if (zoomed) { unzoom(); return; }
+    measure();
+    zoomTo(Math.min(sMax(), Math.max(2.5, oneToOne(box, fullW(), dpr()))), px, py);
+  }
+
+  const pts = new Map<number, { x: number; y: number }>();
+  let gest: { v: ZView; d: number; mx: number; my: number; moved: boolean } | null = null, tap = { t: 0, x: 0, y: 0 };
+  function begin() {
+    const ps = [...pts.values()];
+    const mx = ps.reduce((a, p) => a + p.x, 0) / ps.length, my = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+    gest = { v: { ...zv }, d: ps.length > 1 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0, mx, my, moved: gest?.moved ?? false };
+  }
   root.addEventListener("pointerdown", e => {
-    if (e.pointerType !== "mouse" || e.button !== 0 || editing()) return;
-    drag = { x: e.clientX, y: e.clientY, sl: root.scrollLeft, st: root.scrollTop, moved: false };
+    if (editing() || (e.pointerType === "mouse" && e.button !== 0)) return;
     root.setPointerCapture(e.pointerId);
+    if (!pts.size) gest = null;
+    pts.set(e.pointerId, local(e));
+    begin();
+    if (pts.size > 1) gest!.moved = true;
   });
   root.addEventListener("pointermove", e => {
-    if (!drag) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
-    if (zoomed && drag.moved) { root.scrollLeft = drag.sl - dx; root.scrollTop = drag.st - dy; }
+    if (!pts.has(e.pointerId) || !gest || editing()) return;
+    const p = local(e); pts.set(e.pointerId, p);
+    const ps = [...pts.values()];
+    if (ps.length > 1) {
+      const mx = (ps[0].x + ps[1].x) / 2, my = (ps[0].y + ps[1].y) / 2, d = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+      if (!zoomed) measure();
+      const s = Math.max(1, gest.v.s * d / (gest.d || d)), z = zoomAt(gest.v, s, gest.mx, gest.my, box);
+      show({ s, x: z.x + mx - gest.mx, y: z.y + my - gest.my });
+      return;
+    }
+    const dx = p.x - gest.mx, dy = p.y - gest.my;
+    if (Math.abs(dx) + Math.abs(dy) > 4) gest.moved = true;
+    if (zoomed && gest.moved) show({ s: gest.v.s, x: gest.v.x + dx, y: gest.v.y + dy });
   });
-  root.addEventListener("pointerup", e => {
-    const d = drag; drag = null;
-    if (e.pointerType === "mouse" && d && !d.moved) { if (zoomed) unzoom(); else zoom(e); }
-  });
-  root.addEventListener("click", e => { if ((e as PointerEvent).pointerType === "touch" || (e as any).sourceCapabilities?.firesTouchEvents) { if (zoomed) unzoom(); else zoom(e); } });
-  swipe(root, ctx.step, () => !zoomed && !editing());
+  const lift = (e: PointerEvent) => {
+    if (!pts.has(e.pointerId)) return;
+    const p = local(e); pts.delete(e.pointerId);
+    if (pts.size) { begin(); return; } // one finger left: it moves on from here
+    const g = gest; gest = null;
+    if (!g || g.moved || e.type === "pointercancel" || editing()) return;
+    if (e.pointerType === "mouse") { flip(p.x, p.y); return; }
+    // touch: a second tap close to the first goes fit <-> 1:1
+    if (e.timeStamp - tap.t < 320 && Math.hypot(p.x - tap.x, p.y - tap.y) < 40) { flip(p.x, p.y); tap.t = 0; } else tap = { t: e.timeStamp, ...p };
+  };
+  root.addEventListener("pointerup", lift); root.addEventListener("pointercancel", lift);
+  // wheel: a trackpad pinch arrives with ctrlKey; Ctrl/⌘ + wheel and a mouse wheel zoom; a two-finger scroll moves
+  root.addEventListener("wheel", e => {
+    if (editing()) return;
+    const p = local(e), px = e.deltaMode ? 30 : 1;
+    const mouse = e.deltaMode !== 0 || (Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50 && e.deltaX === 0);
+    if (e.ctrlKey || e.metaKey || mouse) { e.preventDefault(); zoomTo(zv.s * Math.exp(-e.deltaY * px * (e.ctrlKey ? .01 : .0022)), p.x, p.y); return; }
+    if (zoomed) { e.preventDefault(); show({ ...zv, x: zv.x - e.deltaX, y: zv.y - e.deltaY }); }
+  }, { passive: false });
+  let g0 = 1;
+  root.addEventListener("gesturestart", e => { e.preventDefault(); g0 = zv.s; });
+  root.addEventListener("gesturechange", e => { e.preventDefault(); if (editing()) return; const p = local(e as unknown as MouseEvent); zoomTo(g0 * (e as unknown as { scale: number }).scale, p.x, p.y); });
+  new ResizeObserver(() => { if (zoomed && !editing()) unzoom(); }).observe(root);
+  swipe(root, ctx.step, () => !zoomed && !editing() && pts.size === 0);
 
   /* ---------- editing ---------- */
   const model: Model = { state: initialState() };
@@ -245,6 +309,11 @@ export function imageView(item: FileRef, ctx: Ctx): View {
       return false;
     },
     typed(ch) {
+      if (!editing() && (ch === "+" || ch === "-" || ch === "0")) {
+        if (ch === "0") unzoom();
+        else { if (!zoomed) measure(); zoomTo(zv.s * (ch === "+" ? 1.5 : 1 / 1.5), box.W / 2, box.H / 2); }
+        return true;
+      }
       if (!open || !v.editor || !wrap.contains(document.activeElement) || (ch !== "r" && ch !== "R")) return false;
       turn(ch === "R" ? 270 : 90);
       return true;
