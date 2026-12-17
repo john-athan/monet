@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-17
+
 ### Added
 - Zoom in the viewer's images: a pinch on the trackpad or the screen, Ctrl or ⌘ with the wheel, and + - 0 zoom where
   the pointer is; a two-finger scroll or a drag moves the zoomed picture. A click (a double tap on touch) still goes
