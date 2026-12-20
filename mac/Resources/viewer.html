@@ -87,6 +87,8 @@ h1,h2,h3,h4,h5,h6{font-family:var(--font-display);font-weight:400;margin:0}
 ::highlight(find-cur){background-color:var(--sun);color:#22252B}
 
 /* reading */
+/* markdown sits one level deeper (ui/mdedit.ts): its view fills the stage too, or nothing in it scrolls */
+.mdedit>*{position:absolute;inset:0}
 .readwrap{display:flex}
 .reading{flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 .outline{display:none;flex:none;width:250px;overflow-y:auto;padding:20px 8px 20px 14px;border-right:1px solid var(--rule);background:var(--surface)}
@@ -106,7 +108,8 @@ h1,h2,h3,h4,h5,h6{font-family:var(--font-display);font-weight:400;margin:0}
 .rcol hr{border:0;border-top:1px solid var(--rule)}
 .rcol .li{position:relative;padding-left:calc((var(--lv,0) + 1) * 1.7em);margin-bottom:.3em}
 .rcol .li .mk{position:absolute;left:calc(var(--lv,0) * 1.7em);width:1.4em;text-align:right;color:var(--muted)}
-.rcol .tbl{overflow-x:auto}
+/* break-word, not anywhere: a column is never narrower than its longest word; a wide table scrolls in its box */
+.rcol .tbl{overflow-x:auto;overflow-wrap:break-word}
 .rcol table{border-collapse:collapse;font-size:.92em;min-width:50%}
 .rcol :is(td,th){border:1px solid var(--rule);padding:5px 9px;vertical-align:top}
 .rcol td>*:last-child{margin-bottom:0}
