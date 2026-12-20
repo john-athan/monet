@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-20
+
 ### Fixed
 - A Markdown file in the viewer scrolls again.
 - Tables in Markdown and Word files no longer break words apart to squeeze a column; a table that is too wide scrolls
