@@ -22,6 +22,7 @@ import { faceCrop, editPerson, loadCentroids, releaseWeak, mergePeople, moveFace
 import { loadPlaces } from "./places";
 import * as house from "./household";
 import * as search from "./search";
+import * as lilt from "./lilt";
 import { check, evictParts, putChunk } from "./upload";
 import { kickOcr } from "./ocr-queue";
 import { decodeVec, fail, HttpError, J } from "./util";
@@ -226,6 +227,13 @@ const ANDROID_CERTS = [
 ];
 route("GET", "/.well-known/assetlinks.json", () => J([{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: "dev.kaleve.monet", sha256_cert_fingerprints: ANDROID_CERTS } }]));
 // accounts, passkeys, sessions, members and devices: the accounts module's routes (accounts.handle in dispatch)
+function liltOwner(c: Ctx) {
+  const p = need(c.p);
+  if (!p.viaBearer || p.kind !== "device" || !p.scopes.has("lilt")) throw new HttpError(403, "Das ist nicht erlaubt.");
+  return p.owner;
+}
+route("POST", "/api/lilt/read", async c => J(await lilt.lookup(liltOwner(c), await body(c.req,4096)), 200, {"cache-control":"private, no-store"}));
+route("GET", "/api/lilt/preview/(item|doc)/(\\d+)/(\\d+)", c => lilt.preview(liltOwner(c), c.m[1], id(c.m[2]), Number(c.m[3])));
 
 /* ---------- upload ---------- */
 route("POST", "/api/upload/check", async c => J(check(into(c).owner, (await body(c.req, 4 << 20)).hashes)));
@@ -448,7 +456,11 @@ export async function handle(req: Request, peer = "127.0.0.1"): Promise<Response
       if (method !== req.method && !(method === "GET" && req.method === "HEAD")) continue;
       const m = re.exec(url.pathname);
       if (!m) continue;
-      return secure(await h({ req, url, p: await accounts.principal(req), m, ip }));
+      const p = await accounts.principal(req);
+      // Keep assistant devices out of the upload, backup and browser routes,
+      // including any future route that checks only for a signed-in principal.
+      if (p?.scopes.has("lilt") && !url.pathname.startsWith("/api/lilt/")) return secure(fail(403, "Das ist nicht erlaubt."));
+      return secure(await h({ req, url, p, m, ip }));
     }
     if (req.method === "GET" && !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/media/") && !url.pathname.startsWith("/models/")) return secure(spa(req, url.pathname));
     return secure(fail(404, "Das gibt es nicht."));

@@ -38,14 +38,20 @@
   ].map(x => ({ ...x, pct: x.total ? Math.floor((x.done / x.total) * 1000) / 10 : 100 })) : []);
   const dr = $derived($darkroomStatus);
   const drText = $derived(dr.state === "working" ? `Arbeitet: ${num(dr.pending)} ${dr.files ? (dr.pending === 1 ? "Datei wartet" : "Dateien warten") : dr.pending === 1 ? "Foto wartet" : "Fotos warten"}, ${num(dr.done)} fertig` : dr.state === "loading" ? "Lädt die Modelle" : dr.state === "paused" ? "Pausiert, solange die Seite im Hintergrund ist" : dr.state === "error" ? "Hat ein Problem, versucht es später wieder" : app.wide ? "Wartet auf neue Fotos" : "Läuft nur auf dem Computer, solange die Seite offen ist");
-  const roles = (d: DeviceOut) => [d.scopes.includes("upload") ? "lädt hoch" : "", d.scopes.includes("index") ? "analysiert" : "", d.kind === "mac" ? "zweite Kopie" : ""].filter(Boolean);
+  const roles = (d: DeviceOut) => [d.scopes.includes("upload") ? "lädt hoch" : "", d.scopes.includes("index") ? "analysiert" : "", d.kind === "mac" ? "zweite Kopie" : "", d.scopes.includes("lilt") ? "nur lesen" : ""].filter(Boolean);
   const seen = (d: DeviceOut) => d.lastSeenAt && now - d.lastSeenAt < 120_000 ? "gerade aktiv" : ago(d.lastSeenAt);
 
   // On Android the backup lives in the Monet app (it opens this page full screen); its backup screen is one tap away.
   // Without the app installed, Chrome stays on this page instead of going to the store.
   const android = /Android/.test(navigator.userAgent);
   const backupLink = `intent://sicherung#Intent;scheme=monet;package=dev.kaleve.monet;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
-  async function newPair() { try { pair = await post("/api/devices/pair"); } catch (e: any) { toast(e.message); } }
+  let lilt = $state(false), pairingBusy = $state(false);
+  async function newPair(forLilt = false) {
+    if (pairingBusy) return;
+    pairingBusy = true;
+    try { pair = await post("/api/devices/pair" + (forLilt ? "?kind=lilt" : "")); lilt = forLilt; }
+    catch (e: any) { toast(e.message); } finally { pairingBusy = false; }
+  }
   const left = $derived(pair ? Math.max(0, Math.floor((pair.expiresAt - now) / 1000)) : 0);
   const code = $derived(pair ? pair.code.replace(/(.{4})(?=.)/g, "$1 ") : "");
   async function remove(kind: "devices" | "sessions" | "passkeys", id: string | number) {
@@ -88,18 +94,21 @@
 
     <div class="cols">
       <section aria-label="Geräte" class="col a">
-        <div class="hh"><h2 class="h">Geräte</h2><button type="button" class="ghost" onclick={newPair}>Gerät verbinden</button></div>
+        <div class="hh"><h2 class="h">Geräte</h2><button type="button" class="ghost" disabled={pairingBusy} onclick={() => newPair()}>Gerät verbinden</button></div>
+        <div class="hh"><span class="m">Lilt darf deine Bibliothek durchsuchen, Texte lesen und Vorschaubilder abrufen.</span><button type="button" class="ghost" disabled={pairingBusy} onclick={() => newPair(true)}>Lilt verbinden</button></div>
         {#if pair}
           <div class="pair" role="status">
             {#if left > 0}
               <p class="m">Gib diesen Code im Gerät ein. Er gilt noch <b class="tnum">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</b> Minuten und nur einmal.</p>
               <p class="code tnum" aria-label="Code: {pair.code.split('').join(' ')}">{code}</p>
+              {#if lilt}<p class="m">Dieser Code gilt nur für Lilt. Gib ihn dort unter Monet ein.</p>{:else}
               <div class="steps">
                 <div><h3>Am Mac</h3><ol><li>Öffne Monet in der Menüleiste und wähle „Gerät verbinden“.</li><li>Trage die Adresse <b>{location.origin}</b> und den Code ein.</li></ol></div>
                 <div><h3>Auf Android</h3><ol><li>Öffne die Monet-App und tippe auf „Verbinden“.</li><li>Trage die Adresse <b>{location.origin}</b> und den Code ein.</li><li>Erlaube den Zugriff auf deine Fotos.</li></ol></div>
               </div>
+              {/if}
             {:else}
-              <p class="m">Der Code ist abgelaufen.</p><button type="button" class="ghost" onclick={newPair}>Neuen Code erzeugen</button>
+              <p class="m">Der Code ist abgelaufen.</p><button type="button" class="ghost" onclick={() => newPair(lilt)}>Neuen Code erzeugen</button>
             {/if}
           </div>
         {/if}
@@ -109,7 +118,7 @@
               <span class="ic"><Icon name={d.kind === "mac" ? "laptop" : "telefon"} size={20} /></span>
               <span class="tx">
                 <span class="nm"><b>{d.name}</b><span class="tnum m s">{seen(d)}</span></span>
-                <span class="d">{d.uploads ? `${count(d.uploads, "Datei", "Dateien")} hochgeladen.` : "Hat noch nichts hochgeladen."}</span>
+                <span class="d">{d.scopes.includes("lilt") ? "Lilt liest deine eigene Bibliothek." : d.uploads ? `${count(d.uploads, "Datei", "Dateien")} hochgeladen.` : "Hat noch nichts hochgeladen."}</span>
                 <span class="roles">{#each roles(d) as r}<span>{r}</span>{/each}</span>
               </span>
               {#if asking === `d${d.id}`}<button type="button" class="danger" onclick={() => remove("devices", d.id)}>Wirklich entfernen</button>{:else}<button type="button" class="quiet" onclick={() => ask(`d${d.id}`)} aria-label="{d.name} entfernen">Entfernen</button>{/if}
