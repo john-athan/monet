@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
 ### Changed
 - A click on a mail's attachment opens it in Monet, in a window of its own. The arrow beside it saves it.
 
