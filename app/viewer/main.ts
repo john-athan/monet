@@ -1,7 +1,7 @@
 // The viewer page: the bar, the content of one file at a time, the strip, the Lichttisch, the keys. docs/viewer.md.
 import type { FileRef, Kind, Row } from "./types";
 import { kindOf } from "./read/kind";
-import { act, blockCache, getRow, platform, writeFile } from "./ui/bridge";
+import { act, blockCache, fileBytes, getRow, params, platform, writeFile } from "./ui/bridge";
 import { copyName } from "./edit/editor";
 import { blankFile, freshName, type BlankFormat } from "./edit/blank";
 import { h, errorBox } from "./ui/dom";
@@ -15,6 +15,10 @@ import { mergePdfs, pdfView } from "./ui/pdfview";
 import { docxView } from "./ui/reading";
 import { markdownEditView } from "./ui/mdedit";
 import { textView } from "./ui/textview";
+import { mailView } from "./ui/mailview";
+import { htmlView } from "./ui/htmlview";
+import { detectText, layOut } from "./read/detect";
+import { readRange } from "./read/util";
 import { makeStrip, makeTisch, type Tisch } from "./ui/tiles";
 import type { Ctx, View } from "./ui/view";
 
@@ -154,7 +158,7 @@ async function save(copy: boolean): Promise<boolean> {
   if (!copy && (it.w === false || ed.copyOnly)) copy = true;
   saving = true; setStatus("…");
   try {
-    const r = await ed.save(it, copy ? { copy: ed.copyOnly ?? copyName(it.name) } : { replace: true });
+    const r = await ed.save(it, copy ? { copy: ed.copyOnly ?? (params.has("auswahl") && it.w === false ? it.name : copyName(it.name)) } : { replace: true });
     if (!r.ok) {
       setStatus("");
       if (r.conflict) ask({ text: r.message ?? "Die Datei wurde inzwischen geändert.", buttons: [
@@ -271,6 +275,8 @@ function makeView(it: FileRef, kind: Kind): View {
     case "sheet": return gridView(entries.get(it, kind), true, ctx);
     case "csv": return gridView(entries.get(it, kind), false, ctx);
     case "docx": return docxView(entries.get(it, kind), ctx);
+    case "html": return htmlView(entries.get(it, kind), ctx);
+    case "mail": return mailView(entries.get(it, kind), ctx);
     case "markdown": return markdownEditView(entries.get(it, kind), ctx);
     case "text": return textView(entries.get(it, kind), ctx);
     default: return otherView(ctx, !isMac);
@@ -413,10 +419,22 @@ addEventListener("paste", e => {
 addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
 
 /* ---------- start ---------- */
+/** A text selected in another app arrives as "Auswahl.txt" (docs/viewer.md, "Auswahl"): it is given the name of what it
+ *  is, and laid out when it was one long line. The file is ours and temporary. */
+async function settle() {
+  const it = row.items[row.start];
+  if (it?.name !== "Auswahl.txt" || it.size > 20 << 20) return;
+  const text = new TextDecoder().decode(await readRange(fileBytes(it), 0, it.size)), ext = detectText(text), laid = layOut(text, ext);
+  if (laid !== text) await writeFile(it, new TextEncoder().encode(laid), { replace: true });
+  if (ext !== "txt") await act("rename", { i: it.i, name: `Auswahl.${ext}` });
+  blockCache.clear();
+  row = await getRow();
+}
 async function load(first: boolean) {
   try { row = await getRow(); }
   catch { content.replaceChildren(errorBox()); return; }
   timings.row = Math.round(performance.now() - T0);
+  if (first && params.has("auswahl")) try { await settle(); } catch { /* it stays the plain text it came as */ }
   strip.refresh(row.items, row.start);
   if (first) {
     const forced = Number(new URLSearchParams(location.search).get("i")); // ?i= opens that file (tests)
@@ -440,7 +458,7 @@ async function load(first: boolean) {
     if (!m) return false;
     const done = handle(m.cmd, m.shift);
     // a scroll key the page did not use scrolls the content, since the native side caught it
-    if (!done && (m.cmd === "up" || m.cmd === "down")) document.querySelector<HTMLElement>(".scroller,.reading,.pdfview,.imgview")?.scrollBy(0, m.cmd === "up" ? -60 : 60);
+    if (!done && (m.cmd === "up" || m.cmd === "down")) document.querySelector<HTMLElement>(".scroller,.reading,.pdfview,.imgview,.mailview,.htmlview")?.scrollBy(0, m.cmd === "up" ? -60 : 60);
     return done;
   },
 };

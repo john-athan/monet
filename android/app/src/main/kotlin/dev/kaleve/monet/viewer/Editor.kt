@@ -46,7 +46,7 @@ class Editor(ctx: Context, private val library: Library, private val host: Edito
     fun begin(i: Int, size: Long, mtime: Long, copy: String): String {
         val item = library.row().items.getOrNull(i) ?: return ""
         if (item.ref !is Uri) return ""
-        if (copy.isEmpty() && !item.w) return ""
+        if (copy.isEmpty() && !item.w && !library.isSelection(item.ref)) return ""
         if (copy.isNotEmpty() && !validName(copy)) return ""
         val token = UUID.randomUUID().toString()
         val f = File(tmp, token)
@@ -90,6 +90,10 @@ class Editor(ctx: Context, private val library: Library, private val host: Edito
 
     fun rename(i: Int, name: String): Act {
         val uri = uriOf(i) ?: return Act.no(Router.MSG_UNREADABLE)
+        if (library.isSelection(uri)) {
+            if (!validName(name)) return Act.no(Msg.FAILED)
+            return if (library.renameSelection(uri, name)) Act.ok("i" to 0) else Act.no(Msg.FAILED)
+        }
         library.writableFolder() ?: return Act.no(Msg.NEEDS_FOLDER)
         val old = library.row().items[i].name
         if (name == old) return Act.ok("i" to i)

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// `monet defaults`: which app opens each kind. Pure table and bookkeeping here; the system calls sit behind
 /// DefaultAppsBackend so the tests run with a fake and never touch the real Launch Services settings.
 enum DefaultsGroup: String, CaseIterable {
-    case images, pdf, sheets, docs, text
+    case images, pdf, sheets, docs, mail, text
 
     /// The umbrella type first, then the concrete type of every extension the viewer draws (docs/viewer.md, "What
     /// is shown how"). The umbrella alone is not enough: a concrete type with its own default (public.jpeg in
@@ -18,6 +18,7 @@ enum DefaultsGroup: String, CaseIterable {
         case .pdf: umbrella = ["com.adobe.pdf"]; exts = ""
         case .sheets: umbrella = []; exts = "xlsx xlsm csv tsv"
         case .docs: umbrella = []; exts = "docx"
+        case .mail: umbrella = []; exts = "eml emlx msg oft"
         case .text: umbrella = ["public.plain-text", "public.source-code"]
             exts = "txt md log json xml yaml toml ini sh py js swift c h css sql"
         }

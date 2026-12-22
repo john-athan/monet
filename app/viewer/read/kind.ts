@@ -9,8 +9,10 @@ put("pdf", "pdf");
 put("sheet", "xlsx xlsm");
 put("csv", "csv tsv");
 put("docx", "docx");
+put("mail", "eml emlx msg oft");
 put("markdown", "md markdown");
-put("text", "txt log json xml yaml yml toml ini conf sh py ts js swift kt go rs c h css html sql");
+put("html", "html htm");
+put("text", "txt log json xml yaml yml toml ini conf sh py ts js swift kt go rs c h css sql");
 
 export function kindOf(name: string): Kind {
   const e = extOf(name.replace(/^.*[\\/]/, ""));

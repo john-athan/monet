@@ -1,16 +1,17 @@
-// Opened documents (sheet, csv, docx, text) of the files near the current one: the neighbours are opened in the
+// Opened documents (sheet, csv, docx, mail, text) of the files near the current one: the neighbours are opened in the
 // background so an arrow key shows them at once. A small LRU; whoever leaves the window is aborted.
 import type { Doc, FileRef, Kind, Sheet, TextDoc, Workbook } from "../types";
 import { openXlsx } from "../read/xlsx";
 import { openCsv } from "../read/csv";
 import { openDocx } from "../read/docx";
 import { openText } from "../read/text";
+import { openMail } from "../read/mail";
 import { fileBytes } from "./bridge";
 
 export interface Entry {
   item: FileRef;
   kind: Kind;
-  /** the growing Sheet, Doc or TextDoc, once its first progress arrived */
+  /** the growing Sheet, Doc or TextDoc (a Mail comes whole), once its first progress arrived */
   data: any;
   wb?: Workbook;
   sheetIdx: number;
@@ -51,13 +52,15 @@ function open(item: FileRef, kind: Kind): Entry {
     openCsv(bytes, item.name, progress as (s: Sheet) => void, ctrl.signal).then(finish, fail);
   } else if (kind === "docx") {
     openDocx(bytes, progress as (d: Doc) => void, ctrl.signal).then(finish, fail);
-  } else if (kind === "text" || kind === "markdown") {
+  } else if (kind === "mail") {
+    openMail(bytes, ctrl.signal).then(finish, fail);
+  } else if (kind === "text" || kind === "markdown" || kind === "html") {
     openText(bytes, progress as (t: TextDoc) => void, ctrl.signal).then(finish, fail);
   } else first();
   return e;
 }
 
-export const DOC_KINDS: Kind[] = ["sheet", "csv", "docx", "text", "markdown"];
+export const DOC_KINDS: Kind[] = ["sheet", "csv", "docx", "mail", "html", "text", "markdown"];
 
 export class Entries {
   private map = new Map<number, Entry>();

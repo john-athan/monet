@@ -36,7 +36,7 @@ struct ViewArgs: Equatable {
 /// `monet view`: a viewer without the backup engine. Never returns while windows are open; exits itself.
 func runViewCLI(_ args: [String]) -> Int32 {
     guard let a = ViewArgs.parse(args) else {
-        FileHandle.standardError.write(Data("usage: monet view [--snapshot out.png] [--size WxH] [--keys k1,k2,...] [--style s] <files...>\n".utf8))
+        FileHandle.standardError.write(Data("usage: monet view [--snapshot out.png] [--size WxH] [--keys k1,k2,...] [--style s] <files...|->\n".utf8))
         return 2
     }
     let urls = a.files.map { URL(fileURLWithPath: $0).standardizedFileURL }
@@ -55,7 +55,10 @@ func runViewCLI(_ args: [String]) -> Int32 {
         host.managesApp = !snapshot
         host.onAllClosed = { exit(0) }
         var o = ViewerWindow.Options(); o.style = style; o.size = a.size; o.offscreen = snapshot; o.logActions = snapshot
-        guard let w = host.open(urls: urls, options: o) else {
+        // `pbpaste | monet view -`: the text itself, shown as what it is
+        let piped = a.files == ["-"]
+        let text = piped ? String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self) : ""
+        guard let w = piped ? host.open(selection: text, options: o) : host.open(urls: urls, options: o) else {
             FileHandle.standardError.write(Data("error: no viewable file\n".utf8)); return 1
         }
         if let out = a.snapshot {

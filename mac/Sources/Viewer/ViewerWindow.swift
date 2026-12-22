@@ -65,6 +65,8 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
         var size = CGSize(width: 1100, height: 760)
         var style = "monet"
         var logActions = false
+        /// The row is a text selected elsewhere: the page works out what it is.
+        var selection = false
     }
 
     var row: ViewerRow { router.row }
@@ -129,6 +131,7 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
         }
         var c = URLComponents(); c.scheme = ViewerSchemeHandler.scheme; c.host = "viewer"; c.path = "/viewer.html"
         c.queryItems = [URLQueryItem(name: "style", value: options.style), URLQueryItem(name: "platform", value: "mac")]
+        if options.selection { c.queryItems?.append(URLQueryItem(name: "auswahl", value: "1")) }
         webView.load(URLRequest(url: c.url!))
     }
 
@@ -322,6 +325,19 @@ final class ViewerHost: NSObject {
     @discardableResult
     func open(urls: [URL], options: ViewerWindow.Options? = nil) -> ViewerWindow? {
         guard let row = ViewerRow.make(urls: urls) else { return nil }
+        return open(row: row, options: options)
+    }
+
+    /// Text from another program's selection, shown as what it is.
+    @discardableResult
+    func open(selection text: String, options: ViewerWindow.Options? = nil) -> ViewerWindow? {
+        guard let row = try? ViewerSelection.row(for: text) else { return nil }
+        var o = options ?? ViewerWindow.Options(); o.selection = true
+        if options == nil { o.style = env.style() }
+        return open(row: row, options: o)
+    }
+
+    private func open(row: ViewerRow, options: ViewerWindow.Options?) -> ViewerWindow? {
         var o = options ?? ViewerWindow.Options()
         if options == nil { o.style = env.style() }
         let w = ViewerWindow(row: row, options: o, api: env.api)

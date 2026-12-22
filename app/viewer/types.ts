@@ -10,7 +10,7 @@ export interface Bytes {
   read(off: number, len: number): Promise<Uint8Array>;
 }
 
-export type Kind = "image" | "pdf" | "sheet" | "csv" | "docx" | "text" | "markdown" | "other";
+export type Kind = "image" | "pdf" | "sheet" | "csv" | "docx" | "mail" | "html" | "text" | "markdown" | "other";
 
 /* ---------- zip ---------- */
 // the zip entry shape the server already reads with (server/docsniff.ts, pure)
@@ -114,6 +114,23 @@ export interface DocEnv {
   numbering(): import("./read/docx").Numbering;
   /** Markers for list paragraphs in document order (null where the list is unknown). */
   markers(items: { num: string; level: number }[]): (string | null)[];
+}
+
+/* ---------- mail (eml, emlx, msg, oft) ---------- */
+export interface Addr { name: string; mail: string }
+export interface MailAtt {
+  name: string; mime: string; /** bytes, 0 when unknown */ size: number;
+  /** The content, decoded when asked. null: a message inside an Outlook file, which is no file of its own. */
+  bytes: (() => Uint8Array) | null;
+  /** the id the HTML body shows it by (cid:...) */ cid?: string;
+  /** Outlook hides it: a picture of the body */ hidden?: boolean;
+  /** an attached message, read */ mail?: Mail;
+}
+export interface Mail {
+  subject: string; from: Addr | null; to: Addr[]; cc: Addr[]; bcc: Addr[];
+  /** when it was sent, ms */ date: number | null;
+  html: string | null; text: string | null;
+  attachments: MailAtt[];
 }
 
 /* ---------- text ---------- */

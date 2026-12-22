@@ -51,6 +51,25 @@ func runViewerTests() {
         Check.equal(ViewerQuery.width(["w": "4000"]), 4000, "width"); Check.equal(ViewerQuery.width([:]), 1024, "default width")
         Check.equal(ViewerQuery.width(["w": "99999"]), 8192, "capped"); Check.equal(ViewerQuery.width(["w": "x"], default: 5), 5, "not a number")
     }
+    Check.suite("text selected in another program") {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("monet-test-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let row = try? ViewerSelection.row(for: "<p>Grüße</p>\r\nx", in: root)
+        Check.equal(row?.items.map(\.name), ["Auswahl.txt"], "one file"); Check.equal(row?.folder, nil, "and no folder")
+        let file = (row?.items[0].url)!
+        Check.equal(try? String(contentsOf: file, encoding: .utf8), "<p>Grüße</p>\nx", "UTF-8, unix line ends")
+        Check.equal(ViewerSelection.owns(file, root: root), true, "ours"); Check.equal(ViewerSelection.owns(root.appendingPathExtension("x"), root: root), false, "a neighbour is not")
+        Check.equal((try? ViewerSelection.row(for: " \n", in: root)) == nil, true, "blanks are no selection")
+        // saved elsewhere, with the mark of a download on it
+        let out = root.appendingPathComponent("out"); try? fm.createDirectory(at: out, withIntermediateDirectories: true)
+        setxattr(file.path, "com.apple.quarantine", "0081;0;x;", 9, 0, 0)
+        let saved = try? ViewerEdit.write(url: file, size: 0, mtime: 0, body: Data("a".utf8), copy: "Auswahl.html", folder: out)
+        Check.equal(saved?.path, out.appendingPathComponent("Auswahl.html").path, "the copy goes to the folder named")
+        Check.equal(getxattr(saved?.path ?? "", "com.apple.quarantine", nil, 0, 0, 0), 9, "quarantine goes along")
+        _ = try? ViewerSelection.row(for: "neu", in: root, now: Date().addingTimeInterval(90_000))
+        Check.equal(fm.fileExists(atPath: file.path), false, "yesterday's selection is gone")
+    }
     Check.suite("viewer slice math") {
         Check.equal(ViewerSlice.range(size: 100, offset: 10, length: 20).count, 20, "inside")
         Check.equal(ViewerSlice.range(size: 100, offset: 90, length: 50).count, 10, "cut at the end")
@@ -185,12 +204,13 @@ func runViewerTests() {
     }
 
     Check.suite("defaults groups, remember and restore") {
-        Check.equal(DefaultsGroup.parse("all")?.count, 5, "all"); Check.equal(DefaultsGroup.parse("pdf"), [.pdf], "one group")
+        Check.equal(DefaultsGroup.parse("all")?.count, 6, "all"); Check.equal(DefaultsGroup.parse("pdf"), [.pdf], "one group")
         Check.isNil(DefaultsGroup.parse("videos"), "unknown group")
         Check.that(DefaultsGroup.images.utis.first == "public.image" && DefaultsGroup.pdf.utis == ["com.adobe.pdf"], "table")
         // the concrete types too: Preview keeps public.jpeg when only public.image changes
         Check.that(DefaultsGroup.images.utis.contains("public.jpeg") && DefaultsGroup.images.utis.contains("public.heic")
                    && DefaultsGroup.sheets.utis.contains("org.openxmlformats.spreadsheetml.sheet.macroenabled"), "concrete types")
+        Check.that(DefaultsGroup.mail.utis.contains("com.apple.mail.email"), "mails")
         Check.that(!DefaultsGroup.text.utis.contains("public.html"), "html stays the browser's")
         Check.that(DefaultsGroup.sheets.utis.contains("public.comma-separated-values-text") && DefaultsGroup.text.utis.contains("net.daringfireball.markdown"), "sheets and text")
         let all = DefaultsGroup.allCases.flatMap(\.utis)

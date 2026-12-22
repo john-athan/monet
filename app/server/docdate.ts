@@ -4,6 +4,8 @@
 import { dateFromName } from "./exif";
 import { entryMap, readText, withSource } from "./epub";
 import { berlinWallToUtc, runText } from "./util";
+import { MAIL_FORMATS } from "./docsniff";
+import { readMail } from "../viewer/read/mail";
 
 export type DocDateSrc = "meta" | "name" | "text" | "mtime" | "upload";
 const EARLIEST = 631152000_000; // 1990: anything before is a broken clock or a default
@@ -45,11 +47,12 @@ export function textDate(text: string | null | undefined, uploadedAt: number): n
 }
 
 /** The creation date the file carries itself: a PDF's CreationDate, Office's dcterms:created, ODF's meta:creation-date,
- *  an audio file's creation_time (`tags`, from ffprobe). Other formats, and a converted PDF (its date is the conversion), have none. */
+ *  a mail's Date, an audio file's creation_time (`tags`, from ffprobe). Other formats, and a converted PDF (its date is the conversion), have none. */
 export async function metaDate(format: string, path: string, tags?: Record<string, string>): Promise<number | null> {
   try {
     if (tags) return isoDate(tags.creation_time ?? tags.date ?? null);
     if (format === "pdf") return pdfInfoDate(await runText(["pdfinfo", "-isodates", path], 30_000));
+    if (MAIL_FORMATS.has(format)) return readMail(new Uint8Array(await Bun.file(path).arrayBuffer())).date; // when it was sent
     const entry = ["docx", "xlsx", "xlsm", "pptx"].includes(format) ? "docProps/core.xml" : ["odt", "ods", "odp"].includes(format) ? "meta.xml" : null;
     if (!entry) return null;
     const xml = withSource(path, src => { const map = entryMap(src); return map ? readText(src, map, entry) : null; });

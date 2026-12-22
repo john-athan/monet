@@ -2,6 +2,7 @@
 // The bytes decide the family, the name only picks within it; what is none of them is kept as kind 'other'.
 // Also the text helpers the sheets need: decoding, CSV, the grid caps, the cover drawn as SVG and the zip entry reader.
 import type { DocKind } from "../shared/types";
+import { looksMail } from "../viewer/read/eml";
 
 export type DocType = { format: string; kind: DocKind; mime: string; /** kind 'other' only: no NUL in the first 64 KiB and valid UTF-8 */ isText?: boolean };
 /** A file seen through read(): the head and the zip directory at the end are read from where they are, never the whole file. */
@@ -15,6 +16,7 @@ export const FORMATS: Record<string, { kind: DocKind; mime: string }> = {
   docx: { kind: "doc", mime: OOXML + "wordprocessingml.document" }, doc: { kind: "doc", mime: "application/msword" },
   odt: { kind: "doc", mime: ODF + "text" }, rtf: { kind: "doc", mime: "application/rtf" }, pages: { kind: "doc", mime: "application/vnd.apple.pages" },
   txt: { kind: "doc", mime: "text/plain" }, md: { kind: "doc", mime: "text/markdown" }, tex: { kind: "doc", mime: "application/x-tex" },
+  eml: { kind: "doc", mime: "message/rfc822" }, emlx: { kind: "doc", mime: "message/rfc822" }, msg: { kind: "doc", mime: "application/vnd.ms-outlook" }, oft: { kind: "doc", mime: "application/vnd.ms-outlook" },
   xlsx: { kind: "sheet", mime: OOXML + "spreadsheetml.sheet" }, xlsm: { kind: "sheet", mime: "application/vnd.ms-excel.sheet.macroEnabled.12" },
   xls: { kind: "sheet", mime: "application/vnd.ms-excel" }, ods: { kind: "sheet", mime: ODF + "spreadsheet" }, numbers: { kind: "sheet", mime: "application/vnd.apple.numbers" },
   csv: { kind: "sheet", mime: "text/csv" }, tsv: { kind: "sheet", mime: "text/tab-separated-values" },
@@ -27,6 +29,8 @@ export const FORMATS: Record<string, { kind: DocKind; mime: string }> = {
 };
 /** Formats that are plain text: decoded by us, shown as text, and rendered from the decoded text. */
 export const TEXT_FORMATS = new Set(["txt", "md", "tex", "csv", "tsv"]);
+/** Mails: read by viewer/read/mail.ts, their text is searched and rendered. */
+export const MAIL_FORMATS = new Set(["eml", "emlx", "msg", "oft"]);
 const ALIAS: Record<string, string> = { markdown: "md" };
 
 /** Lower case extension of a file name, or null. */
@@ -141,7 +145,8 @@ export function sniffKnown(src: DocSource, name: string | null | undefined): Doc
     if (names.includes("Index/Document.iwa") || names.includes("index.xml")) return ext === "key" || ext === "pages" || ext === "numbers" ? mk(ext) : null;
     return null;
   }
-  if (isOle(head)) return ext === "doc" || ext === "xls" || ext === "ppt" ? mk(ext) : null;
+  if (isOle(head)) return ext === "doc" || ext === "xls" || ext === "ppt" || ext === "msg" || ext === "oft" ? mk(ext) : null;
+  if ((ext === "eml" || ext === "emlx") && looksMail(s(head, 0, 2048))) return mk(ext);
   if (ext && TEXT_FORMATS.has(ext) && noNul(head)) return mk(ext);
   return null;
 }

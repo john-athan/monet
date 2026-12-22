@@ -32,25 +32,30 @@ export function findBar(onQuery: (q: string) => string, onStep: (dir: 1 | -1) =>
   return { el, open, close, isOpen: () => !el.hidden, status, query: () => input.value };
 }
 
-/** Finds a query in the text nodes under `root` and shows the matches with the CSS Custom Highlight API where there
- *  is one; the current match is also the selection, which every browser paints. */
+/** Finds a query in the text nodes under `root` (or several roots, some of them in the frame of a mail) and shows the
+ *  matches with the CSS Custom Highlight API where there is one; the current match is also the selection, which every
+ *  browser paints. Highlights and selections belong to a document, so each match is painted in its own. */
 export class DomFinder {
   ranges: Range[] = [];
   cur = -1;
-  constructor(private root: HTMLElement) {}
+  private wins = new Set<any>();
+  constructor(private root: HTMLElement | (() => HTMLElement[])) {}
   run(q: string): string {
     this.clear();
     q = q.trim().toLowerCase();
     if (!q) return "";
-    const w = document.createTreeWalker(this.root, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) {
-      const t = n.nodeValue!.toLowerCase();
-      for (let i = t.indexOf(q); i >= 0 && this.ranges.length < 20000; i = t.indexOf(q, i + q.length)) {
-        const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length); this.ranges.push(r);
+    for (const root of typeof this.root === "function" ? this.root() : [this.root]) {
+      const doc = root.ownerDocument;
+      const w = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        const t = n.nodeValue!.toLowerCase();
+        for (let i = t.indexOf(q); i >= 0 && this.ranges.length < 20000; i = t.indexOf(q, i + q.length)) {
+          const r = doc.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length); this.ranges.push(r);
+        }
       }
     }
-    const H = (CSS as any).highlights, Hl = (globalThis as any).Highlight;
-    if (H && Hl && this.ranges.length) H.set("find", new Hl(...this.ranges));
+    for (const r of this.ranges) this.wins.add(winOf(r));
+    for (const w of this.wins) if (canPaint(w)) w.CSS.highlights.set("find", new w.Highlight(...this.ranges.filter(r => winOf(r) === w)));
     if (!this.ranges.length) return "Nichts gefunden";
     this.cur = -1;
     return this.step(1);
@@ -59,17 +64,19 @@ export class DomFinder {
     const n = this.ranges.length;
     if (!n) return "Nichts gefunden";
     this.cur = (this.cur + dir + n) % n;
-    const r = this.ranges[this.cur];
-    const sel = getSelection();
+    const r = this.ranges[this.cur], win = winOf(r);
+    for (const w of this.wins) if (w !== win) { w.getSelection()?.removeAllRanges(); if (canPaint(w)) w.CSS.highlights.delete("find-cur"); }
+    const sel = win.getSelection();
     sel?.removeAllRanges(); sel?.addRange(r);
-    const H = (CSS as any).highlights, Hl = (globalThis as any).Highlight;
-    if (H && Hl) H.set("find-cur", new Hl(r));
-    (r.startContainer.parentElement ?? this.root).scrollIntoView({ block: "center", inline: "nearest" });
+    if (canPaint(win)) win.CSS.highlights.set("find-cur", new win.Highlight(r));
+    r.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" });
     return `${this.cur + 1} / ${n}`;
   }
   clear() {
     this.ranges = []; this.cur = -1;
-    const H = (CSS as any).highlights;
-    if (H) { H.delete("find"); H.delete("find-cur"); }
+    for (const w of this.wins) if (canPaint(w)) { w.CSS.highlights.delete("find"); w.CSS.highlights.delete("find-cur"); }
+    this.wins.clear();
   }
 }
+const winOf = (r: Range): any => r.startContainer.ownerDocument!.defaultView;
+const canPaint = (w: any) => !!w?.CSS?.highlights && !!w.Highlight;

@@ -16,6 +16,7 @@
   import TextView from "../components/TextView.svelte";
   import BookReader from "../components/BookReader.svelte";
   import AudioView from "../components/AudioView.svelte";
+  import MailView from "../components/MailView.svelte";
   import MoveSheet from "../components/MoveSheet.svelte";
   import { app } from "../lib/state.svelte";
   let { id }: { id: number } = $props();
@@ -25,6 +26,7 @@
   const mine = $derived(!!d && house.me > 0 && d.owner === house.me);
   const TEXT = ["txt", "md", "markdown", "tex"];
   const textual = $derived(!!d && d.kind === "doc" && TEXT.includes(d.format));
+  const mail = $derived(!!d && d.kind === "doc" && ["eml", "emlx", "msg", "oft"].includes(d.format));
   const LIST = $derived(d ? (d.kind === "other" && d.folderId != null ? `/ablage/${d.folderId}` : KINDS[d.kind].path) : "/ablage");
 
   async function load(quiet = false) {
@@ -51,7 +53,7 @@
   /* ---- find in the file (docs/together.md, "Text on the page"): pages, slides and sheets ask the server, the text view
      searches its own text. ?finde=<words> (a mention, a search hit) opens at the first hit, and only when there is one. */
   const findable = $derived(!!d && d.state === "ok" && (d.kind === "doc" || d.kind === "slides" || d.kind === "sheet" || (d.kind === "other" && !!d.text)));
-  const inText = $derived(!!d && ((textual && !asPages) || d.kind === "other"));
+  const inText = $derived(!!d && (((textual || mail) && !asPages) || d.kind === "other"));
   let finding = $state(false), fq = $state(""), hits = $state<FindHit[]>([]), at = $state(0), textHits = $state(0), searched = $state(""), more = $state(false);
   let fin: HTMLInputElement | undefined = $state();
   const total = $derived(inText ? textHits : hits.length);
@@ -147,8 +149,8 @@
     <button type="button" class="ib" aria-label="Zurück" onclick={back}><Icon name="back" size={22} sw={2} /></button>
     <h1 title={d?.title}>{d?.title ?? ""}</h1>
     <div class="acts">
-      {#if d && textual && d.state === "ok"}
-        <button type="button" class="pill" aria-pressed={asPages} onclick={() => (asPages = !asPages)}>{asPages ? "Als Text" : "Als Seiten"}</button>
+      {#if d && (textual || mail) && d.state === "ok"}
+        <button type="button" class="pill" aria-pressed={asPages} onclick={() => (asPages = !asPages)}>{asPages ? (mail ? "Als E-Mail" : "Als Text") : "Als Seiten"}</button>
       {/if}
       {#if findable}
         <button type="button" class="pill ib" aria-label="In der Datei suchen" aria-pressed={finding} onclick={() => (finding ? closeFind() : openFind())}><Icon name="suche" size={20} sw={1.9} /><span class="lbl">Suchen</span></button>
@@ -180,8 +182,8 @@
   {#if d && details}
     <section id="datei-details" class="details" aria-label="Details zur Datei">
       <dl class="tnum">
-        <dt>Format</dt><dd>{fileSign(d.format)}, {KIND[d.kind]}</dd>
-        {#if d.by}<dt>{d.kind === "book" ? "Autor" : "Künstler"}</dt><dd>{d.by}</dd>{/if}
+        <dt>Format</dt><dd>{fileSign(d.format)}, {mail ? "E-Mail" : KIND[d.kind]}</dd>
+        {#if d.by}<dt>{mail ? "Von" : d.kind === "book" ? "Autor" : "Künstler"}</dt><dd>{d.by}</dd>{/if}
         {#if d.album}<dt>Album</dt><dd>{d.album}</dd>{/if}
         {#if d.durationMs}<dt>Dauer</dt><dd>{duration(d.durationMs)}</dd>{/if}
         <dt>Größe</dt><dd>{bytes(d.bytes)}</dd>
@@ -244,6 +246,8 @@
       <SheetGrid detail={d} marks={finding ? hits : []} focus={focusHit} />
     {:else if d.kind === "slides"}
       <SlideView detail={d} marks={finding ? hits : []} focus={focusHit} />
+    {:else if mail && !asPages}
+      {#key d.sha256}<MailView detail={d} q={finding ? searched : ""} {at} onfound={n => (textHits = n)} />{/key}
     {:else if textual && !asPages}
       <TextView detail={d} q={finding ? searched : ""} {at} onfound={n => (textHits = n)} />
     {:else}
@@ -270,6 +274,9 @@
   .wide .pill.ib { padding: 0 14px; background: var(--surface-2); } .wide .pill.ib:hover, .wide button.pill:not(.ib):hover { background: var(--surface-3); }
   .wide .lbl { display: inline; }
   /* the actions of a narrow desktop window do not fit with their words: only the icons stay */
+  /* with a text button among them the signs need a line of their own on a phone */
+  @media (max-width: 520px) { header:has(.acts > .pill:not(.ib)) { flex-wrap: wrap; height: auto; } header:has(.acts > .pill:not(.ib)) .acts { width: 100%; justify-content: flex-end; }
+    header:has(.acts > .pill:not(.ib)) ~ .details, header:has(.acts > .pill:not(.ib)) ~ .find { top: calc(114px + env(safe-area-inset-top)); } }
   @media (max-width: 1180px) { .wide .lbl { display: none; } .wide .pill.ib { padding: 0; min-width: 44px; } }
   .details { position: absolute; z-index: 5; top: calc(60px + env(safe-area-inset-top)); right: 10px; width: min(420px, calc(100% - 20px)); padding: 14px 18px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
   dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); row-gap: 6px; column-gap: 10px; margin: 0; font-size: 13.5px; }

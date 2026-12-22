@@ -56,6 +56,17 @@
       </array>
     </dict>
     <dict>
+      <key>CFBundleTypeName</key><string>E-Mails</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.apple.mail.email</string>
+        <string>com.apple.mail.emlx</string>
+        <string>dev.kaleve.monet.outlook-message</string>
+      </array>
+    </dict>
+    <dict>
       <key>CFBundleTypeName</key><string>Text</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>
       <key>LSHandlerRank</key><string>Alternate</string>
@@ -95,6 +106,31 @@
         <string>public.movie</string>
         <string>public.audio</string>
       </array>
+    </dict>
+  </array>
+  <!-- macOS has no type of its own for Outlook's files, and one without a type cannot be given a default app. -->
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>dev.kaleve.monet.outlook-message</string>
+      <key>UTTypeDescription</key><string>Outlook-Nachricht</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.email-message</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key><array><string>msg</string><string>oft</string></array>
+        <key>public.mime-type</key><array><string>application/vnd.ms-outlook</string></array>
+      </dict>
+    </dict>
+  </array>
+  <!-- Text selected in any program: Dienste, "In Monet anzeigen". The empty context switches it on without a visit to the settings. -->
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMessage</key><string>showSelection</string>
+      <key>NSPortName</key><string>Monet</string>
+      <key>NSMenuItem</key><dict><key>default</key><string>In Monet anzeigen</string></dict>
+      <key>NSSendTypes</key><array><string>NSStringPboardType</string><string>public.utf8-plain-text</string></array>
+      <key>NSRequiredContext</key><dict/>
     </dict>
   </array>
   <key>NSHumanReadableCopyright</key><string>Monet, für den eigenen Gebrauch.</string>

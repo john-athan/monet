@@ -70,6 +70,14 @@ describe("sniffDoc", () => {
     expect(sniff(ole, "a.docx")).toMatchObject({ kind: "other", format: "docx", isText: false });
     expect(sniff(ole, null)).toMatchObject({ kind: "other", format: "bin" });
   });
+  test("mails: Outlook's by OLE and name, the others by their headers", () => {
+    const ole = new Uint8Array(600); ole.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    expect(sniff(ole, "a.MSG")).toMatchObject({ format: "msg", kind: "doc" });
+    expect(sniff(ole, "a.oft")).toMatchObject({ format: "oft", kind: "doc" });
+    expect(sniff("From: a@b.example\r\nSubject: Hallo\r\n\r\nText", "a.eml")).toMatchObject({ format: "eml", kind: "doc" });
+    expect(sniff("60        \nFrom: a@b.example\nSubject: Hallo\n\nText", "a.emlx")).toMatchObject({ format: "emlx", kind: "doc" });
+    expect(sniff("Kein Brief, nur Text.", "a.eml")).toMatchObject({ format: "eml", kind: "other" });
+  });
   test("text: no NUL in the first 64 KiB and a name from the text list", () => {
     expect(sniff("Hallo Welt\n", "n.txt")).toMatchObject({ format: "txt", kind: "doc" });
     expect(sniff("# T", "n.markdown")?.format).toBe("md");

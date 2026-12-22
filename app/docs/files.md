@@ -11,7 +11,7 @@ same-origin, no new packages, no long dashes, German du-form) applies unchanged.
 
 | Kind | Formats (extension of the original) | How it is shown |
 |---|---|---|
-| `doc` | pdf (portrait), docx, doc, odt, rtf, pages, txt, md, tex | pages as images, top to bottom; txt, md and tex also as their own text |
+| `doc` | pdf (portrait), docx, doc, odt, rtf, pages, txt, md, tex, eml, emlx, msg, oft | pages as images, top to bottom; txt, md and tex also as their own text, a mail as a mail (docs/viewer.md, "Mails") |
 | `sheet` | xlsx, xlsm, xls, ods, numbers, csv, tsv | a grid of cell values, one tab per sheet |
 | `slides` | pptx, ppt, odp, key, pdf whose first page is landscape | one slide large, all slides as a strip |
 | `book` | epub | the book's own pages, chapter by chapter, with its table of contents |
@@ -31,6 +31,7 @@ NUL and decode as UTF-8; its format is the lower case extension of the name (`bi
   opus by name, default ogg); `RIFF....WAVE`; `ftyp` with brand `M4A `, `M4B ` or `M4P ` (checked before the video
   rule, which takes every other ftyp).
 
+- Mails: an OLE file named .msg or .oft; eml and emlx when they begin with mail headers.
 - `%PDF-` -> pdf. `{\rtf` -> rtf.
 - `PK\x03\x04` (zip): read the central directory at the end of the file. `word/` -> docx, `xl/` -> xlsx/xlsm (by
   name, default xlsx), `ppt/` -> pptx, an entry `mimetype` whose stored content starts with
@@ -113,7 +114,9 @@ afterwards in its own queue, one file at a time and never at the same time as a 
 
 1. Office formats and text (everything but pdf, csv, tsv): `soffice --headless --norestore
    -env:UserInstallation=file://$MONET_DATA/lo --convert-to pdf --outdir <work dir> <sha>.<format>`, timeout 180 s.
-   Sheets are not converted to PDF.
+   Sheets are not converted to PDF. A mail (up to 100 MB) is handed over as its head and its words, never as its HTML,
+   which would make soffice fetch the pictures it names; `by` is the sender, the date is the day it was sent. Mails
+   stored as `other` before Monet read them become `doc` in the startup sweep.
 2. Sheets (xlsx, xlsm, xls, ods, numbers): `soffice ... --convert-to 'csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1'`
    writes one CSV per sheet ("Writing sheet <name> -> <path>" on stdout gives names and order). csv and tsv are parsed
    in Bun directly (delimiter: tab for tsv, else the most frequent of `,` `;` tab in the first line). At most 100 000

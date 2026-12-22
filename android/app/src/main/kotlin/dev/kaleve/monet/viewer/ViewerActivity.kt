@@ -23,6 +23,7 @@ import dev.kaleve.device.WebApp
 import dev.kaleve.monet.R
 import dev.kaleve.monet.data.Settings
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.InputStream
 import java.util.ArrayList
 import kotlin.concurrent.thread
@@ -60,10 +61,11 @@ class ViewerActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val uris = sentUris(intent)
+        val selection = sentText(intent)
+        val uris = selection?.let { listOf(Uri.fromFile(it)) } ?: sentUris(intent)
         if (uris.isEmpty()) { Toast.makeText(this, R.string.viewer_keine_datei, Toast.LENGTH_SHORT).show(); finish(); return }
         files = FileAccess(this)
-        library = Library(this, uris)
+        library = Library(this, uris, selection)
         router = Router(Bridge())
         editor = Editor(this, library, host)
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -95,7 +97,7 @@ class ViewerActivity : ComponentActivity() {
         // the WebView keeps its page over rotation (configChanges in the manifest); a fresh start loads it once
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else {
             val style = Settings(this).style.takeIf { it in STYLES } ?: "monet"
-            web.loadUrl("https://$VIEWER_HOST/viewer.html?style=$style&platform=android")
+            web.loadUrl("https://$VIEWER_HOST/viewer.html?style=$style&platform=android${if (selection != null) "&auswahl=1" else ""}")
         }
     }
 
@@ -113,6 +115,15 @@ class ViewerActivity : ComponentActivity() {
     }
 
     // ---- what the intent carries
+
+    /** A selected or shared text as a file; null when the intent carries files. */
+    private fun sentText(i: Intent): File? = try {
+        when (i.action) {
+            Intent.ACTION_PROCESS_TEXT -> Selection.write(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT), cacheDir)
+            Intent.ACTION_SEND -> if (i.hasExtra(Intent.EXTRA_STREAM)) null else Selection.write(i.getCharSequenceExtra(Intent.EXTRA_TEXT), cacheDir)
+            else -> null
+        }
+    } catch (_: java.io.IOException) { null }
 
     private fun sentUris(i: Intent): List<Uri> {
         val out = LinkedHashSet<Uri>()

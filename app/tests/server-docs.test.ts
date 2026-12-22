@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EML, msgFile } from "../tools/mail-fixtures";
 import { seedSession, startServer, type Srv } from "./helpers";
 
 const haveVips = !!Bun.which("vips") && !!Bun.which("vipsthumbnail") && !!Bun.which("vipsheader") && !!Bun.which("pdftotext");
@@ -390,5 +391,17 @@ async function purgeIn() {
     const rows = (await j(await srv.fetch(`/api/docs/${x.doc.id}/sheet/0`, { cookie }))).rows;
     expect(rows[0]).toEqual(["Posten", "Betrag"]); expect(rows[2][0]).toBe("Strom");
     expect((await srv.fetch(`/media/doc/${x.doc.id}/c`, { cookie })).status).toBe(200);
+  }, 300_000);
+  test("mails become pages: sender, the day they were sent, their words in the search", async () => {
+    for (const [bytes, name, word] of [[msgFile(), "Angebot.msg", "gartenzaun"], [enc.encode(EML), "Angebot.eml", "alte zeile"]] as const) {
+      const r = await upDoc(bytes, name);
+      expect(r.doc).toMatchObject({ kind: "doc", format: name.slice(-3) });
+      const d = await done(r.doc.id);
+      expect(d).toMatchObject({ state: "ok", kind: "doc" }); expect(d.pages).toBeGreaterThanOrEqual(1);
+      const row = srv.db().query("SELECT * FROM doc WHERE id = ?").get(d.id) as any;
+      expect([d.by ?? row.by, new Date(d.takenAt ?? row.taken_at).toISOString().slice(0, 10)]).toEqual(["Jörg Zaun", "2026-12-01"]);
+      expect((await j(await srv.fetch(`/api/docs?q=${q(word)}`, { cookie }))).docs.map((x: any) => x.id)).toContain(d.id);
+      expect((await srv.fetch(`/media/doc/${d.id}/c`, { cookie })).status).toBe(200);
+    }
   }, 300_000);
 });

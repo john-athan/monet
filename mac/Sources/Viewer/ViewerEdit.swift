@@ -77,11 +77,21 @@ enum ViewerEdit {
         _ = try fm.replaceItemAt(url, withItemAt: temp, backupItemName: nil, options: [])
     }
 
-    /// `POST /w/<i>`: the new bytes replace the file, or become a new file next to it (`copy` names it).
+    /// What comes out of a downloaded file (an attachment of a mail) is as foreign as the file: Gatekeeper's mark goes along.
+    static func keepQuarantine(from: URL, to: URL) {
+        let key = "com.apple.quarantine"
+        let n = getxattr(from.path, key, nil, 0, 0, 0)
+        guard n > 0 else { return }
+        var buf = [UInt8](repeating: 0, count: n)
+        guard getxattr(from.path, key, &buf, n, 0, 0) == n else { return }
+        setxattr(to.path, key, buf, n, 0, 0)
+    }
+
+    /// `POST /w/<i>`: the new bytes replace the file, or become a new file next to it or in `folder` (`copy` names it).
     /// A replace is refused with `conflict` when the file's size or mtime is no longer what the page opened.
     @discardableResult
-    static func write(url: URL, size: Int, mtime: Int64, body: Data, copy: String?) throws -> URL {
-        let dir = url.deletingLastPathComponent()
+    static func write(url: URL, size: Int, mtime: Int64, body: Data, copy: String?, folder: URL? = nil) throws -> URL {
+        let dir = copy == nil ? url.deletingLastPathComponent() : folder ?? url.deletingLastPathComponent()
         let fm = FileManager.default
         if let copy {
             guard validName(copy) else { throw Failure(message: "Diesen Namen gibt es nicht.") }
@@ -96,7 +106,7 @@ enum ViewerEdit {
         let temp = tempURL(in: dir)
         do {
             try body.write(to: temp)
-            if let copy { return try place(temp: temp, name: copy, in: dir) }
+            if let copy { keepQuarantine(from: url, to: temp); return try place(temp: temp, name: copy, in: dir) }
             try replace(url, with: temp)
             return url
         } catch {

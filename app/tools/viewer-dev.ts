@@ -79,11 +79,11 @@ Bun.serve({
       const ext = file.split(".").pop()!.toLowerCase();
       if (what === "image" || what === "thumb") {
         if (IMAGE.test(file)) return new Response(Bun.file(file), { headers: { "content-type": TYPES[ext] ?? "image/jpeg" } });
-        if (what === "thumb") {
+        if (what === "thumb" && !/\.(eml|emlx|msg|oft)$/i.test(file)) { // Quick Look never answers for a mail here
           const w = Math.min(512, Number(u.searchParams.get("w") ?? 128) || 128);
           const out = join(tmp, `${m[1]}-${w}`);
           const png = join(out, basename(file) + ".png");
-          if (!existsSync(png)) Bun.spawnSync(["mkdir", "-p", out]), Bun.spawnSync(["qlmanage", "-t", "-s", String(w), "-o", out, file], { stdout: "ignore", stderr: "ignore" });
+          if (!existsSync(png)) Bun.spawnSync(["mkdir", "-p", out]), Bun.spawnSync(["qlmanage", "-t", "-s", String(w), "-o", out, file], { stdout: "ignore", stderr: "ignore", timeout: 2000 });
           if (existsSync(png)) return new Response(readFileSync(png), { headers: { "content-type": "image/png" } });
         }
         return new Response("no", { status: 404 });

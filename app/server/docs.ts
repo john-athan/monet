@@ -3,18 +3,20 @@
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { db } from "./db";
-import { CsvReader, decodeText, detectDelimiter, sheetSvg, SHEET_MAX_COLS, SHEET_MAX_ROWS, splitName, TEXT_FORMATS, zipRead, type DocType, type ZipEntry } from "./docsniff";
+import { CsvReader, decodeText, detectDelimiter, MAIL_FORMATS, sheetSvg, SHEET_MAX_COLS, SHEET_MAX_ROWS, sniffKnown, splitName, TEXT_FORMATS, zipRead, type DocType, type ZipEntry } from "./docsniff";
 import { bookText, entryMap, parseBook, withSource } from "./epub";
 import { titleWords } from "./chunks";
 import { DATA, enqueue, ORIGINALS } from "./ingest";
 import { HttpError, json, localDay, now, run, runText } from "./util";
 import { kindOf } from "../viewer/read/kind";
+import { addrText, mailText, readMail } from "../viewer/read/mail";
 import type { BookOut, DocDetail, DocKind, DocList, DocSummary, SheetRows, Transcript } from "../shared/types";
 
 const VIPS_ENV = { VIPS_CONCURRENCY: "1" };
 const FAILED = "Diese Datei konnte nicht aufbereitet werden.";
 const TEXT_CAP = 512 * 1024; // what doc.text keeps for search
 const CSV_READ_MAX = 512 << 20; // bytes of a CSV that are read; the rest is cut (truncated)
+const MAIL_READ_MAX = 100 << 20; // a mail is read whole, and the server has little memory
 const SOFFICE = process.env.MONET_SOFFICE ?? "soffice";
 const SOFFICE_MS = 180_000;
 const SHEET_CSV_FILTER = "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1";
@@ -82,7 +84,7 @@ export function detail(id: number): DocDetail | null {
 }
 /** The browser's editor (the viewer page, docs/files.md "Editing in the browser") can open and save this format. */
 export function editable(format: string): boolean {
-  return ["docx", "sheet", "csv", "text", "markdown", "pdf"].includes(kindOf(`x.${format}`));
+  return ["docx", "sheet", "csv", "html", "text", "markdown", "pdf"].includes(kindOf(`x.${format}`));
 }
 /** The transcript of a video (`item`) or a recording (`doc`), or null while there is none. */
 export function transcriptRow(ref: "item" | "doc", id: number): Transcript | null {
@@ -243,6 +245,12 @@ export async function sweepDocs(): Promise<number> {
   // sheets from before the NDJSON storage have no -s0.ndjson: they are rendered again (renderSheet drops the old .json files)
   for (const r of db.query("SELECT id, sha256 FROM doc WHERE kind = 'sheet' AND state = 'ok'").all() as { id: number; sha256: string }[])
     if (!existsSync(derived(r.sha256, "-s0.ndjson"))) db.query("UPDATE doc SET state = 'pending' WHERE id = ?").run(r.id);
+  // mails from before Monet read them were kept as 'other': they become documents
+  for (const r of db.query(`SELECT id, orig_path, format FROM doc WHERE kind = 'other' AND format IN (${[...MAIL_FORMATS].map(f => `'${f}'`).join(",")})`).all() as { id: number; orig_path: string; format: string }[]) {
+    let t: DocType | null = null;
+    try { t = withSource(join(ORIGINALS, r.orig_path), src => sniffKnown(src, `x.${r.format}`)); } catch { /* the original is gone: nothing to read */ }
+    if (t) db.query("UPDATE doc SET kind = ?, mime = ?, is_text = 0, state = 'pending', vec_ok = 0, words_ok = 0 WHERE id = ?").run(t.kind, t.mime, r.id);
+  }
   const list = (db.query("SELECT id FROM doc WHERE state = 'pending' ORDER BY id").all() as { id: number }[]).map(r => r.id);
   for (const id of list) { try { await enqueue(() => renderDoc(id)); } catch (e) { console.error(`sweep doc ${id}:`, (e as Error).message); } }
   return list.length;
@@ -306,12 +314,17 @@ async function afterRender(id: number) {
 async function renderPages(d: Row, work: string): Promise<Rendered> {
   mkdirSync(derivedDir(d.sha256), { recursive: true });
   const orig = join(ORIGINALS, d.orig_path);
-  let text: string | null = null, pdf = orig;
+  let text: string | null = null, pdf = orig, by: string | null = null;
   if (d.format !== "pdf") {
     let src = join(work, `${d.sha256}.${d.format}`);
-    if (TEXT_FORMATS.has(d.format)) {
-      // plain text is decoded here (UTF-8 or windows-1252) and handed over as UTF-8 with a BOM, which soffice reads for sure
-      text = decodeText(await readHead(orig, 4 << 20));
+    if (TEXT_FORMATS.has(d.format) || MAIL_FORMATS.has(d.format)) {
+      // plain text is decoded here (UTF-8 or windows-1252) and handed over as UTF-8 with a BOM, which soffice reads for sure;
+      // of a mail that is its head and its words (its HTML stays out of soffice, which would fetch the pictures it names)
+      if (MAIL_FORMATS.has(d.format)) {
+        if (d.bytes > MAIL_READ_MAX) throw new Error(`mail of ${d.bytes} bytes`);
+        const m = readMail(new Uint8Array(await Bun.file(orig).arrayBuffer()));
+        text = mailText(m).slice(0, 4 << 20); by = m.from ? m.from.name || addrText(m.from) : null;
+      } else text = decodeText(await readHead(orig, 4 << 20));
       src = join(work, `${d.sha256}.txt`);
       await Bun.write(src, "﻿" + text);
     } else symlinkSync(resolve(orig), src); // soffice needs the real extension
@@ -329,7 +342,7 @@ async function renderPages(d: Row, work: string): Promise<Rendered> {
     try { text = new TextDecoder().decode(await run(["pdftotext", "-l", "200", "-enc", "UTF-8", pdf, "-"], 60_000)); } catch (e) { console.error(`pdftotext ${d.id}:`, (e as Error).message); }
   }
   // the kind of a PDF is fixed after the first page is known: wider than tall is a presentation
-  return { kind: d.format === "pdf" ? (w > h ? "slides" : "doc") : d.kind, pages, w, h, text: text == null ? null : text.slice(0, TEXT_CAP), sheets: null };
+  return { kind: d.format === "pdf" ? (w > h ? "slides" : "doc") : d.kind, pages, w, h, text: text == null ? null : text.slice(0, TEXT_CAP), sheets: null, by };
 }
 
 /** The webp cover of a picture file (480 px wide) and its size; null when the picture cannot be read (the file is complete without a cover). */

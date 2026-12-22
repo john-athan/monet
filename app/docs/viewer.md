@@ -10,8 +10,8 @@ of files.
 ```
 app/viewer/            the viewer: TypeScript, no Svelte, one self-contained viewer.html
   types.ts             the contract between the readers and the UI (this file's section "Readers")
-  read/                pure readers: zip, xlsx, csv, docx, text, kind (no DOM, tested with bun test)
-  ui/                  Lichttisch, sheet grid (canvas), reading view, image, pdf, text, keys, bridge
+  read/                pure readers: zip, xlsx, csv, docx, text, mail (eml, msg, cfb, rtf), detect, kind (no DOM, tested with bun test)
+  ui/                  Lichttisch, sheet grid (canvas), reading view, image, pdf, text, mail, html, keys, bridge
 app/tools/viewer.ts    bundles app/viewer into one viewer.html (JS and CSS inlined, style tokens from shared/styles.ts)
                        and writes it to mac/Resources/viewer.html and android/app/src/main/assets/viewer.html;
                        tests/viewer-build.test.ts fails while a copy is stale (the pattern of tools/styles.ts)
@@ -77,7 +77,9 @@ native side caught, such as `ArrowRight` while a Quick Look view has focus). The
 | sheet | xlsx xlsm | read/xlsx.ts into the canvas grid |
 | csv | csv tsv | read/csv.ts (server/docsniff.ts CsvReader) into the same grid |
 | docx | docx | read/docx.ts into the reading view |
-| text | txt md markdown log json xml yaml yml toml ini conf sh py ts js swift kt go rs c h css html sql | text; markdown through client/lib/markdown.ts |
+| mail | eml emlx msg oft | read/mail.ts into head, attachments and body ("Mails") |
+| html | html htm | the page itself in the safe frame ("HTML from elsewhere"); "Quelltext" (or Enter) turns to its text, where it is edited |
+| text | txt md markdown log json xml yaml yml toml ini conf sh py ts js swift kt go rs c h css sql | text; markdown through client/lib/markdown.ts; sql, json, xml and html as text get a little colour (ui/color.ts, line by line) |
 | other | everything else (doc, xls, ppt, pptx, key, pages, numbers, odt, ods, odp, video, audio, zip ...) | Mac: Quick Look laid over the page (`preview`). Android: a card with "In Monet hochladen und ansehen" and "Mit anderer App öffnen" |
 
 Speed rules, the reason the viewer exists:
@@ -92,6 +94,46 @@ Speed rules, the reason the viewer exists:
 
 Targets, checked by tests and by the CLI: first screen under 100 ms for a file of any size from a warm window;
 a sheet of 1M cells scrolls without stalls; memory does not grow with what is not on screen.
+
+## Mails
+
+`read/mail.ts` opens a mail by its bytes, not its name, and gives one `Mail` for every format; the web app's file page
+and the server's search text use the same readers.
+
+- eml, emlx: MIME with nested multiparts, encoded words, RFC 2231 names, format=flowed. An emlx is the same between a
+  byte count and a property list.
+- msg, oft: a compound file (`read/cfb.ts`) of MAPI properties. Outlook often keeps the body only as compressed RTF
+  with the HTML inside it, which `read/rtf.ts` takes out again.
+- Attachments are buttons: a click saves one next to the mail (Mac), asks for a place (Android) or downloads it (web).
+  A file that came out of a quarantined mail is quarantined too. A mail inside the mail folds open below it.
+- Not read: mbox (many mails in one file), winmail.dat, encrypted mails. Their files show as what is left of them.
+
+### HTML from elsewhere
+
+`ui/frame.ts` draws the HTML of mails and HTML files. Whoever wrote it gets no say in anything else:
+
+| Rule | Why |
+|---|---|
+| `<iframe sandbox="allow-same-origin">`, never `allow-scripts` | the page may measure and search the body, the body can run nothing |
+| its own policy `default-src 'none'; img-src blob: data:` | nothing is loaded, so no picture tells the sender that the mail was opened; a line says how many were left out |
+| scripts, forms' targets, `on...` attributes, frames, `<link>`, `<base>` are taken out before | the second wall, if the first has a hole |
+| links show their address as a tooltip and go nowhere | the viewer opens nothing on the net |
+
+## Auswahl: text selected in another program
+
+Select text anywhere, right-click, "In Monet anzeigen": the text opens as what it is. HTML is rendered, a table becomes
+a sheet, Markdown is set, SQL, XML and JSON are coloured, mail source becomes a mail, everything else is text.
+
+- Mac: a service (`NSServices` in Info.plist, `MenuBarApp.showSelection`), under "Dienste" in the context menu. Some
+  programs, many Electron ones among them, draw a context menu of their own without it; there it is in the menu bar
+  under the program's name, "Dienste". `pbpaste | monet view -` does the same from a shell.
+- Android: `ACTION_PROCESS_TEXT`, an entry in the toolbar over a selection, and text shared to Monet (`EXTRA_TEXT`).
+
+Native writes the text to `Auswahl.txt` in a temporary folder of its own and opens the page with `auswahl=1`. The page
+decides what it is (`read/detect.ts`, one implementation for both), lays out JSON, XML and SQL that came as one line,
+and gives the file its extension through `/act/rename`, so everything after that treats it as any file. When in doubt
+it stays text: a wrong guess hides what was selected. The row says `w: false` for it, so a save becomes a copy: in
+Downloads on the Mac, where the user says on Android. The temporary files go after a day, with the next selection.
 
 ## The Lichttisch
 
@@ -122,9 +164,9 @@ Strings (German, du-form): "In die Ablage", "Original", "Bearbeiten", "Im Finder
 
 - Mac: `Info.plist` lists every kind above in `CFBundleDocumentTypes` with `LSHandlerRank` `Alternate`, so Monet is
   in "Öffnen mit" and never takes a type by itself. `monet defaults` shows who opens each group,
-  `monet defaults set <images|pdf|sheets|docs|text|all>` makes Monet the default (the previous app is remembered),
+  `monet defaults set <images|pdf|sheets|docs|mail|text|all>` makes Monet the default (the previous app is remembered),
   `monet defaults reset [group]` gives each type back. `monet view [--snapshot out.png] [--size WxH] [--keys k1,k2]
-  <files...>` opens a viewer without starting the backup engine; with `--snapshot` it draws offscreen, waits for
+  <files...|->` opens a viewer without starting the backup engine; with `--snapshot` it draws offscreen, waits for
   `ready`, presses the keys, writes the PNG, prints `monetViewer.timings` and exits.
 - Android: `ViewerActivity` takes `ACTION_VIEW`, `ACTION_SEND` and `ACTION_SEND_MULTIPLE` for the kinds above.
   A folder granted once (`takePersistableUriPermission`) stays granted; a file opened later from that folder gets
@@ -168,7 +210,7 @@ geändert." and offers "Als Kopie sichern".
 
 | Request | Answer |
 |---|---|
-| `/row` items | gain `w`: true when the file can be written back. False on Android for a file granted read only; its save goes to `copy`, which there asks for a place (`ACTION_CREATE_DOCUMENT`). |
+| `/row` items | gain `w`: true when the file can be written back. False on Android for a file granted read only, and everywhere for a selected text; its save goes to `copy`, which there asks for a place (`ACTION_CREATE_DOCUMENT`). |
 | `POST /w/<i>?size=<bytes>&mtime=<ms>[&copy=<name>]`, body = the new file | `{ok:true, i, name, size, mtime}`: written atomically (temporary file in the same folder, then renamed over the original; the original's permissions kept). With `copy` the file is new, next to the original, never overwriting (an existing name gets " 2"). The row is read again; `i` is the written file's index in it. `{ok:false, conflict:true, message}` when `size`/`mtime` no longer match the file. Mac and dev: a fetch with the body (checked with a real WKWebView up to 40 MB as `Uint8Array` or `ArrayBuffer`; WKWebView delivers no body for a `Blob`, so `bridge.ts` must send bytes). Android has no request bodies in `shouldInterceptRequest`, so the same call goes through `window.monetAndroid`: `writeBegin(i, size, mtime, copy) -> token`, `writeChunk(token, base64)` (1 MiB pieces), `writeCommit(token) -> the same JSON`. `bridge.ts` hides which. |
 | `/act/rename?i=&name=` | `{ok, i}` (the row read again; refused when the name exists) |
 | `/act/duplicate?i=` | `{ok, i}`: "<name> Kopie.<ext>" next to it |

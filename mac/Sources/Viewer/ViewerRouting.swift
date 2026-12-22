@@ -115,7 +115,7 @@ final class ViewerRouter: @unchecked Sendable {
     func rowJSON() -> [String: Any] {
         let row = self.row
         return ["items": row.items.enumerated().map { ["i": $0.offset, "name": $0.element.name, "size": $0.element.size, "mtime": $0.element.mtimeMs,
-                                                    "w": ViewerEdit.isWritable($0.element.url)] as [String: Any] },
+                                                    "w": ViewerEdit.isWritable($0.element.url) && !ViewerSelection.owns($0.element.url)] as [String: Any] },
          "start": row.start, "folder": row.folder.map { $0 as Any } ?? NSNull(), "canWiden": false]
     }
 
@@ -197,7 +197,7 @@ final class ViewerRouter: @unchecked Sendable {
         editLock.lock(); defer { editLock.unlock() }
         do {
             let copy = q["copy"]
-            let out = try ViewerEdit.write(url: it.url, size: size, mtime: mtime, body: body, copy: copy)
+            let out = try ViewerEdit.write(url: it.url, size: size, mtime: mtime, body: body, copy: copy, folder: ViewerSelection.saveFolder(for: it.url))
             return finish(copy == nil ? .refreshed(out) : .added(out, after: it.url), target: out) {
                 ["name": $0.name, "size": $0.size, "mtime": $0.mtimeMs]
             }

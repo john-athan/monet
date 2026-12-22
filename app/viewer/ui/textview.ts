@@ -9,6 +9,8 @@ import { EditLog, type Op } from "../edit/log";
 import { saveBytes } from "../edit/editor";
 import { diff, encodeText, textFormat, type TextFormat } from "../edit/text";
 import { fileBytes } from "./bridge";
+import { colourLines, colours } from "./color";
+import { extOf } from "../../server/docsniff";
 
 const LH = 20, OVER = 12, MAXCH = 4000;
 /** Larger files are shown, not edited: a textarea of more than this gets slow to type in. */
@@ -52,6 +54,7 @@ export function textView(e: Entry, ctx?: Ctx): View {
   let firstDone!: () => void;
   const ready = new Promise<void>(r => (firstDone = r));
   let queued = false;
+  const ext = extOf(e.item.name);
 
   function measure() {
     const c = h("canvas").getContext("2d")!;
@@ -74,7 +77,8 @@ export function textView(e: Entry, ctx?: Ctx): View {
     const vh = scroller.clientHeight, first = Math.max(0, Math.floor(scroller.scrollTop / LH) - OVER), last = Math.min(n, Math.ceil((scroller.scrollTop + vh) / LH) + OVER);
     win.style.top = first * LH + "px";
     const part = t.lines.slice(first, last);
-    code.textContent = part.map(l => (l.length > MAXCH ? l.slice(0, MAXCH) : l)).join("\n");
+    const shown = part.map(l => (l.length > MAXCH ? l.slice(0, MAXCH) : l)).join("\n");
+    if (colours(ext)) code.replaceChildren(...colourLines(shown, ext!)); else code.textContent = shown;
     gutter.textContent = part.map((_, i) => first + i + 1).join("\n");
     marks.replaceChildren();
     if (query) {

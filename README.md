@@ -51,12 +51,16 @@ intact.
 
 ## Open anything, upload nothing
 
-Monet is also a viewer for the files on the Mac and the phone. Double-click a spreadsheet, a Word file, a PDF or a
-photo and it opens in a Monet window straight from the disk, nothing uploaded. It reads only what the first screen
+Monet is also a viewer for the files on the Mac and the phone. Double-click a spreadsheet, a Word file, a PDF, a
+mail (Outlook's .msg as well as .eml) or a photo and it opens in a Monet window straight from the disk, nothing uploaded. It reads only what the first screen
 needs, so a sheet of two million cells is on screen in about a tenth of a second, and the arrow keys walk through the
 rest of the folder. Press G for the Lichttisch, every file of the folder at once. One key puts a file into Monet when
 you want to keep it there. On the Mac, `monet defaults set sheets` makes it the default app for a kind of file, and
 `monet defaults reset` gives each type back.
+
+It works on text too: select some in any program, right-click, and "In Monet anzeigen" shows it as what it is, HTML
+rendered, a table as a sheet, SQL, XML and JSON laid out and coloured. Mails and HTML run no scripts and load nothing
+from the net.
 
 It also edits them, in place and with ⌘S: cells, rows and sheets in Excel and CSV, text, headings and lists in Word,
 highlights, notes, a signature, forms and pages in a PDF, turning and cropping a photo, plain text and Markdown. Only

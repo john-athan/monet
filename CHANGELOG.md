@@ -5,6 +5,15 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Added
+- Mails open in the viewer and in the Ablage: Outlook's .msg and .oft, .eml and Apple Mail's .emlx, with sender,
+  recipients, attachments to save and mails inside mails. Pictures from the net are not loaded. In the Ablage their
+  words are found by the search and they carry the day they were sent.
+- "In Monet anzeigen" for text selected in any program (Mac: right-click, Dienste; Android: the selection toolbar, or
+  share the text). Monet works out what it is: HTML is rendered, tables, Markdown, SQL, XML, JSON and mail source are
+  shown as such. `pbpaste | monet view -` does the same in a shell.
+- HTML files are rendered in the viewer, with their source one button away. SQL, JSON, XML and HTML source is coloured.
+
 ## [0.3.4] - 2026-12-20
 
 ### Fixed

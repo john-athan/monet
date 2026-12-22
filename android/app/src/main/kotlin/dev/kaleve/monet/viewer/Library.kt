@@ -18,7 +18,7 @@ private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
  * contains it is already persisted. [widenTo] turns a single file into its folder after the user granted one.
  * Everything here blocks on the provider, so the first [row] call happens on a request thread, not on the main thread.
  */
-class Library(private val ctx: Context, private val uris: List<Uri>) {
+class Library(private val ctx: Context, @Volatile private var uris: List<Uri>, private val selection: File? = null) {
     private val cr: ContentResolver = ctx.contentResolver
     @Volatile private var current: Row? = null
 
@@ -116,11 +116,24 @@ class Library(private val ctx: Context, private val uris: List<Uri>) {
     /** The provider's present view of one file. */
     fun fresh(uri: Uri): Item = item(uri)
 
+    /** The text selected in another app is a file of our own ([Selection]): the page may rewrite and rename it. */
+    fun isSelection(uri: Uri): Boolean = selection != null && uri.scheme == "file" && File(uri.path ?: "").parentFile == selection.parentFile
+
+    fun renameSelection(uri: Uri, name: String): Boolean {
+        val from = File(uri.path ?: return false)
+        val to = File(from.parentFile, name)
+        if (to.exists() || !from.renameTo(to)) return false
+        uris = uris.map { if (it == uri) Uri.fromFile(to) else it }
+        current = null
+        return true
+    }
+
     fun displayName(uri: Uri): String? = name(uri)
 
     // Writable: this app holds a write grant for the Uri (the sender's, or a persisted tree) and a document says it can be written.
     private fun writableUri(uri: Uri): Boolean = try {
-        if (uri.scheme == "file") File(uri.path ?: "").canWrite()
+        if (isSelection(uri)) false // for the user it is not a file yet: saving asks for a place
+        else if (uri.scheme == "file") File(uri.path ?: "").canWrite()
         else if (ctx.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != PackageManager.PERMISSION_GRANTED) false
         else if (DocumentsContract.isDocumentUri(ctx, uri)) cr.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use {
             it.moveToFirst() && !it.isNull(0) && it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE != 0

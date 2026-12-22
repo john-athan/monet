@@ -118,5 +118,6 @@
     <string name="viewer_edit_fehler">Keine andere App kann diese Datei öffnen.</string>
     <string name="viewer_widen_fehler">Diesen Ordner kann Monet nicht zeigen.</string>
     <string name="viewer_edit_titel">Mit anderer App öffnen</string>
+    <string name="viewer_auswahl">In Monet anzeigen</string>
     <string name="viewer_keine_datei">Es gibt keine Datei zum Anzeigen.</string>
 </resources>

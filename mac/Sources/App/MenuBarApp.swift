@@ -44,6 +44,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         popover.behavior = .transient
         popover.animates = false
 
+        NSApp.servicesProvider = self
         launched = true
         for urls in waitingURLs { viewer.open(urls: urls) }
         waitingURLs = []
@@ -63,6 +64,14 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         let files = urls.filter(\.isFileURL)
         guard !files.isEmpty else { return }
         if launched { viewer.open(urls: files) } else { waitingURLs.append(files) }
+    }
+
+    /// "In Monet anzeigen" in the Services menu of any program with text selected in it (Info.plist, NSServices).
+    @objc func showSelection(_ pboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = pboard.string(forType: .string), viewer.open(selection: text) != nil else {
+            error.pointee = "Es ist kein Text ausgewählt."
+            return
+        }
     }
 
     @objc private func clicked() {
@@ -99,7 +108,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         m.addItem(.separator())
         let std = NSMenuItem(title: "Als Standard verwenden", action: nil, keyEquivalent: "")
         let sub = NSMenu()
-        for (title, g) in [("Bilder", "images"), ("PDF", "pdf"), ("Tabellen", "sheets"), ("Dokumente", "docs"), ("Text", "text"), ("Alle", "all")] {
+        for (title, g) in [("Bilder", "images"), ("PDF", "pdf"), ("Tabellen", "sheets"), ("Dokumente", "docs"), ("E-Mails", "mail"), ("Text", "text"), ("Alle", "all")] {
             let i = NSMenuItem(title: title, action: #selector(setDefault(_:)), keyEquivalent: "")
             i.target = self; i.representedObject = g; sub.addItem(i)
         }
