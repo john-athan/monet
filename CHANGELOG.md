@@ -5,6 +5,13 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Changed
+- A click on a mail's attachment opens it in Monet, in a window of its own. The arrow beside it saves it.
+
+### Fixed
+- A copy, an attachment or a new name with a space in it no longer gets a "+" in its place.
+- A cropped or turned picture that was opened from a temporary file is saved in Downloads instead of beside that file.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

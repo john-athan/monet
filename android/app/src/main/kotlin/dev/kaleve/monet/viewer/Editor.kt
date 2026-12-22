@@ -21,6 +21,8 @@ import java.util.concurrent.ConcurrentHashMap
 interface EditorHost {
     /** Asks for a place to put [name] (ACTION_CREATE_DOCUMENT); the answer comes back through [Editor.finishPending]. */
     fun launchCreate(name: String, mime: String)
+    /** Shows a temporary file (an attachment) in a viewer of its own. */
+    fun open(file: File)
 }
 
 /**
@@ -30,7 +32,11 @@ interface EditorHost {
  */
 class Editor(ctx: Context, private val library: Library, private val host: EditorHost) {
     private val cr = ctx.contentResolver
-    private val tmp = File(ctx.cacheDir, "viewer-edit").also { it.deleteRecursively(); it.mkdirs() }
+    private val cache = ctx.cacheDir
+    // one folder per viewer: an attachment opens a second one over the mail's, and neither may clear the other's away
+    private val tmp = File(File(cache, "viewer-edit").also { all ->
+        all.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.deleteRecursively() }
+    }, UUID.randomUUID().toString()).also { it.mkdirs() }
 
     private class Session(val i: Int, val size: Long, val mtime: Long, val copy: String, val file: File)
     private class Pending(val file: File, val name: String)
@@ -58,6 +64,15 @@ class Editor(ctx: Context, private val library: Library, private val host: Edito
     fun chunk(token: String, base64: String): Boolean {
         val s = sessions[token] ?: return false
         return try { FileOutputStream(s.file, true).use { it.write(Base64.decode(base64, Base64.DEFAULT)) }; true } catch (_: Exception) { false }
+    }
+
+    /** Instead of [commit]: the bytes are not kept, only shown. */
+    fun open(token: String): String {
+        val s = sessions.remove(token) ?: return Act.no(Msg.FAILED).toJson()
+        val to = if (s.copy.isEmpty()) null else Selection.place(cache, s.copy)
+        if (to == null || !s.file.renameTo(to)) { s.file.delete(); return Act.no(Msg.FAILED).toJson() }
+        host.open(to)
+        return Act.ok("name" to s.copy).toJson()
     }
 
     fun commit(token: String): String {
@@ -250,4 +265,5 @@ class MonetAndroid(private val editor: Editor) {
     @JavascriptInterface fun writeBegin(i: Int, size: Long, mtime: Long, copy: String): String = editor.begin(i, size, mtime, copy)
     @JavascriptInterface fun writeChunk(token: String, base64: String): Boolean = editor.chunk(token, base64)
     @JavascriptInterface fun writeCommit(token: String): String = editor.commit(token)
+    @JavascriptInterface fun writeOpen(token: String): String = editor.open(token)
 }

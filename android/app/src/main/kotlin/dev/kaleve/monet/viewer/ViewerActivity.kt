@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import dev.kaleve.device.TokenVault
 import dev.kaleve.device.WebApp
 import dev.kaleve.monet.R
@@ -52,6 +53,10 @@ class ViewerActivity : ComponentActivity() {
     }
 
     private val host = object : EditorHost {
+        override fun open(file: File) = runOnUiThread {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.fromFile(file), this@ViewerActivity, ViewerActivity::class.java))
+        }
+
         override fun launchCreate(name: String, mime: String) {
             val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name)
             runOnUiThread { try { creator.launch(i) } catch (_: Exception) { editor.finishPending(null) } }
@@ -61,7 +66,7 @@ class ViewerActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val selection = sentText(intent)
+        val selection = sentText(intent) ?: intent.data?.takeIf { it.scheme == "file" }?.path?.let(::File)?.takeIf { Selection.owns(it, cacheDir) }
         val uris = selection?.let { listOf(Uri.fromFile(it)) } ?: sentUris(intent)
         if (uris.isEmpty()) { Toast.makeText(this, R.string.viewer_keine_datei, Toast.LENGTH_SHORT).show(); finish(); return }
         files = FileAccess(this)
@@ -201,7 +206,9 @@ class ViewerActivity : ComponentActivity() {
 
         override fun edit(i: Int): Act {
             val item = library.row().items.getOrNull(i) ?: return Act.no(Router.MSG_UNREADABLE)
-            val uri = item.ref as? Uri ?: return Act.no(Router.MSG_UNREADABLE)
+            val own = item.ref as? Uri ?: return Act.no(Router.MSG_UNREADABLE)
+            // a temporary file of ours has no Uri another app could read
+            val uri = if (library.isSelection(own)) FileProvider.getUriForFile(this@ViewerActivity, "$packageName.auswahl", File(own.path!!)) else own
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, files.mimeOf(uri, item.name))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             view.clipData = ClipData.newRawUri("", uri)

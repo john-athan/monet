@@ -104,7 +104,9 @@ and the server's search text use the same readers.
   byte count and a property list.
 - msg, oft: a compound file (`read/cfb.ts`) of MAPI properties. Outlook often keeps the body only as compressed RTF
   with the HTML inside it, which `read/rtf.ts` takes out again.
-- Attachments are buttons: a click saves one next to the mail (Mac), asks for a place (Android) or downloads it (web).
+- Attachments are buttons: a click opens one in a viewer of its own, from a temporary file ("Auswahl" says how long it
+  lives and where a save goes). The arrow beside it saves it next to the mail (Mac) or asks for a place (Android). On the
+  web there is only the download.
   A file that came out of a quarantined mail is quarantined too. A mail inside the mail folds open below it.
 - Not read: mbox (many mails in one file), winmail.dat, encrypted mails. Their files show as what is left of them.
 
@@ -212,6 +214,7 @@ geändert." and offers "Als Kopie sichern".
 |---|---|
 | `/row` items | gain `w`: true when the file can be written back. False on Android for a file granted read only, and everywhere for a selected text; its save goes to `copy`, which there asks for a place (`ACTION_CREATE_DOCUMENT`). |
 | `POST /w/<i>?size=<bytes>&mtime=<ms>[&copy=<name>]`, body = the new file | `{ok:true, i, name, size, mtime}`: written atomically (temporary file in the same folder, then renamed over the original; the original's permissions kept). With `copy` the file is new, next to the original, never overwriting (an existing name gets " 2"). The row is read again; `i` is the written file's index in it. `{ok:false, conflict:true, message}` when `size`/`mtime` no longer match the file. Mac and dev: a fetch with the body (checked with a real WKWebView up to 40 MB as `Uint8Array` or `ArrayBuffer`; WKWebView delivers no body for a `Blob`, so `bridge.ts` must send bytes). Android has no request bodies in `shouldInterceptRequest`, so the same call goes through `window.monetAndroid`: `writeBegin(i, size, mtime, copy) -> token`, `writeChunk(token, base64)` (1 MiB pieces), `writeCommit(token) -> the same JSON`. `bridge.ts` hides which. |
+| the same with `&copy=<name>&open=1` | `{ok, name}`: the bytes become a temporary file and open in a viewer of their own; the row stays as it is. Android: `writeOpen(token)` in place of `writeCommit`. |
 | `/act/rename?i=&name=` | `{ok, i}` (the row read again; refused when the name exists) |
 | `/act/duplicate?i=` | `{ok, i}`: "<name> Kopie.<ext>" next to it |
 | `/act/trash?i=` | `{ok}`: into the system Trash (Mac), `DocumentsContract.deleteDocument` (Android, asks nothing: the bar asked) |

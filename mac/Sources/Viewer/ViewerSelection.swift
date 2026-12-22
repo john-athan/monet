@@ -10,6 +10,14 @@ enum ViewerSelection {
     /// The row for `text`; nil for nothing but blanks. What is older than a day is thrown away on the way.
     static func row(for text: String, in root: URL = root, now: Date = Date()) throws -> ViewerRow? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        // programs hand over old Mac and Windows line ends as well
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let file = try place(Data(lines.utf8), name: name, in: root, now: now)
+        return ViewerRow.item(file).map { ViewerRow(items: [$0], start: 0, folder: nil) }
+    }
+
+    /// A temporary file in a folder of its own: a selection, or an attachment that is opened.
+    static func place(_ data: Data, name: String, in root: URL = root, now: Date = Date()) throws -> URL {
         let fm = FileManager.default
         for old in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
             let made = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
@@ -18,9 +26,8 @@ enum ViewerSelection {
         let dir = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let file = dir.appendingPathComponent(name)
-        // programs hand over old Mac and Windows line ends as well
-        try Data(text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").utf8).write(to: file)
-        return ViewerRow.item(file).map { ViewerRow(items: [$0], start: 0, folder: nil) }
+        try data.write(to: file)
+        return file
     }
 
     static func owns(_ url: URL, root: URL = root) -> Bool {

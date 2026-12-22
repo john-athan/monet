@@ -89,6 +89,8 @@ final class ViewerRouter: @unchecked Sendable {
     let page: () -> Data?
     /// Called after an edit changed the row (the window follows it with its title). Set once, before the first request.
     nonisolated(unsafe) var onChange: (@Sendable () -> Void)?
+    /// Called with a temporary file the page wants to see in a window of its own (an attachment). Set once, like onChange.
+    nonisolated(unsafe) var onOpen: (@Sendable (URL) -> Void)?
 
     /// The row as it is now: edits replace it.
     var row: ViewerRow { lock.lock(); defer { lock.unlock() }; return current }
@@ -197,6 +199,13 @@ final class ViewerRouter: @unchecked Sendable {
         editLock.lock(); defer { editLock.unlock() }
         do {
             let copy = q["copy"]
+            if q["open"] == "1" {
+                guard let copy, ViewerEdit.validName(copy) else { throw ViewerEdit.Failure(message: "Diesen Namen gibt es nicht.") }
+                let file = try ViewerSelection.place(body, name: copy)
+                ViewerEdit.keepQuarantine(from: it.url, to: file)
+                onOpen?(file)
+                return ["ok": true, "name": copy]
+            }
             let out = try ViewerEdit.write(url: it.url, size: size, mtime: mtime, body: body, copy: copy, folder: ViewerSelection.saveFolder(for: it.url))
             return finish(copy == nil ? .refreshed(out) : .added(out, after: it.url), target: out) {
                 ["name": $0.name, "size": $0.size, "mtime": $0.mtimeMs]
@@ -221,7 +230,7 @@ final class ViewerRouter: @unchecked Sendable {
                 return r
             default:
                 guard let p = ViewerImageSave.Params.parse(q) else { return ["ok": false, "message": "Diese Werte gehen nicht."] }
-                let out = try ViewerImageSave.run(url: it.url, params: p)
+                let out = try ViewerImageSave.run(url: it.url, params: p, folder: ViewerSelection.saveFolder(for: it.url))
                 let same = ViewerRow.path(out) == ViewerRow.path(it.url)
                 return finish(same ? .refreshed(out) : .added(out, after: it.url), target: out)
             }

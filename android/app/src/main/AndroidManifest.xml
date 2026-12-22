@@ -124,6 +124,15 @@
             </intent-filter>
         </activity>
 
+        <!-- "In anderer App öffnen" for a selected text or an attachment: only the one file, only while it is asked for. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.auswahl"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/auswahl_paths" />
+        </provider>
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

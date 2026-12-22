@@ -65,7 +65,7 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
         var size = CGSize(width: 1100, height: 760)
         var style = "monet"
         var logActions = false
-        /// The row is a text selected elsewhere: the page works out what it is.
+        /// The row is a temporary file: a text selected elsewhere (the page works out what it is) or an attachment.
         var selection = false
     }
 
@@ -77,13 +77,14 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
     private let container = ViewerContainer()
     private let ql: QLPreviewView
     private let handler: ViewerSchemeHandler
-    private let options: Options
+    let options: Options
     private let api: () -> Api?
     private var keyMonitor: Any?
     private var current: Int
     private var panelIndex: Int
     var onReady: (() -> Void)?
     var onClose: ((ViewerWindow) -> Void)?
+    var onOpen: ((ViewerWindow, URL) -> Void)?
     private(set) var isReady = false
 
     init(row: ViewerRow, options: Options, api: @escaping () -> Api?) {
@@ -114,6 +115,7 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
         super.init()
         services.handler = self
         router.onChange = { [weak self] in DispatchQueue.main.async { self?.rowChanged() } }
+        router.onOpen = { [weak self] u in DispatchQueue.main.async { if let self { self.onOpen?(self, u) } } }
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.title = row.items[row.start].name
@@ -337,11 +339,21 @@ final class ViewerHost: NSObject {
         return open(row: row, options: o)
     }
 
+    /// An attachment of the mail in `parent`, in a window of its own a little below it: closing it leads back to the mail.
+    private func open(attachment file: URL, from parent: ViewerWindow) {
+        guard let item = ViewerRow.item(file) else { return }
+        var o = parent.options; o.selection = true
+        guard let w = open(row: ViewerRow(items: [item], start: 0, folder: nil), options: o), !o.offscreen else { return }
+        let f = parent.window.frame
+        if !parent.window.styleMask.contains(.fullScreen) { w.window.setFrame(f.offsetBy(dx: 28, dy: -28), display: true) }
+    }
+
     private func open(row: ViewerRow, options: ViewerWindow.Options?) -> ViewerWindow? {
         var o = options ?? ViewerWindow.Options()
         if options == nil { o.style = env.style() }
         let w = ViewerWindow(row: row, options: o, api: env.api)
         w.onClose = { [weak self] w in self?.closed(w) }
+        w.onOpen = { [weak self] w, file in self?.open(attachment: file, from: w) }
         windows.append(w)
         if managesApp && !o.offscreen {
             NSApp.setActivationPolicy(.regular)

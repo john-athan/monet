@@ -112,6 +112,7 @@ Bun.serve({
       const copy = u.searchParams.get("copy");
       if (!copy && (String(st.size) !== u.searchParams.get("size") || String(Math.round(st.mtimeMs)) !== u.searchParams.get("mtime")))
         return json({ ok: false, conflict: true, message: "Die Datei wurde inzwischen geändert." });
+      if (u.searchParams.get("open")) return json({ ok: true, name: copy }); // the apps open a window; there is none here
       let target = file;
       if (copy) { target = join(dirname(file), freeName(dirname(file), basename(copy))); addToSet(target); }
       atomicWrite(target, body);

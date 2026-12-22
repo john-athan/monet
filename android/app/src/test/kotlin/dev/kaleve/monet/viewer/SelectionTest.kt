@@ -18,6 +18,12 @@ class SelectionTest {
         assertFalse(a.parentFile == b.parentFile)
     }
 
+    @Test fun anAttachmentIsOursAndAPathOutIsNot() {
+        val a = Selection.place(tmp.root, "Plan.xlsx")!!
+        assertEquals(true, Selection.owns(a, tmp.root))
+        assertFalse(Selection.owns(java.io.File(a.parentFile, "../../x"), tmp.root))
+    }
+
     @Test fun blanksAreNoSelection() { assertNull(Selection.write(" \n", tmp.root)); assertNull(Selection.write(null, tmp.root)) }
 
     @Test fun yesterdaysIsGone() {

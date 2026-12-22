@@ -134,7 +134,7 @@ enum ViewerImageSave {
 
     /// Does the whole save. Returns the file that was written: the original, or the copy.
     @discardableResult
-    static func run(url: URL, params p: Params, writable: Set<String> = systemWritableTypes) throws -> URL {
+    static func run(url: URL, params p: Params, folder: URL? = nil, writable: Set<String> = systemWritableTypes) throws -> URL {
         let fail = ViewerEdit.Failure(message: "Das Bild lässt sich nicht sichern.")
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(src) > 0,
               let cg = decode(src) else { throw ViewerEdit.Failure(message: "Das System kann dieses Bild nicht lesen.") }
@@ -144,10 +144,10 @@ enum ViewerImageSave {
         let sameFormat = writable.contains(sourceType)
         let alpha = hasAlpha(img)
         let type: String = sameFormat ? sourceType : (alpha ? UTType.png : UTType.jpeg).identifier
-        let dir = url.deletingLastPathComponent()
+        let dir = folder ?? url.deletingLastPathComponent()
         let fm = FileManager.default
         guard fm.isWritableFile(atPath: dir.path) else { throw ViewerEdit.Failure(message: "In diesen Ordner lässt sich nichts schreiben.") }
-        let replaceOriginal = sameFormat && !p.copy
+        let replaceOriginal = sameFormat && !p.copy && folder == nil
         if replaceOriginal, !fm.isWritableFile(atPath: url.path) { throw ViewerEdit.Failure(message: "Diese Datei lässt sich nicht überschreiben.") }
 
         let temp = dir.appendingPathComponent(".monet-\(UUID().uuidString).tmp")
@@ -160,7 +160,8 @@ enum ViewerImageSave {
         do {
             if replaceOriginal { try ViewerEdit.replace(url, with: temp); return url }
             let name: String
-            if sameFormat { name = ViewerEdit.duplicateName(url.lastPathComponent, exists: { fm.fileExists(atPath: dir.appendingPathComponent($0).path) }) }
+            if sameFormat, folder != nil { name = url.lastPathComponent }
+            else if sameFormat { name = ViewerEdit.duplicateName(url.lastPathComponent, exists: { fm.fileExists(atPath: dir.appendingPathComponent($0).path) }) }
             else { name = "\(ViewerEdit.split(url.lastPathComponent).stem).\(alpha ? "png" : "jpg")" }
             return try ViewerEdit.place(temp: temp, name: name, in: dir)
         } catch let f as ViewerEdit.Failure { throw f } catch { throw fail }

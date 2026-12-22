@@ -11,6 +11,9 @@ const web = platform === "web";
 /** Where the web viewer goes when it closes: a path of this site, never another one. */
 const back = (() => { const b = params.get("back") ?? ""; return /^\/(?![\/\\])[^\s]*$/.test(b) ? b : "/"; })();
 
+/** URLSearchParams writes a space as "+", which the native sides read as a plus: "Plan 2.txt" would be saved as "Plan+2.txt". */
+export const query = (q: URLSearchParams) => q.toString().replace(/\+/g, "%20");
+
 export interface ActResult { ok: boolean; message?: string; url?: string; [k: string]: unknown }
 
 export async function getRow(): Promise<Row> {
@@ -41,7 +44,7 @@ export async function act(name: string, args: Record<string, string | number> = 
   if (web && name === "close") { location.assign(back); return { ok: true }; }
   try {
     // on the web an action changes the server's files, so it is a POST (the server refuses a state change by GET)
-    const r = await fetch(`${base}/act/${name}?${q}`, { method: web ? "POST" : "GET", cache: "no-store" });
+    const r = await fetch(`${base}/act/${name}?${query(q)}`, { method: web ? "POST" : "GET", cache: "no-store" });
     return await r.json();
   } catch { return { ok: false }; }
 }
@@ -53,6 +56,7 @@ interface AndroidWriter {
   writeBegin(i: number, size: number, mtime: number, copy: string): string;
   writeChunk(token: string, base64: string): boolean;
   writeCommit(token: string): string;
+  writeOpen(token: string): string;
 }
 
 function b64(b: Uint8Array): string {
@@ -61,9 +65,12 @@ function b64(b: Uint8Array): string {
   return btoa(s);
 }
 
+/** An attachment of `item`, shown in a viewer of its own from a temporary file; nothing lands next to `item`. */
+export const openBytes = (item: FileRef, bytes: Uint8Array, name: string) => writeFile(item, bytes, { copy: name, open: true });
+
 /** The new bytes replace the file, or become a sibling named `copy`. One call for every format and platform. */
-export async function writeFile(item: FileRef, bytes: Uint8Array, mode: { replace: true } | { copy: string }): Promise<SaveResult> {
-  const copy = "copy" in mode ? mode.copy : "";
+export async function writeFile(item: FileRef, bytes: Uint8Array, mode: { replace: true } | { copy: string; open?: boolean }): Promise<SaveResult> {
+  const copy = "copy" in mode ? mode.copy : "", open = "copy" in mode && !!mode.open;
   const aw = (globalThis as any).monetAndroid as AndroidWriter | undefined;
   try {
     let r: SaveResult;
@@ -72,11 +79,12 @@ export async function writeFile(item: FileRef, bytes: Uint8Array, mode: { replac
       const tok = aw.writeBegin(item.i, item.size, item.mtime, copy);
       if (!tok) return { ok: false, message: "Das ließ sich nicht schreiben." };
       for (let p = 0; p < bytes.length; p += 1 << 20) if (!aw.writeChunk(tok, b64(bytes.subarray(p, p + (1 << 20))))) return { ok: false, message: "Das ließ sich nicht schreiben." };
-      r = JSON.parse(aw.writeCommit(tok));
+      r = JSON.parse(open ? aw.writeOpen(tok) : aw.writeCommit(tok));
     } else {
       const q = new URLSearchParams({ size: String(item.size), mtime: String(item.mtime) });
       if (copy) q.set("copy", copy);
-      const res = await fetch(`${base}/w/${item.i}?${q}`, { method: "POST", body: bytes, cache: "no-store" });
+      if (open) q.set("open", "1");
+      const res = await fetch(`${base}/w/${item.i}?${query(q)}`, { method: "POST", body: bytes, cache: "no-store" });
       r = await res.json();
     }
     if (!r.ok && r.conflict && !r.message) r.message = "Die Datei wurde inzwischen geändert.";

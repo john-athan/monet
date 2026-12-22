@@ -17,6 +17,9 @@ const CSS = `
 .mail dt{color:var(--muted)}.mail dd{margin:0;overflow-wrap:anywhere}
 .mail .ma{color:var(--muted)}
 .mail .atts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0;padding:0;list-style:none}
+.mail .atts li{display:flex;max-width:100%}
+.mail .atts button+button{flex:none;align-items:center;margin-left:-1px;padding:7px 10px;color:var(--muted);border-radius:0 10px 10px 0}
+.mail .atts button:not(:only-child):first-child{border-radius:10px 0 0 10px}
 .mail .atts button{display:flex;align-items:baseline;gap:8px;max-width:100%;padding:7px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
 .mail .atts button:hover{background:var(--surface-2)}
 :is(:root[data-theme=ernst],:root[data-theme=magritte]) .mail :is(.atts button,.paper){border-radius:0}
@@ -76,8 +79,8 @@ export interface MailEl {
   destroy(): void;
 }
 
-/** `save` gets an attachment that was pressed; `home` takes the focus back when a click put it into a frame. */
-export function mailEl(mail: Mail, o: { save(name: string, bytes: Uint8Array): void; home?: () => HTMLElement | null }): MailEl {
+/** `open` gets an attachment that was pressed, `save` one whose arrow was (without `open`, pressing it saves it too); `home` takes the focus back when a click put it into a frame. */
+export function mailEl(mail: Mail, o: { save(name: string, bytes: Uint8Array): void; open?(name: string, bytes: Uint8Array): void; home?: () => HTMLElement | null }): MailEl {
   const urls: string[] = [], frames: HTMLIFrameElement[] = [], waits: Promise<void>[] = [], stops: (() => void)[] = [];
   const url = (b: Blob) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
 
@@ -96,7 +99,8 @@ export function mailEl(mail: Mail, o: { save(name: string, bytes: Uint8Array): v
       ...line("Von", people(m.from ? [m.from] : [])), ...line("An", people(m.to)), ...line("Kopie", people(m.cc)), ...line("Blindkopie", people(m.bcc)),
       ...line("Datum", m.date ? [document.createTextNode(mailWhen(m.date))] : [])));
     if (list.length) el.append(h("ul", { class: "atts", "aria-label": "Anhänge" }, ...list.map(a => h("li", null,
-      h("button", { type: "button", title: "Anhang sichern", onclick: () => o.save(safeName(a.name), a.bytes!()) }, h("span", { class: "an" }, a.name), h("span", { class: "as" }, fileSize(a.size)))))));
+      h("button", { type: "button", title: o.open ? "Anhang öffnen" : "Anhang sichern", onclick: () => (o.open ?? o.save)(safeName(a.name), a.bytes!()) }, h("span", { class: "an" }, a.name), h("span", { class: "as" }, fileSize(a.size))),
+      o.open ? h("button", { type: "button", title: "Anhang sichern", "aria-label": `${a.name} sichern`, onclick: () => o.save(safeName(a.name), a.bytes!()) }, "↓") : null))));
     const b = h("div", { class: "mb" });
     if (body) {
       if (body.remote) b.append(h("p", { class: "hint" }, remoteHint(body.remote)));

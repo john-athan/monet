@@ -102,3 +102,9 @@ test("a name to save under has no path and is not hidden", () => {
   expect(safeName("../../.ssh/id")).toBe("-..-.ssh-id"); expect(safeName(".profile")).toBe("profile"); expect(safeName("a\u202Efdp.exe")).toBe("afdp.exe"); expect(safeName("...")).toBe("Anhang");
   expect(safeName("x".repeat(300) + ".pdf")).toHaveLength(150); expect(safeName("x".repeat(300) + ".pdf")).toEndWith(".pdf");
 });
+
+test("a name in a query keeps its spaces and its plus for a reader that only knows %XX", async () => {
+  const { query } = await import("../viewer/ui/bridge");
+  const q = query(new URLSearchParams({ copy: "Plan für A+B 2.txt" }));
+  expect(q).not.toContain("+"); expect(decodeURIComponent(q)).toBe("copy=Plan für A+B 2.txt");
+});

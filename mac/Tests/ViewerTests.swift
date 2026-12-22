@@ -61,6 +61,17 @@ func runViewerTests() {
         Check.equal(try? String(contentsOf: file, encoding: .utf8), "<p>Grüße</p>\nx", "UTF-8, unix line ends")
         Check.equal(ViewerSelection.owns(file, root: root), true, "ours"); Check.equal(ViewerSelection.owns(root.appendingPathExtension("x"), root: root), false, "a neighbour is not")
         Check.equal((try? ViewerSelection.row(for: " \n", in: root)) == nil, true, "blanks are no selection")
+        // an attachment: placed among the selections, opened, and nothing new in the row
+        let router = ViewerRouter(row: row!, services: FakeViewerServices(), page: { nil })
+        nonisolated(unsafe) var opened: [URL] = []
+        router.onOpen = { opened.append($0) }
+        let ans = syncRun { await router.respond(path: "/w/0", query: "size=0&mtime=0&copy=Plan.csv&open=1", method: "POST", body: Data("a;b".utf8)) }
+        Check.that(String(decoding: ans.body, as: UTF8.self).contains("\"ok\":true"), "an attachment opens")
+        Check.equal(opened.map(\.lastPathComponent), ["Plan.csv"], "as a file of its own"); Check.equal(router.row.items.count, 1, "not in the row")
+        Check.equal(opened.first.map { ViewerSelection.owns($0) }, true, "in the temporary folder"); Check.equal(opened.first.flatMap { try? Data(contentsOf: $0) }, Data("a;b".utf8), "with its bytes")
+        if let u = opened.first { try? fm.removeItem(at: u.deletingLastPathComponent()) }
+        _ = syncRun { await router.respond(path: "/w/0", query: "size=0&mtime=0&copy=..%2Fx&open=1", method: "POST", body: Data()) }
+        Check.equal(opened.count, 1, "a path is no name")
         // saved elsewhere, with the mark of a download on it
         let out = root.appendingPathComponent("out"); try? fm.createDirectory(at: out, withIntermediateDirectories: true)
         setxattr(file.path, "com.apple.quarantine", "0081;0;x;", 9, 0, 0)
