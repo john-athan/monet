@@ -5,6 +5,10 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Fixed
+- Excel files in the viewer: hidden rows and columns no longer paint their text over their neighbours, wrapped text in
+  a low row is not cut off at the bottom, and frozen columns have the same text size as the rest.
+
 ## [0.4.1] - 2026-12-22
 
 ### Changed

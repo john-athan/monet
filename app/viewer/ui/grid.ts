@@ -1,7 +1,7 @@
 // Sheets and csv: one canvas that draws only the visible cells. A scroll container with a spacer gives the browser's
 // own scrolling (wheel, trackpad, touch momentum); the canvas sticks to the corner and is redrawn on every scroll.
 import type { Cell, CellStyle, Sheet } from "../types";
-import { Axis, colName, hit, reveal, scrollScale, visible, MAXPX, type Layout } from "./gridmath";
+import { firstLine, Axis, colName, hit, reveal, scrollScale, visible, MAXPX, type Layout } from "./gridmath";
 import { h, errorBox } from "./dom";
 import { findBar } from "./find";
 import { tokens } from "./look";
@@ -119,7 +119,8 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
     font(st);
     g.fillStyle = textColor(st);
     const align = st?.align ?? (cell.n !== undefined ? "right" : "left");
-    if (st?.wrap) {
+    // one line that fits is drawn like any other cell, unclipped: a low row would cut the tails off its letters
+    if (st?.wrap && (v.includes("\n") || g.measureText(v).width > w - PAD * 2)) {
       g.save(); g.beginPath(); g.rect(x, y, w - 1, hh - 1); g.clip();
       const lines: string[] = [];
       for (const para of v.split("\n")) {
@@ -130,10 +131,10 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
         }
         lines.push(line);
       }
-      const lh = FS + 3, top = y + Math.max(3, (hh - lines.length * lh) / 2);
-      g.textBaseline = "top"; g.textAlign = align === "center" ? "center" : align === "right" ? "right" : "left";
+      const lh = FS + 3, first = y + firstLine(hh, lines.length, lh);
+      g.textBaseline = "middle"; g.textAlign = align === "center" ? "center" : align === "right" ? "right" : "left";
       const tx = align === "center" ? x + w / 2 : align === "right" ? x + w - PAD : x + PAD;
-      lines.slice(0, Math.max(1, Math.floor(hh / lh))).forEach((ln, i) => g.fillText(ln, tx, top + i * lh));
+      lines.slice(0, Math.max(1, Math.floor(hh / lh))).forEach((ln, i) => g.fillText(ln, tx, first + i * lh));
       g.restore();
       return;
     }
@@ -154,6 +155,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
   }
 
   function box(cell: Cell | null, r: number, c: number, x: number, y: number, w: number, hh: number, right: number) {
+    if (w < 2 || hh < 2) return; // hidden: a row or column of no size has nothing to show
     const st = cell?.s !== undefined ? sheet!.styles[cell.s] : undefined;
     if (st?.fill) { g.fillStyle = st.fill; g.fillRect(x, y, w - 1, hh - 1); }
     if (cell && query && cell.v.toLowerCase().includes(query)) { g.fillStyle = pal.sun; g.globalAlpha = 0.35; g.fillRect(x, y, w - 1, hh - 1); g.globalAlpha = 1; }
@@ -188,6 +190,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
     for (const m of sheet!.merges) {
       if (m.r1 < r0 || m.r0 >= r1 || m.c1 < c0 || m.c0 >= c1) continue;
       const x = X(m.c0), y = Y(m.r0), w = cols.start(m.c1 + 1) - cols.start(m.c0), hh = rows.start(m.r1 + 1) - rows.start(m.r0);
+      if (w < 2 || hh < 2) continue;
       g.fillStyle = pal.surface; g.fillRect(x, y, w, hh);
       g.fillStyle = pal.rule; g.fillRect(x + w - 1, y, 1, hh); g.fillRect(x, y + hh - 1, w, 1);
       box(sheet!.cell(m.r0, m.c0), m.r0, m.c0, x, y, w, hh, x + w);
@@ -201,7 +204,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
       const mm = mergeAnchor.get(sel.r * K + sel.c), cw2 = (mm ? cols.start(mm.c1 + 1) : cols.start(sel.c + 1)) - cols.start(sel.c), ch2 = (mm ? rows.start(mm.r1 + 1) : rows.start(sel.r + 1)) - rows.start(sel.r);
       g.lineWidth = 2; g.strokeRect(X(sel.c) + 1, Y(sel.r) + 1, cw2 - 2, ch2 - 2);
     }
-    g.restore();
+    g.restore(); lastFont = ""; // restore brings the font from before back as well
   }
 
   function heads(r0: number, r1: number, c0: number, c1: number, ox: number, oy: number, vw: number, vh: number) {
@@ -213,6 +216,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
       g.save(); g.beginPath(); g.rect(clipX, 0, clipW, L.headH); g.clip();
       for (let c = from; c < to; c++) {
         const x = L.headW + cols.start(c) - ox2, w = cols.size(c), on = sel && c >= sc0 && c <= sc1;
+        if (w < 2) continue;
         g.fillStyle = on ? pal["surface-3"] : pal["surface-2"]; g.fillRect(x, 0, w - 1, L.headH - 1);
         g.fillStyle = on ? pal.ink : pal.muted; g.fillText(colName(c), x + w / 2, L.headH / 2 + 0.5);
       }
@@ -225,6 +229,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
       g.save(); g.beginPath(); g.rect(0, clipY, L.headW, clipH); g.clip();
       for (let r = from; r < to; r++) {
         const y = L.headH + rows.start(r) - oy2, hh = rows.size(r), on = sel && r >= sr0 && r <= sr1;
+        if (hh < 2) continue;
         g.fillStyle = on ? pal["surface-3"] : pal["surface-2"]; g.fillRect(0, y, L.headW - 1, hh - 1);
         g.fillStyle = on ? pal.ink : pal.muted; g.fillText(String(r + 1), L.headW / 2, y + hh / 2 + 0.5);
       }

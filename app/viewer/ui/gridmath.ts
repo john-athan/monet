@@ -94,3 +94,7 @@ export function stripRange(left: number, width: number, n: number, tileW: number
   const first = Math.min(n, Math.max(0, Math.floor(left / tileW) - over)), last = Math.min(n, Math.ceil((left + width) / tileW) + over);
   return [first, Math.max(first, last)];
 }
+
+/** The middle of the first of `n` lines in a row `h` high: all of them centred, or from the top when they do not fit.
+ *  One line sits where an unwrapped cell draws its own (h / 2 + 0.5), so neighbours share a line. */
+export const firstLine = (h: number, n: number, lh: number) => (n < 2 ? h / 2 + 0.5 : Math.max(0, (h - n * lh) / 2) + lh / 2 + 0.5);
