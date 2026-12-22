@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Added
 - Mails open in the viewer and in the Ablage: Outlook's .msg and .oft, .eml and Apple Mail's .emlx, with sender,
   recipients, attachments to save and mails inside mails. Pictures from the net are not loaded. In the Ablage their
