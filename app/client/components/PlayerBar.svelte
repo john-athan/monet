@@ -28,16 +28,16 @@
       <span class="s">{player.error || sub || "Audio"}</span>
     </div>
     <div class="keys">
-      <button type="button" aria-label="Zurück" disabled={player.index <= 0 && player.pos < 1} onclick={prev}><Icon name="vorher" size={20} /></button>
-      <button type="button" class="pp" aria-label={player.playing ? "Pause" : "Abspielen"} onclick={toggle}><Icon name={player.playing ? "pause" : "play"} size={22} /></button>
-      <button type="button" aria-label="Weiter" disabled={player.index >= player.queue.length - 1} onclick={next}><Icon name="weiter" size={20} /></button>
+      <button type="button" aria-label="Zurück" title="Zurück" disabled={player.index <= 0 && player.pos < 1} onclick={prev}><Icon name="vorher" size={20} /></button>
+      <button type="button" class="pp" aria-label={player.playing ? "Pause" : "Abspielen"} title={player.playing ? "Pause" : "Abspielen"} onclick={toggle}><Icon name={player.playing ? "pause" : "play"} size={22} /></button>
+      <button type="button" aria-label="Weiter" title="Weiter" disabled={player.index >= player.queue.length - 1} onclick={next}><Icon name="weiter" size={20} /></button>
     </div>
     <div class="seek tnum">
       <span class="tm" aria-hidden="true">{t(player.pos)}</span>
       <input type="range" min="0" max={Math.max(1, Math.round(player.dur))} step="1" value={Math.min(player.pos, player.dur || player.pos)} aria-label="Position" aria-valuetext="{t(player.pos)} von {t(player.dur)}" disabled={!player.dur} oninput={e => seek(Number(e.currentTarget.value))} />
       <span class="tm" aria-hidden="true">{t(player.dur)}</span>
     </div>
-    <button type="button" class="x" aria-label="Player schließen" onclick={close}><Icon name="x" size={18} sw={2} /></button>
+    <button type="button" class="x" aria-label="Player schließen" title="Player schließen" onclick={close}><Icon name="x" size={18} sw={2} /></button>
   </section>
 {/if}
 <style>

@@ -178,9 +178,9 @@
 </script>
 
 {#snippet orbs()}
-  {#if mine}<button type="button" class="orb" aria-label={fav ? "Favorit entfernen" : "Als Favorit markieren"} aria-pressed={fav} onclick={toggleFav}><Icon name="herz" size={21} sw={1.9} /></button>{/if}
-  <button type="button" class="orb" aria-label="Teilen" onclick={() => share([id])}><Icon name="teilen" size={21} sw={1.9} /></button>
-  <button type="button" class="orb" aria-label="Weitere Aktionen" onclick={() => (more = true)}><Icon name="mehr" size={21} /></button>
+  {#if mine}<button type="button" class="orb" aria-label={fav ? "Favorit entfernen" : "Als Favorit markieren"} title={fav ? "Favorit entfernen" : "Als Favorit markieren"} aria-pressed={fav} onclick={toggleFav}><Icon name="herz" size={21} sw={1.9} /></button>{/if}
+  <button type="button" class="orb" aria-label="Teilen" title="Teilen" onclick={() => share([id])}><Icon name="teilen" size={21} sw={1.9} /></button>
+  <button type="button" class="orb" aria-label="Weitere Aktionen" title="Weitere Aktionen" onclick={() => (more = true)}><Icon name="mehr" size={21} /></button>
 {/snippet}
 
 {#snippet info()}
@@ -238,14 +238,14 @@
       <Zoom bind:this={zoomer} bind:zoomed bind:hdr bind:original bind:info={zinfo} {id} {ratio} {alt} imgW={d?.w ?? 0} faces={frames} {onface} bind:hot onswipe={dir => step(dir > 0 ? next : prev)} onoriginalfail={originalFailed} />
     {/if}
     <div class="topbar">
-      <button type="button" class="orb" aria-label="Zurück" onclick={back}><Icon name="back" size={22} sw={2} /></button>
+      <button type="button" class="orb" aria-label="Zurück" title="Zurück" onclick={back}><Icon name="back" size={22} sw={2} /></button>
       <span class="sp"></span>
       {#if original && hdr}<span class="badge" title="Das Original wird in HDR gezeigt">HDR</span>{/if}
       {#if !app.wide}{@render orbs()}{/if}
     </div>
     {#if app.wide}
-      {#if prev !== null}<button type="button" class="orb nav l" aria-label="Vorheriges Foto" onclick={() => step(prev)}><Icon name="back" size={22} sw={2} /></button>{/if}
-      {#if next !== null}<button type="button" class="orb nav r" aria-label="Nächstes Foto" onclick={() => step(next)}><Icon name="chevron" size={22} sw={2} /></button>{/if}
+      {#if prev !== null}<button type="button" class="orb nav l" aria-label="Vorheriges Foto" title="Vorheriges Foto" onclick={() => step(prev)}><Icon name="back" size={22} sw={2} /></button>{/if}
+      {#if next !== null}<button type="button" class="orb nav r" aria-label="Nächstes Foto" title="Nächstes Foto" onclick={() => step(next)}><Icon name="chevron" size={22} sw={2} /></button>{/if}
     {/if}
   </div>
   <article data-vt="sheet">

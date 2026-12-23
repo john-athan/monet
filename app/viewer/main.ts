@@ -5,6 +5,7 @@ import { act, blockCache, fileBytes, getRow, params, platform, writeFile } from 
 import { copyName } from "./edit/editor";
 import { blankFile, freshName, type BlankFormat } from "./edit/blank";
 import { h, errorBox } from "./ui/dom";
+import { iconBtn } from "./ui/icon";
 import { Entries, DOC_KINDS } from "./ui/entries";
 import { gridView } from "./ui/grid";
 import { mapKey, type Cmd } from "./ui/keys";
@@ -46,18 +47,19 @@ let keep: unknown = undefined;
 const fname = h("h1", { class: "fname" }), count = h("span", { class: "count tnum" }), folder = h("span", { class: "folder" });
 const stat = h("span", { class: "status", role: "status" });
 const acts = h("div", { class: "acts" });
-const closeBtn = h("button", { type: "button", class: "btn x", "aria-label": "Schließen", onclick: () => closeWindow() }, "×");
+const closeBtn = iconBtn("x", "Schließen", () => closeWindow(), "x");
 function closeWindow() { guard(() => { void act("close", { i: row.items[idx]?.i ?? 0, force: 1 }); }); }
 const bar = h("header", { class: "bar" }, h("div", { class: "id" }, fname, count, folder), stat, acts, closeBtn);
 const content = h("div", { class: "content" });
-const prev = h("button", { type: "button", class: "edge prev", "aria-label": "Vorherige Datei", onclick: () => step(-1) }, "‹");
-const next = h("button", { type: "button", class: "edge next", "aria-label": "Nächste Datei", onclick: () => step(1) }, "›");
+const prev = h("button", { type: "button", class: "edge prev", title: "Vorherige Datei", "aria-label": "Vorherige Datei", onclick: () => step(-1) }, "‹");
+const next = h("button", { type: "button", class: "edge next", title: "Nächste Datei", "aria-label": "Nächste Datei", onclick: () => step(1) }, "›");
 const stage = h("main", { class: "stage" }, content, prev, next);
 const strip = makeStrip([], i => goto(i));
 const app = h("div", { class: "shell" }, bar, stage, strip.el);
 if (isMac) app.classList.add("mac");
 document.body.append(app);
 
+/** Words are for answers (the prompt below); the tools of the bar are symbols. */
 const btn = (label: string, on: () => void, cls = "") => h("button", { type: "button", class: "btn " + cls, onclick: on }, label);
 function renderBar() {
   const it = row.items[idx];
@@ -79,13 +81,13 @@ function renderBar() {
     p.field?.focus();
     return;
   }
-  if (dirty) acts.append(btn("Sichern", () => { void save(false); }, "primary"));
-  if (!web) acts.append(btn("In die Ablage", askUpload));
-  if (macLike) acts.append(btn("Original", original));
-  acts.append(btn(web ? "Herunterladen" : "In anderer App öffnen", edit));
-  if (macLike) acts.append(btn("Im Finder zeigen", () => { void act("reveal", { i: it.i }); }));
-  if (row.canWiden) acts.append(btn("Ganzen Ordner zeigen", () => { void act("widen", { i: it.i }); }));
-  if (many) acts.append(btn("Lichttisch", toggleTisch));
+  if (dirty) acts.append(iconBtn("sichern", "Sichern", () => { void save(false); }, "primary"));
+  if (!web) acts.append(iconBtn("cloud", "In die Ablage", askUpload));
+  if (macLike) acts.append(iconBtn("auge", "Original", original));
+  acts.append(web ? iconBtn("herunterladen", "Herunterladen", edit) : iconBtn("extern", "In anderer App öffnen", edit));
+  if (macLike) acts.append(iconBtn("ordner-suche", "Im Finder zeigen", () => { void act("reveal", { i: it.i }); }));
+  if (row.canWiden) acts.append(iconBtn("ordner", "Ganzen Ordner zeigen", () => { void act("widen", { i: it.i }); }));
+  if (many) acts.append(iconBtn("fotos", "Lichttisch", toggleTisch));
   if (it) acts.append(moreMenu());
 }
 function ask(p: Prompt | null) { prompt = p; renderBar(); }
@@ -102,7 +104,7 @@ function moreMenu(): HTMLElement {
     item("Duplizieren", () => guard(duplicate)),
     item("In den Papierkorb", () => guard(trash)));
   void it;
-  const b = h("button", { type: "button", class: "btn more", "aria-label": "Mehr", "aria-haspopup": "menu", onclick: () => { menu.hidden = !menu.hidden; } }, "…");
+  const b = iconBtn("mehr", "Mehr", () => { menu.hidden = !menu.hidden; }, "", { "aria-haspopup": "menu" });
   addEventListener("pointerdown", e => { if (!b.parentElement?.contains(e.target as Node)) menu.hidden = true; }, { capture: true });
   return h("span", { class: "morewrap" }, b, menu);
 }

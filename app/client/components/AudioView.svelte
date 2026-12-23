@@ -38,8 +38,8 @@
     {#if detail.durationMs}<p class="du tnum">{duration(detail.durationMs)}</p>{/if}
   </div>
   <div class="acts">
-    <button type="button" class="main" onclick={() => (here ? toggle() : play([me]))}><Icon name={going ? "pause" : "play"} size={20} />{going ? "Pause" : "Abspielen"}</button>
-    {#if detail.album}<button type="button" class="sec" disabled={busy} onclick={album}>Album abspielen</button>{/if}
+    <button type="button" class="main" aria-label={going ? "Pause" : "Abspielen"} title={going ? "Pause" : "Abspielen"} onclick={() => (here ? toggle() : play([me]))}><Icon name={going ? "pause" : "play"} size={24} /></button>
+    {#if detail.album}<button type="button" class="sec" aria-label="Album abspielen" title="Album abspielen" disabled={busy} onclick={album}><Icon name="album-spielen" size={24} /></button>{/if}
   </div>
   {#if detail.transcript}<TranscriptView transcript={detail.transcript} onseek={from} {mark} />{/if}
 </div>
@@ -50,7 +50,7 @@
   h2 { font-size: 30px; line-height: 1.15; overflow-wrap: anywhere; }
   .by { font-size: 18px; } .al, .du { color: var(--muted); }
   .acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-  button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; display: inline-flex; align-items: center; gap: 9px; font: inherit; font-weight: 650; cursor: pointer; }
+  button { width: 52px; height: 52px; padding: 0; border: 0; border-radius: 26px; display: grid; place-items: center; cursor: pointer; }
   .main { background: var(--ink); color: var(--on-ink); } .main:hover { background: var(--water); }
   .sec { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--rule); } .sec:hover:not(:disabled) { background: var(--surface-2); }
   .sec:disabled { opacity: .5; }

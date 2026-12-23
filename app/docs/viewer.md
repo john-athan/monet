@@ -157,6 +157,9 @@ The row is what the viewer moves through: the folder of a single opened file (Fi
 Touch: swipe left and right on an image or a PDF; on every kind the edge buttons ‹ › and the strip.
 The strip of thumbnails sits at the bottom when the row has more than one file. No animations, no transitions.
 
+A tool in a bar is a symbol (`iconBtn` in ui/icon.ts, drawings in shared/icons.ts, shared with the web app): its name is
+the `title` and the `aria-label`. Answers to a question, menu entries and values (4:3, 2048 px) are words.
+
 Strings (German, du-form): "In die Ablage", "Original", "Bearbeiten", "Im Finder zeigen", "Lichttisch",
 "Ganzen Ordner zeigen", "Mit anderer App öffnen", "In Monet hochladen und ansehen",
 "Das zeigt Monet nicht selbst.", "Diese Datei lässt sich nicht lesen.", "Liegt jetzt in deiner Ablage.",

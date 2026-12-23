@@ -4,6 +4,7 @@
 // the save is one incremental update (edit/pdf/edits.ts).
 import type { FileRef } from "../types";
 import { h, errorBox, debounce } from "./dom";
+import { iconBtn } from "./icon";
 import { fileBytes, pdfPageUrl, writeFile } from "./bridge";
 import { dpr, pageW, pdfInfo, swipe, take } from "./media";
 import type { Ctx, View } from "./view";
@@ -254,13 +255,13 @@ export function pdfView(item: FileRef, ctx: Ctx): View {
   }
 
   /* ---------- tools ---------- */
-  const TOOLS: [Tool, string][] = [["select", "Auswählen"], ["hl", "Markieren"], ["note", "Notiz"], ["ink", "Zeichnen"], ["text", "Text"], ["sig", "Unterschrift"]];
+  const TOOLS: [Tool, string, string][] = [["select", "zeiger", "Auswählen"], ["hl", "marker", "Markieren"], ["note", "notiz", "Notiz"], ["ink", "zeichnen", "Zeichnen"], ["text", "text", "Text"], ["sig", "unterschrift", "Unterschrift"]];
   function renderBar() {
     const locked = !!doc?.encrypted;
-    const extra = tool === "sig" && !locked && localStorage.getItem(SIG_KEY) ? h("button", { type: "button", class: "btn", onclick: () => { void newSignature(); } }, "Neu zeichnen") : null;
-    bar.replaceChildren(...TOOLS.map(([t, label]) => h("button", { type: "button", class: "btn ptool", "aria-pressed": String(tool === t && !locked), onclick: () => setTool(t) }, label)),
+    const extra = tool === "sig" && !locked && localStorage.getItem(SIG_KEY) ? iconBtn("stift", "Unterschrift neu zeichnen", () => { void newSignature(); }) : null;
+    bar.replaceChildren(...TOOLS.map(([t, name, label]) => iconBtn(name, label, () => setTool(t), "ptool", { "aria-pressed": String(tool === t && !locked) })),
       h("span", { class: "psep" }),
-      h("button", { type: "button", class: "btn ptool", "aria-pressed": String(panelOpen), onclick: () => togglePanel() }, "Seiten"),
+      iconBtn("seiten", "Seiten", () => togglePanel(), "ptool", { "aria-pressed": String(panelOpen) }),
       ...(extra ? [extra] : []));
     root.className = `pdfview tool-${tool}`;
   }
@@ -393,7 +394,7 @@ export function pdfView(item: FileRef, ctx: Ctx): View {
     const n = chosen.size;
     const head = h("div", { class: "pphead" },
       h("strong", null, "Seiten"),
-      h("button", { type: "button", class: "btn", disabled: n === 0, onclick: () => { void extract(); } }, "Seiten herauslösen" + (n ? ` (${n})` : "")));
+      iconBtn("herausloesen", "Seiten herauslösen", () => { void extract(); }, "", { disabled: n === 0 }, n ? String(n) : ""));
     const list = h("ol", { class: "plist" });
     st.slots.forEach((s, i) => {
       const g = geoOf(s.orig), [W, H] = dims(g), bw = 112, bh = Math.round(bw * H / W);

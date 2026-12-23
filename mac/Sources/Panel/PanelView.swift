@@ -126,8 +126,8 @@ struct PanelView: View {
                 if !model.sources.isEmpty { palette.rule.frame(height: 1) }
                 HStack {
                     Button(action: actions.addFolder) {
-                        Text("Ordner hinzufügen").fontWeight(.semibold).foregroundStyle(palette.water)
-                    }.buttonStyle(.plain)
+                        symbol("plus", "Ordner hinzufügen").foregroundStyle(palette.water)
+                    }.buttonStyle(.plain).help("Ordner hinzufügen")
                     Spacer()
                 }
                 .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 44)
@@ -164,15 +164,24 @@ struct PanelView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: model.archive.configured ? actions.copyNow : actions.chooseArchive) {
-                Text(model.archive.configured ? (model.archive.busy ? "Kopiert" : "Jetzt kopieren") : "Ordner wählen")
-                    .fontWeight(.semibold)
-                    .padding(.horizontal, 12).frame(height: 30)
+                symbol(model.archive.configured ? (model.archive.busy ? "arrow.triangle.2.circlepath" : "doc.on.doc") : "folder", archiveAction)
                     .box(style, palette, pill: true)
-            }.buttonStyle(.plain)
+            }.buttonStyle(.plain).help(archiveAction)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .box(style, palette, fill: palette.surface)
         .contextMenu { Button("Anderen Ordner wählen") { actions.chooseArchive() } }
+    }
+
+    private var archiveAction: String {
+        model.archive.configured ? (model.archive.busy ? "Kopiert" : "Jetzt kopieren") : "Ordner wählen"
+    }
+
+    /// A button's face as a symbol; the name is for VoiceOver, and the button's `.help` shows it on hover.
+    private func symbol(_ name: String, _ label: String, side: CGFloat = 30) -> some View {
+        Image(systemName: name).font(.system(size: 13, weight: .semibold))
+            .frame(width: side, height: side).contentShape(Rectangle())
+            .accessibilityLabel(label)
     }
 
     private var archiveTitle: AttributedString {
@@ -194,10 +203,9 @@ struct PanelView: View {
                     .box(style, palette, fill: palette.ink, pill: true, inner: false)
             }.buttonStyle(.plain)
             Button(action: actions.togglePause) {
-                Text(model.paused ? "Fortsetzen" : "Pausieren").fontWeight(.semibold)
-                    .padding(.horizontal, 14).frame(height: 36)
+                symbol(model.paused ? "play.fill" : "pause.fill", model.paused ? "Fortsetzen" : "Pausieren", side: 36)
                     .box(style, palette, pill: true)
-            }.buttonStyle(.plain)
+            }.buttonStyle(.plain).help(model.paused ? "Fortsetzen" : "Pausieren")
         }
     }
 }

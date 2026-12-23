@@ -6,6 +6,7 @@ import { EditLog, type Op } from "../edit/log";
 import { DocxEdit, type Chg, type Kind, type Pos, type Rec } from "../edit/docx";
 import type { Fmt } from "../edit/docxpara";
 import { h } from "./dom";
+import { iconBtn } from "./icon";
 import type { Replacer } from "./find";
 import type { Ctx } from "./view";
 
@@ -294,8 +295,8 @@ export function editing(o: Host) {
       const id = +host.dataset.pi!, tid = tc.dataset.tid;
       const r = tc.getBoundingClientRect(), sr = scroller.getBoundingClientRect();
       pop.replaceChildren(
-        h("button", { type: "button", onclick: () => { closePop(); resolve(true, { id, tid }); } }, "Annehmen"),
-        h("button", { type: "button", onclick: () => { closePop(); resolve(false, { id, tid }); } }, "Ablehnen"));
+        iconBtn("check", "Annehmen", () => { closePop(); resolve(true, { id, tid }); }),
+        iconBtn("x", "Ablehnen", () => { closePop(); resolve(false, { id, tid }); }));
       pop.style.top = r.bottom - sr.top + scroller.scrollTop + 4 + "px"; pop.style.left = Math.max(8, r.left - sr.left) + "px";
       pop.hidden = false;
     } else closePop();
@@ -363,15 +364,16 @@ export function editing(o: Host) {
   const select = h("select", { "aria-label": "Absatzart" }, ...KINDS.map(([k, l]) => h("option", { value: k }, l))) as HTMLSelectElement;
   select.addEventListener("change", () => { setKind(select.value as Kind); focusBack(); });
   const keepFocus = (e: Event) => e.preventDefault();
+  const held = (b: HTMLButtonElement) => { b.addEventListener("mousedown", keepFocus); return b; };
+  /** B, I and U are their own symbols. */
   const btn = (label: string, aria: string, on: () => void, cls = "") => {
-    const b = h("button", { type: "button", class: cls, "aria-label": aria, "aria-pressed": "false", onclick: on }, label);
-    b.addEventListener("mousedown", keepFocus);
-    return b;
+    const b = h("button", { type: "button", class: cls, title: aria, "aria-label": aria, "aria-pressed": "false", onclick: on }, label);
+    return held(b);
   };
-  const bBul = btn("Aufzählung", "Aufzählung", () => setList("bullet")), bNum = btn("Nummerierung", "Nummerierung", () => setList("number"));
+  const bBul = held(iconBtn("liste", "Aufzählung", () => setList("bullet"), "", { "aria-pressed": "false" })), bNum = held(iconBtn("nummern", "Nummerierung", () => setList("number"), "", { "aria-pressed": "false" }));
   const bB = btn("B", "Fett", () => format("b"), "fb"), bI = btn("I", "Kursiv", () => format("i"), "fi"), bU = btn("U", "Unterstrichen", () => format("u"), "fu");
   const tcAll = h("span", { class: "wtc", hidden: true }, h("span", null, "Änderungen:"),
-    btn("Alle annehmen", "Alle annehmen", () => resolve(true)), btn("Alle ablehnen", "Alle ablehnen", () => resolve(false)));
+    held(iconBtn("check", "Alle annehmen", () => resolve(true))), held(iconBtn("x", "Alle ablehnen", () => resolve(false))));
   const bar = h("div", { class: "wbar", hidden: true }, select, bBul, bNum, h("span", { class: "wsep" }), bB, bI, bU, tcAll);
   const barWrap = h("div", { class: "wbarw" }, bar);
   scroller.prepend(barWrap);

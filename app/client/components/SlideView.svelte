@@ -70,8 +70,8 @@
   <div class="stage" role="presentation" onpointerdown={down} onpointerup={up}>
     <div class="frame"><img class="slide" src="/media/doc/{detail.id}/p/{cur}" alt="Folie {cur} von {count}" decoding="async" draggable="false" />
       {#key cur}<PageText doc={detail.id} n={cur} {ratio} marks={here} focus={focus && "page" in focus && focus.page === cur ? focus.boxes : null} />{/key}</div>
-    {#if cur > 1}<button type="button" class="nav l" aria-label="Vorherige Folie" onclick={() => show(cur - 1)}><Icon name="back" size={22} sw={2} /></button>{/if}
-    {#if cur < count}<button type="button" class="nav r" aria-label="Nächste Folie" onclick={() => show(cur + 1)}><Icon name="chevron" size={22} sw={2} /></button>{/if}
+    {#if cur > 1}<button type="button" class="nav l" aria-label="Vorherige Folie" title="Vorherige Folie" onclick={() => show(cur - 1)}><Icon name="back" size={22} sw={2} /></button>{/if}
+    {#if cur < count}<button type="button" class="nav r" aria-label="Nächste Folie" title="Nächste Folie" onclick={() => show(cur + 1)}><Icon name="chevron" size={22} sw={2} /></button>{/if}
   </div>
   <p class="where tnum" role="status">Folie {cur} von {count}</p>
   <div class="strip" bind:this={strip} {@attach thumbs} role="group" aria-label="Alle Folien">

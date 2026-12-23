@@ -3,7 +3,7 @@
 .wbar{pointer-events:auto;position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;align-items:center;flex-wrap:wrap;gap:4px;width:max-content;max-width:calc(100vw - 32px);padding:5px 6px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--shadow);font-size:13px}
 .wbar[hidden],.wtc[hidden],.tcpop[hidden]{display:none}
 .wbar select{border:1px solid var(--rule);background:var(--ground);color:inherit;border-radius:6px;padding:3px 6px;font-size:13px}
-.wbar button,.tcpop button{border:0;background:transparent;color:inherit;padding:3px 8px;font-size:13px;line-height:1.3;border-radius:6px;white-space:nowrap}
+.wbar button,.tcpop button{border:0;background:transparent;color:inherit;min-width:30px;height:30px;padding:0 6px;font-size:13px;line-height:1.3;border-radius:6px;white-space:nowrap}
 .wbar button:hover,.tcpop button:hover{background:var(--surface-2)}
 .wbar button[aria-pressed=true]{background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--rule)}
 .wbar .fb{font-weight:700}.wbar .fi{font-style:italic}.wbar .fu{text-decoration:underline}

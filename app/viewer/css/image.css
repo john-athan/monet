@@ -22,5 +22,5 @@
 .imgh.nw{left:0;top:0;cursor:nwse-resize}.imgh.n{left:50%;top:0;cursor:ns-resize}.imgh.ne{left:100%;top:0;cursor:nesw-resize}
 .imgh.e{left:100%;top:50%;cursor:ew-resize}.imgh.se{left:100%;top:100%;cursor:nwse-resize}.imgh.s{left:50%;top:100%;cursor:ns-resize}
 .imgh.sw{left:0;top:100%;cursor:nesw-resize}.imgh.w{left:0;top:50%;cursor:ew-resize}
-.imgtools .btn.on,.imgsub .btn.on,.imgsub .btn.primary,.imgopen:hover{color:var(--stage)}
+.imgtools .btn.on,.imgsub .btn.on,.imgsub .btn.primary{color:var(--stage)}
 .imgsub .btn.primary{background:var(--ink);border-color:var(--ink)}

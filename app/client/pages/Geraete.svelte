@@ -94,8 +94,8 @@
 
     <div class="cols">
       <section aria-label="Geräte" class="col a">
-        <div class="hh"><h2 class="h">Geräte</h2><button type="button" class="ghost" disabled={pairingBusy} onclick={() => newPair()}>Gerät verbinden</button></div>
-        <div class="hh"><span class="m">Lilt darf deine Bibliothek durchsuchen, Texte lesen und Vorschaubilder abrufen.</span><button type="button" class="ghost" disabled={pairingBusy} onclick={() => newPair(true)}>Lilt verbinden</button></div>
+        <div class="hh"><h2 class="h">Geräte</h2><button type="button" class="ghost ic1" aria-label="Gerät verbinden" title="Gerät verbinden" disabled={pairingBusy} onclick={() => newPair()}><Icon name="plus" size={20} sw={1.9} /></button></div>
+        <div class="hh"><span class="m">Lilt darf deine Bibliothek durchsuchen, Texte lesen und Vorschaubilder abrufen.</span><button type="button" class="ghost ic1" aria-label="Lilt verbinden" title="Lilt verbinden" disabled={pairingBusy} onclick={() => newPair(true)}><Icon name="verbinden" size={20} sw={1.9} /></button></div>
         {#if pair}
           <div class="pair" role="status">
             {#if left > 0}
@@ -121,12 +121,12 @@
                 <span class="d">{d.scopes.includes("lilt") ? "Lilt liest deine eigene Bibliothek." : d.uploads ? `${count(d.uploads, "Datei", "Dateien")} hochgeladen.` : "Hat noch nichts hochgeladen."}</span>
                 <span class="roles">{#each roles(d) as r}<span>{r}</span>{/each}</span>
               </span>
-              {#if asking === `d${d.id}`}<button type="button" class="danger" onclick={() => remove("devices", d.id)}>Wirklich entfernen</button>{:else}<button type="button" class="quiet" onclick={() => ask(`d${d.id}`)} aria-label="{d.name} entfernen">Entfernen</button>{/if}
+              {#if asking === `d${d.id}`}<button type="button" class="danger" onclick={() => remove("devices", d.id)}>Wirklich entfernen</button>{:else}<button type="button" class="quiet ic1" onclick={() => ask(`d${d.id}`)} aria-label="{d.name} entfernen" title="Entfernen"><Icon name="papierkorb" size={20} /></button>{/if}
             </div>
           {:else}<p class="m pad">Noch kein Gerät verbunden. Tippe auf „Gerät verbinden“.</p>{/each}
           <div class="dev">
             <span class="ic"><Icon name="tablet" size={20} /></span>
-            <span class="tx"><span class="nm"><b>Dieser Browser</b></span><span class="d">Zum Ansehen und Importieren. Die Suche läuft auf dem Server.</span><span class="roles"><button type="button" class="chipb" onclick={() => (importing = true)}>Fotos importieren</button>{#if android}<a class="chipb" href={backupLink}>Sicherung auf diesem Telefon</a>{/if}</span></span>
+            <span class="tx"><span class="nm"><b>Dieser Browser</b></span><span class="d">Zum Ansehen und Importieren. Die Suche läuft auf dem Server.</span><span class="roles"><button type="button" class="chipb" aria-label="Fotos importieren" title="Fotos importieren" onclick={() => (importing = true)}><Icon name="cloud" size={18} /></button>{#if android}<a class="chipb" href={backupLink}>Sicherung auf diesem Telefon</a>{/if}</span></span>
           </div>
         </div>
       </section>
@@ -157,7 +157,7 @@
             <div class="dev">
               <span class="ic"><Icon name={x.kind === "device" ? "telefon" : "laptop"} size={20} /></span>
               <span class="tx"><span class="nm"><b>{x.device ?? x.userAgent ?? "Browser"}</b>{#if x.current}<span class="tag">dieses Gerät</span>{/if}</span><span class="d tnum">Angemeldet {ago(x.createdAt)}, zuletzt aktiv {ago(x.lastSeenAt)}</span></span>
-              {#if !x.current}{#if asking === `s${x.id}`}<button type="button" class="danger" onclick={() => remove("sessions", x.id)}>Wirklich abmelden</button>{:else}<button type="button" class="quiet" onclick={() => ask(`s${x.id}`)}>Abmelden</button>{/if}{/if}
+              {#if !x.current}{#if asking === `s${x.id}`}<button type="button" class="danger" onclick={() => remove("sessions", x.id)}>Wirklich abmelden</button>{:else}<button type="button" class="quiet ic1" onclick={() => ask(`s${x.id}`)} aria-label="{x.device ?? x.userAgent ?? 'Browser'} abmelden" title="Abmelden"><Icon name="abmelden" size={20} /></button>{/if}{/if}
             </div>
           {/each}
         </div>
@@ -169,7 +169,7 @@
             <div class="dev">
               <span class="ic"><Icon name="check" size={20} /></span>
               <span class="tx"><span class="nm"><b>{c.name}</b></span><span class="d tnum">Angelegt {ago(c.createdAt)}, zuletzt benutzt {ago(c.lastUsedAt)}</span></span>
-              {#if creds.length > 1}{#if asking === `c${c.id}`}<button type="button" class="danger" onclick={() => remove("passkeys", c.id)}>Wirklich entfernen</button>{:else}<button type="button" class="quiet" onclick={() => ask(`c${c.id}`)}>Entfernen</button>{/if}{:else}<span class="m s">der letzte bleibt</span>{/if}
+              {#if creds.length > 1}{#if asking === `c${c.id}`}<button type="button" class="danger" onclick={() => remove("passkeys", c.id)}>Wirklich entfernen</button>{:else}<button type="button" class="quiet ic1" onclick={() => ask(`c${c.id}`)} aria-label="{c.name} entfernen" title="Entfernen"><Icon name="papierkorb" size={20} /></button>{/if}{:else}<span class="m s">der letzte bleibt</span>{/if}
             </div>
           {/each}
         </div>
@@ -180,7 +180,7 @@
           <div class="pair" role="status">
             <p class="m">Öffne diesen Link auf dem anderen Gerät. Er gilt eine Stunde und nur einmal und legt dort einen weiteren Passkey für dich an.</p>
             <code>{addLink.link}</code>
-            <button type="button" class="ghost" onclick={copyLink}>Link kopieren</button>
+            <button type="button" class="ghost ic1" aria-label="Link kopieren" title="Link kopieren" onclick={copyLink}><Icon name="folge" size={20} /></button>
           </div>
         {:else}
           <button type="button" class="quiet out" onclick={newAddLink}>Link für ein Gerät ohne diesen Passkey</button>
@@ -222,6 +222,7 @@
   .quiet { min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; } .quiet:hover { background: var(--surface-2); color: var(--ink); }
   .danger { min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--sun); color: var(--deep); font-weight: 700; font-size: 14px; }
   .out { align-self: flex-start; }
+  .ic1 { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
   .stage { display: flex; flex-direction: column; gap: 5px; } .sl { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; } .sl .m { white-space: nowrap; } .b { font-weight: 600; }
   .meter { position: relative; height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; display: block; } .meter span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
   .pair { padding: 18px; border-radius: 18px; background: var(--ess-soft); box-shadow: inset 0 0 0 1px var(--ess-rule); display: flex; flex-direction: column; gap: 12px; }

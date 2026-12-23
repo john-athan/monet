@@ -5,6 +5,10 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Changed
+- The buttons in the bars are symbols instead of words, in the viewer, the web app and the menu bar panel; the name is
+  the tooltip. Questions ("Änderungen sichern?"), menus and forms keep their words.
+
 ## [0.4.2] - 2026-12-22
 
 ### Fixed

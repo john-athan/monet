@@ -146,25 +146,26 @@
 
 <div class="datei" class:wide={app.wide}>
   <header>
-    <button type="button" class="ib" aria-label="Zurück" onclick={back}><Icon name="back" size={22} sw={2} /></button>
+    <button type="button" class="ib" aria-label="Zurück" title="Zurück" onclick={back}><Icon name="back" size={22} sw={2} /></button>
     <h1 title={d?.title}>{d?.title ?? ""}</h1>
     <div class="acts">
       {#if d && (textual || mail) && d.state === "ok"}
-        <button type="button" class="pill" aria-pressed={asPages} onclick={() => (asPages = !asPages)}>{asPages ? (mail ? "Als E-Mail" : "Als Text") : "Als Seiten"}</button>
+        {@const other = asPages ? (mail ? "Als E-Mail zeigen" : "Als Text zeigen") : "Als Seiten zeigen"}
+        <button type="button" class="pill ib flip" aria-label={other} title={other} onclick={() => (asPages = !asPages)}><Icon name={asPages ? (mail ? "mail" : "text") : "dokumente"} size={20} sw={1.9} /></button>
       {/if}
       {#if findable}
-        <button type="button" class="pill ib" aria-label="In der Datei suchen" aria-pressed={finding} onclick={() => (finding ? closeFind() : openFind())}><Icon name="suche" size={20} sw={1.9} /><span class="lbl">Suchen</span></button>
+        <button type="button" class="pill ib" aria-label="In der Datei suchen" title="In der Datei suchen" aria-pressed={finding} onclick={() => (finding ? closeFind() : openFind())}><Icon name="suche" size={20} sw={1.9} /></button>
       {/if}
       {#if d?.editable}
-        <a class="pill ib" href={editUrl} aria-label="Bearbeiten"><Icon name="stift" size={20} sw={1.9} /><span class="lbl">Bearbeiten</span></a>
+        <a class="pill ib" href={editUrl} aria-label="Bearbeiten" title="Bearbeiten"><Icon name="stift" size={20} sw={1.9} /></a>
       {/if}
       {#if d}
-        <a class="pill ib" href="/media/doc/{id}/o" download aria-label="Herunterladen"><Icon name="herunterladen" size={20} sw={1.9} /><span class="lbl">Herunterladen</span></a>
+        <a class="pill ib" href="/media/doc/{id}/o" download aria-label="Herunterladen" title="Herunterladen"><Icon name="herunterladen" size={20} sw={1.9} /></a>
         {#if mine}
-          <button type="button" class="pill ib" aria-label="In Ordner verschieben" onclick={() => (moving = true)}><Icon name="verschieben" size={20} sw={1.9} /><span class="lbl">In Ordner verschieben</span></button>
-          <button type="button" class="pill ib" aria-label="Löschen" onclick={remove}><Icon name="papierkorb" size={20} sw={1.9} /><span class="lbl">Löschen</span></button>
+          <button type="button" class="pill ib" aria-label="In Ordner verschieben" title="In Ordner verschieben" onclick={() => (moving = true)}><Icon name="verschieben" size={20} sw={1.9} /></button>
+          <button type="button" class="pill ib" aria-label="Löschen" title="Löschen" onclick={remove}><Icon name="papierkorb" size={20} sw={1.9} /></button>
         {/if}
-        <button type="button" class="pill ib" aria-label="Details" aria-expanded={details} aria-controls="datei-details" onclick={() => (details = !details)}><Icon name="mehr" size={20} /><span class="lbl">Details</span></button>
+        <button type="button" class="pill ib" aria-label="Details" title="Details" aria-expanded={details} aria-controls="datei-details" onclick={() => (details = !details)}><Icon name="mehr" size={20} /></button>
       {/if}
     </div>
   </header>
@@ -173,9 +174,9 @@
     <div class="find" role="search" aria-label="In der Datei suchen">
       <input bind:this={fin} type="search" bind:value={fq} onkeydown={findKey} placeholder="In der Datei suchen" aria-label="Suchbegriff" />
       <span class="cnt tnum" role="status">{!searched ? "" : total ? `${num(Math.min(at, total - 1) + 1)} von ${num(total)}${more ? "+" : ""}` : "Kein Treffer"}</span>
-      <button type="button" class="ib sm" aria-label="Voriger Treffer" disabled={!total} onclick={() => step(-1)}><Icon name="hoch" size={18} sw={2} /></button>
-      <button type="button" class="ib sm down" aria-label="Nächster Treffer" disabled={!total} onclick={() => step(1)}><Icon name="hoch" size={18} sw={2} /></button>
-      <button type="button" class="ib sm" aria-label="Suche schließen" onclick={closeFind}><Icon name="x" size={18} sw={2} /></button>
+      <button type="button" class="ib sm" aria-label="Voriger Treffer" title="Voriger Treffer" disabled={!total} onclick={() => step(-1)}><Icon name="hoch" size={18} sw={2} /></button>
+      <button type="button" class="ib sm down" aria-label="Nächster Treffer" title="Nächster Treffer" disabled={!total} onclick={() => step(1)}><Icon name="hoch" size={18} sw={2} /></button>
+      <button type="button" class="ib sm" aria-label="Suche schließen" title="Suche schließen" onclick={closeFind}><Icon name="x" size={18} sw={2} /></button>
     </div>
   {/if}
 
@@ -205,8 +206,8 @@
             <li>
               <span class="vd">{shortDate(v.savedAt)}, {clock(v.savedAt)}<span class="vs">{` · ${bytes(v.bytes)}${v.current ? " · aktuell" : ""}`}</span></span>
               {#if !v.current}
-                <a class="vb" href="/media/doc/{id}/v/{v.id}" download>Herunterladen</a>
-                {#if mine}<button type="button" class="vb" disabled={!!restoring} onclick={() => restoreVersion(v)}>{restoring === v.id ? "…" : "Wiederherstellen"}</button>{/if}
+                <a class="vb" href="/media/doc/{id}/v/{v.id}" download aria-label="Diese Version herunterladen" title="Herunterladen"><Icon name="herunterladen" size={17} /></a>
+                {#if mine}<button type="button" class="vb" aria-label="Diese Version wiederherstellen" title="Wiederherstellen" disabled={!!restoring} onclick={() => restoreVersion(v)}>{#if restoring === v.id}…{:else}<Icon name="rueckgaengig" size={17} />{/if}</button>{/if}
               {/if}
             </li>
           {/each}
@@ -269,15 +270,9 @@
   .ib, .pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
   .ib:hover, .pill:hover { background: var(--surface-2); }
   .pill[aria-expanded=true], .pill[aria-pressed=true] { background: var(--water-soft); }
-  .lbl { display: none; }
-  button.pill:not(.ib) { padding: 0 14px; background: var(--surface-2); }
-  .wide .pill.ib { padding: 0 14px; background: var(--surface-2); } .wide .pill.ib:hover, .wide button.pill:not(.ib):hover { background: var(--surface-3); }
-  .wide .lbl { display: inline; }
-  /* the actions of a narrow desktop window do not fit with their words: only the icons stay */
-  /* with a text button among them the signs need a line of their own on a phone */
-  @media (max-width: 520px) { header:has(.acts > .pill:not(.ib)) { flex-wrap: wrap; height: auto; } header:has(.acts > .pill:not(.ib)) .acts { width: 100%; justify-content: flex-end; }
-    header:has(.acts > .pill:not(.ib)) ~ .details, header:has(.acts > .pill:not(.ib)) ~ .find { top: calc(114px + env(safe-area-inset-top)); } }
-  @media (max-width: 1180px) { .wide .lbl { display: none; } .wide .pill.ib { padding: 0; min-width: 44px; } }
+  /* seven signs (with the one that turns text into pages) need a line of their own on a phone */
+  @media (max-width: 520px) { header:has(.acts > .flip) { flex-wrap: wrap; height: auto; } header:has(.acts > .flip) .acts { width: 100%; justify-content: flex-end; }
+    header:has(.acts > .flip) ~ .details, header:has(.acts > .flip) ~ .find { top: calc(114px + env(safe-area-inset-top)); } }
   .details { position: absolute; z-index: 5; top: calc(60px + env(safe-area-inset-top)); right: 10px; width: min(420px, calc(100% - 20px)); padding: 14px 18px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
   dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); row-gap: 6px; column-gap: 10px; margin: 0; font-size: 13.5px; }
   dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
@@ -285,7 +280,7 @@
   .vers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; max-height: 40vh; overflow: auto; }
   .vers li { display: flex; align-items: center; gap: 6px; min-height: 36px; }
   .vd { flex: 1; min-width: 0; } .vs { color: var(--muted); }
-  .vb { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; }
+  .vb { flex: none; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--ink); display: inline-grid; place-items: center; }
   .vb:hover { background: var(--surface-3); } .vb:disabled { opacity: .5; }
   .path :global(a) { color: var(--water); } .path :global(a:hover) { text-decoration: underline; }
   .find { position: absolute; z-index: 6; top: calc(66px + env(safe-area-inset-top)); right: 10px; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 8px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); max-width: calc(100% - 20px); }

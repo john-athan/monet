@@ -3,6 +3,7 @@
 import type { FileRef, Kind } from "../types";
 import { kindOf } from "../read/kind";
 import { h } from "./dom";
+import { icon, iconBtn } from "./icon";
 import { thumbUrl } from "./bridge";
 import { glyph } from "./glyph";
 import { stripRange } from "./gridmath";
@@ -60,16 +61,16 @@ export function makeTisch(items: FileRef[], cur: number, open: (idx: number) => 
   const chosen: number[] = [];
   let busy = false;
   const pdfs = () => chosen.map(i => items[i]).filter(it => kindOf(it.name) === "pdf");
-  const mergeBtn = h("button", { type: "button", class: "btn primary tmerge", hidden: true, onclick: async () => {
+  const mergeBtn = iconBtn("zusammen", "Zu einem PDF zusammenfügen", async () => {
     if (busy || !merge) return;
     busy = true; mergeBtn.textContent = "…";
     try { await merge(pdfs()); } finally { busy = false; update(); }
-  } }, "Zusammenfügen");
+  }, "primary tmerge", { hidden: true });
   const bar = h("div", { class: "tbar" }, mergeBtn);
   function update() {
     const n = pdfs().length;
     mergeBtn.hidden = !merge || n < 2;
-    mergeBtn.textContent = `Zusammenfügen (${n})`;
+    mergeBtn.replaceChildren(icon("zusammen"), h("span", { class: "in" }, String(n)));
     render();
   }
   function toggle(i: number) {

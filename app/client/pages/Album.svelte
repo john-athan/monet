@@ -5,6 +5,7 @@
   import { loadLists } from "../lib/stores.svelte";
   import { toast, go, viewing } from "../lib/state.svelte";
   import { count } from "../lib/format";
+  import Icon from "../components/Icon.svelte";
   import PageHead from "../components/PageHead.svelte";
   import Grid from "../components/Grid.svelte";
   import Loading from "../components/Loading.svelte";
@@ -24,7 +25,7 @@
   {#if a && viewing() == null}
     <div class="acts">
       {#if asking}<button type="button" class="btn" onclick={() => (asking = false)}>Behalten</button><button type="button" class="btn danger" disabled={busy} onclick={remove}>Wirklich löschen</button>
-      {:else}<button type="button" class="btn" onclick={() => (asking = true)}>Album löschen</button>{/if}
+      {:else}<button type="button" class="btn ic" aria-label="Album löschen" title="Album löschen" onclick={() => (asking = true)}><Icon name="papierkorb" size={20} sw={1.9} /></button>{/if}
     </div>
   {/if}
 </PageHead>
@@ -38,5 +39,6 @@
   @media (min-width: 900px) { .p :global(.back) { padding-left: 0; } }
   .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
   .btn { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--surface-2); font-weight: 650; font-size: 14px; }
+  .btn.ic { width: 44px; padding: 0; display: grid; place-items: center; } .btn.ic:hover { background: var(--surface-3); }
   .danger { background: var(--sun); color: var(--deep); font-weight: 700; }
 </style>

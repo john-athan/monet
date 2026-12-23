@@ -3,6 +3,7 @@
 // picture under CSS transforms, nothing is re-encoded until the file is saved (docs/viewer.md, "Editing", images).
 import type { FileRef } from "../types";
 import { h, errorBox } from "./dom";
+import { iconBtn } from "./icon";
 import { act, fileBytes, imageUrl, writeFile, type SaveResult } from "./bridge";
 import { dpr, screenW, swipe, take } from "./media";
 import type { Cmd } from "./keys";
@@ -152,7 +153,7 @@ export function imageView(item: FileRef, ctx: Ctx): View {
   const wrap = h("div", { class: "imgwrap" });
   const bar = h("div", { class: "imgtools", role: "toolbar", "aria-label": "Bild bearbeiten" });
   const sub = h("div", { class: "imgsub" });
-  const openBtn = h("button", { type: "button", class: "btn imgopen", hidden: "" }, "Bild bearbeiten");
+  const openBtn = iconBtn("stift", "Bild bearbeiten", () => { toggle(true); root.focus({ preventScroll: true }); }, "imgopen", { hidden: true });
   wrap.append(bar, sub, root, openBtn);
 
   const btn = (label: string, on: () => void, cls = "") => h("button", { type: "button", class: "btn " + cls, onclick: on }, label);
@@ -224,14 +225,13 @@ export function imageView(item: FileRef, ctx: Ctx): View {
     bar.hidden = !open; sub.hidden = !open || !tool;
     bar.replaceChildren(); sub.replaceChildren(); toolBtns.clear(); angleOut = angleIn = null;
     if (!open) return;
-    const t = (tl: Tool, label: string) => { const b = btn(label, () => setTool(tl)); toolBtns.set(tl, b); return b; };
-    resetBtn = btn("Zurücksetzen", () => { setTool(null); if (!isPlain(model.state)) push("Zurücksetzen", initialState()); }) as HTMLButtonElement;
+    const t = (tl: Tool, name: string, label: string) => { const b = iconBtn(name, label, () => setTool(tl)); toolBtns.set(tl, b); return b; };
+    resetBtn = iconBtn("rueckgaengig", "Zurücksetzen", () => { setTool(null); if (!isPlain(model.state)) push("Zurücksetzen", initialState()); });
     const big = shrinkChoices();
     bar.append(
-      btn("Links drehen", () => turn(270)), btn("Rechts drehen", () => turn(90)),
-      t("crop", "Zuschneiden"), t("straighten", "Begradigen"), big.length ? t("shrink", "Verkleinern") : null,
-      resetBtn, btn("×", () => toggle(false), "x"));
-    bar.lastElementChild!.setAttribute("aria-label", "Werkzeuge schließen");
+      iconBtn("drehen-links", "Links drehen", () => turn(270)), iconBtn("drehen-rechts", "Rechts drehen", () => turn(90)),
+      t("crop", "zuschneiden", "Zuschneiden"), t("straighten", "begradigen", "Begradigen"), ...(big.length ? [t("shrink", "verkleinern", "Verkleinern")] : []),
+      resetBtn, iconBtn("x", "Werkzeuge schließen", () => toggle(false), "x"));
     if (tool === "crop") {
       for (const a of ASPECTS) sub.append(btn(a, () => {
         aspect = a;
@@ -239,7 +239,7 @@ export function imageView(item: FileRef, ctx: Ctx): View {
         if (r) draft = fitCrop(draft, fractionRatio(r, L.w, L.h));
         renderBar(); redraw();
       }, a === aspect ? "on" : ""));
-      sub.append(btn("Fertig", applyCrop, "primary"));
+      sub.append(iconBtn("check", "Fertig", applyCrop, "primary"));
     } else if (tool === "straighten") {
       angleIn = h("input", { type: "range", min: "-45", max: "45", step: "0.1", value: String(model.state.angle), "aria-label": "Winkel" }) as HTMLInputElement;
       angleOut = h("span", { class: "imgval" }, fmtAngle(model.state.angle));
@@ -249,11 +249,11 @@ export function imageView(item: FileRef, ctx: Ctx): View {
         const a = Number(angleIn!.value); live = null; root.classList.remove("grid");
         if (a !== model.state.angle) push("Begradigen", { ...model.state, angle: a }, "angle"); else redraw();
       });
-      sub.append(angleIn, angleOut, btn("Fertig", () => setTool(null), "primary"));
+      sub.append(angleIn, angleOut, iconBtn("check", "Fertig", () => setTool(null), "primary"));
     } else if (tool === "shrink") {
       sub.append(h("span", { class: "imgval" }, "Längste Seite:"));
       for (const s of big) sub.append(btn(s + " px", () => push("Verkleinern", { ...model.state, max: model.state.max === s ? 0 : s }), model.state.max === s ? "on" : ""));
-      sub.append(btn("Original", () => model.state.max && push("Verkleinern", { ...model.state, max: 0 }), model.state.max ? "" : "on"), btn("Fertig", () => setTool(null), "primary"));
+      sub.append(btn("Original", () => model.state.max && push("Verkleinern", { ...model.state, max: 0 }), model.state.max ? "" : "on"), iconBtn("check", "Fertig", () => setTool(null), "primary"));
     }
     reflect();
   }
@@ -274,7 +274,6 @@ export function imageView(item: FileRef, ctx: Ctx): View {
     return longest ? SIZES.filter(s => s < longest) : SIZES;
   }
 
-  openBtn.addEventListener("click", () => { toggle(true); root.focus({ preventScroll: true }); });
   new ResizeObserver(() => { if (editing()) redraw(); }).observe(root);
 
   async function save(it: FileRef, mode: SaveMode): Promise<SaveResult> {

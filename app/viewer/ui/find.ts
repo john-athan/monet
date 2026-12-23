@@ -1,5 +1,6 @@
 // The find bar (one per view) and a finder that walks the text nodes of a rendered view.
 import { h } from "./dom";
+import { iconBtn } from "./icon";
 
 export interface FindBar { el: HTMLElement; open(): void; close(): void; isOpen(): boolean; status(s: string): void; query(): string }
 /** What a view that can change its text gives the bar: replace the current match, or all; each returns the status line. */
@@ -10,15 +11,15 @@ export function findBar(onQuery: (q: string) => string, onStep: (dir: 1 | -1) =>
   const st = h("span", { class: "fstat" });
   const el = h("div", { class: "findbar", hidden: true },
     input, st,
-    h("button", { type: "button", "aria-label": "Vorheriger Treffer", onclick: () => status(onStep(-1)) }, "↑"),
-    h("button", { type: "button", "aria-label": "Nächster Treffer", onclick: () => status(onStep(1)) }, "↓"),
-    h("button", { type: "button", "aria-label": "Schließen", onclick: () => close() }, "×"));
+    iconBtn("hoch", "Vorheriger Treffer", () => status(onStep(-1))),
+    iconBtn("hoch", "Nächster Treffer", () => status(onStep(1)), "down"),
+    iconBtn("x", "Suche schließen", () => close()));
   const status = (s: string) => { st.textContent = s; };
   // "Ersetzen": shown when the view can change its text at the moment the bar opens
   const rep = h("input", { type: "text", placeholder: "Ersetzen durch", "aria-label": "Ersetzen durch", autocomplete: "off", spellcheck: "false" });
   const repRow = h("span", { class: "frep", hidden: true }, rep,
-    h("button", { type: "button", onclick: () => { const r = replace?.(); if (r) status(r.one(rep.value)); } }, "Ersetzen"),
-    h("button", { type: "button", onclick: () => { const r = replace?.(); if (r) status(r.all(rep.value)); } }, "Alle ersetzen"));
+    iconBtn("ersetzen", "Ersetzen", () => { const r = replace?.(); if (r) status(r.one(rep.value)); }),
+    iconBtn("ersetzen-alle", "Alle ersetzen", () => { const r = replace?.(); if (r) status(r.all(rep.value)); }));
   el.insertBefore(repRow, el.lastChild);
   rep.addEventListener("keydown", e => {
     if (e.key === "Enter") { e.preventDefault(); const r = replace?.(); if (r) status(e.altKey ? r.all(rep.value) : r.one(rep.value)); }

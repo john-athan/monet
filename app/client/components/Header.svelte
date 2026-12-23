@@ -28,10 +28,10 @@
     <kbd>⌘K</kbd>
   </label>
   <span class="sp"></span>
-  <button type="button" class="ghost" onclick={cycleLight} aria-label="Licht: {LIGHT_NAME[light()]}, {mode}. Wechseln.">
-    <span class="sun" data-sun></span>{LIGHT_NAME[light()]}
+  <button type="button" class="ghost" onclick={cycleLight} aria-label="Licht: {LIGHT_NAME[light()]}, {mode}. Wechseln." title="Licht: {LIGHT_NAME[light()]}, {mode}">
+    <span class="sun" data-sun></span>
   </button>
-  <button type="button" class="ghost ring" onclick={onimport}>Importieren</button>
+  <button type="button" class="ghost" aria-label="Importieren" title="Importieren" onclick={onimport}><Icon name="cloud" size={22} /></button>
   <Link href="/haushalt" class="set" aria-label="Einstellungen: Stil, Haushalt, Geräte" title="Einstellungen"><Icon name="stil" size={22} /></Link>
 </header>
 <style>
@@ -44,10 +44,9 @@
   input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 15px; }
   kbd { padding: 2px 7px; border-radius: 6px; background: var(--surface-2); font: 600 12px var(--font-body); color: var(--muted); }
   .sp { flex: 1; }
-  .ghost { height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: transparent; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
-  .ghost:hover { background: var(--surface-2); }
-  .ghost.ring { padding: 0 16px; box-shadow: inset 0 0 0 1.5px var(--rule); font-size: 15px; font-weight: 650; color: var(--ink); }
+  .ghost { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: transparent; display: grid; place-items: center; color: var(--muted); }
+  .ghost:hover { background: var(--surface-2); color: var(--ink); }
   header :global(.set) { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; color: var(--muted); }
   header :global(.set:hover) { background: var(--surface-2); color: var(--ink); }
-  .sun { width: 14px; height: 14px; border-radius: 50%; background: var(--sun); }
+  .sun { width: 16px; height: 16px; border-radius: 50%; background: var(--sun); }
 </style>

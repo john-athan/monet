@@ -1,6 +1,7 @@
 // An HTML file: rendered, and its text one button (or Enter) away, where it is edited like any text.
 import type { TextDoc } from "../types";
 import { h, errorBox } from "./dom";
+import { iconBtn } from "./icon";
 import { DomFinder, findBar } from "./find";
 import { framedSelection, harmless, keepKeys, remoteHint, safeFrame } from "./frame";
 import { textView } from "./textview";
@@ -43,8 +44,7 @@ export function htmlView(e: Entry, ctx: Ctx): View {
   const kept = ctx.keep as { source?: boolean } | undefined;
   let source = !!kept?.source, cur: View = source ? textView(e, ctx) : rendered(e);
   const root = h("div", { class: "mdedit" });
-  const flip = h("button", { type: "button", class: "btn modes", onclick: () => swap() });
-  const lay = () => { flip.textContent = source ? "Gerendert" : "Quelltext"; root.replaceChildren(cur.el, flip); };
+  const lay = () => root.replaceChildren(cur.el, source ? iconBtn("dokumente", "Gerendert", () => swap(), "modes") : iconBtn("quelltext", "Quelltext", () => swap(), "modes"));
   function swap(then?: (v: View) => void) {
     // what was typed is in the text view only: it is saved or thrown away before the file is rendered again
     if (source && cur.editor?.log.dirty) { ctx.status("Erst sichern, dann rendern.", true); return; }

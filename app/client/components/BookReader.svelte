@@ -67,11 +67,11 @@
     <Loading text="Das Buch kommt" />
   {:else}
     <div class="bar">
-      <button type="button" class="b" aria-pressed={toc} aria-controls="buch-inhalt" aria-label="Inhalt" onclick={() => (toc = !toc)}><Icon name="inhalt" size={20} sw={1.9} /><span class="lbl">Inhalt</span></button>
+      <button type="button" class="b" aria-pressed={toc} aria-controls="buch-inhalt" aria-label="Inhalt" title="Inhalt" onclick={() => (toc = !toc)}><Icon name="inhalt" size={20} sw={1.9} /></button>
       <span class="grow"></span>
-      <button type="button" class="b" aria-label="Vorheriges Kapitel" disabled={ch <= 0} onclick={prev}><Icon name="back" size={20} sw={2} /><span class="lbl">Vorheriges Kapitel</span></button>
+      <button type="button" class="b" aria-label="Vorheriges Kapitel" title="Vorheriges Kapitel" disabled={ch <= 0} onclick={prev}><Icon name="back" size={20} sw={2} /></button>
       <span class="pos tnum" aria-live="polite">Kapitel {ch + 1} von {n}</span>
-      <button type="button" class="b" aria-label="Nächstes Kapitel" disabled={ch >= n - 1} onclick={next}><span class="lbl">Nächstes Kapitel</span><Icon name="chevron" size={20} sw={2} /></button>
+      <button type="button" class="b" aria-label="Nächstes Kapitel" title="Nächstes Kapitel" disabled={ch >= n - 1} onclick={next}><Icon name="chevron" size={20} sw={2} /></button>
     </div>
     <div class="main">
       {#if toc}
@@ -99,8 +99,6 @@
   .b:hover:not(:disabled) { background: var(--surface-2); }
   .b:disabled { opacity: .35; cursor: default; }
   .b[aria-pressed=true] { background: var(--water-soft); }
-  .lbl { display: none; }
-  @media (min-width: 700px) { .lbl { display: inline; } }
   .pos { padding: 0 6px; font-size: 14px; color: var(--muted); white-space: nowrap; }
   .main { flex: 1; min-height: 0; display: flex; position: relative; }
   .toc { flex: none; width: 300px; overflow: auto; overscroll-behavior: contain; border-right: 1px solid var(--rule); background: var(--surface); padding: 6px 0 24px; }

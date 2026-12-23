@@ -197,14 +197,14 @@
 {:else}
   <header>
     <div class="bar">
-      <button type="button" class="back" aria-label="Zurück zu Fotos" onclick={() => backOr("/")}><Icon name="back" size={22} sw={2} /></button>
+      <button type="button" class="back" aria-label="Zurück zu Fotos" title="Zurück zu Fotos" onclick={() => backOr("/")}><Icon name="back" size={22} sw={2} /></button>
       <label class="field">
         <Icon name="suche" size={19} sw={1.9} />
         <!-- the keyboard comes up only for an empty search: one that arrives with a query (a tile in Dinge, a place,
              a chip) is there to be looked at, and the keyboard would cover its results -->
         <!-- svelte-ignore a11y_autofocus -->
         <input bind:this={phoneInput} type="search" aria-label="Fotos durchsuchen" placeholder="Personen, Orte, Dinge, Text" value={q} oninput={e => type(e.currentTarget.value)} autofocus={!q} />
-        {#if q}<button type="button" class="clear" aria-label="Suche leeren" onclick={() => { type(""); phoneInput?.focus(); }}><Icon name="x" size={14} sw={2.4} /></button>{/if}
+        {#if q}<button type="button" class="clear" aria-label="Suche leeren" title="Suche leeren" onclick={() => { type(""); phoneInput?.focus(); }}><Icon name="x" size={14} sw={2.4} /></button>{/if}
       </label>
     </div>
     <div class="pad">{@render whose()}{@render chipRow()}</div>

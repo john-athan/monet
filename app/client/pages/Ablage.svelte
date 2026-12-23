@@ -104,18 +104,18 @@
 <PageHead title={id == null ? "Ablage" : data?.name ?? "Ordner"} room="--water" {sub}>
   {#if data}
     <div class="acts">
-      {#if !app.wide}<button type="button" class="btn ic" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} sw={1.9} /></button>{/if}
+      {#if !app.wide}<button type="button" class="btn" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} sw={1.9} /></button>{/if}
       {#if mine}
         <span class="newwrap">
-          <button type="button" class="btn" class:ic={!app.wide} aria-label="Neu" title="Neu" aria-haspopup="menu" aria-expanded={newing} disabled={busy} onclick={() => { end(); newing = !newing; }}><Icon name="plus" size={app.wide ? 18 : 20} sw={1.9} />{#if app.wide}Neu{/if}</button>
+          <button type="button" class="btn" aria-label="Neu" title="Neu" aria-haspopup="menu" aria-expanded={newing} disabled={busy} onclick={() => { end(); newing = !newing; }}><Icon name="plus" size={20} sw={1.9} /></button>
           {#if newing}
             <span class="newmenu" role="menu">
               {#each NEW as [f, label] (f)}<button type="button" role="menuitem" onclick={() => makeNew(f)}>{label}</button>{/each}
             </span>
           {/if}
         </span>
-        <button type="button" class="btn" class:ic={!app.wide} aria-label="Neuer Ordner" title="Neuer Ordner" onclick={() => { end(); creating = !creating; }}><Icon name="ordner-neu" size={app.wide ? 18 : 20} sw={1.9} />{#if app.wide}Neuer Ordner{/if}</button>
-        <button type="button" class="btn" onclick={() => (picking ? end() : (picking = true))}>{picking ? "Fertig" : "Auswählen"}</button>
+        <button type="button" class="btn" aria-label="Neuer Ordner" title="Neuer Ordner" onclick={() => { end(); creating = !creating; }}><Icon name="ordner-neu" size={20} sw={1.9} /></button>
+        <button type="button" class="btn" aria-label={picking ? "Fertig" : "Auswählen"} title={picking ? "Fertig" : "Auswählen"} onclick={() => (picking ? end() : (picking = true))}><Icon name={picking ? "check" : "auswahl"} size={20} sw={1.9} /></button>
       {/if}
     </div>
   {/if}
@@ -187,18 +187,17 @@
 {#if picking}
   <div role="toolbar" aria-label="Auswahl" in:stroke out:stroke={{ duration: 200 }}>
     <span class="cnt tnum" aria-live="polite">{n} ausgewählt</span>
-    <button type="button" disabled={!n} onclick={() => (moving = { docs: [...pd], items: [...pi], folders: [...pf] })}><Icon name="verschieben" size={18} sw={1.9} />Verschieben</button>
-    {#if pf.size === 1 && !pd.size && !pi.size}<button type="button" onclick={startRename}><Icon name="dokumente" size={18} sw={1.9} />Umbenennen</button>{/if}
-    <button type="button" disabled={!n || busy} onclick={remove}><Icon name="papierkorb" size={18} sw={1.9} />Löschen</button>
-    <button type="button" class="x" aria-label="Auswahl beenden" onclick={end}><Icon name="x" size={16} sw={2.2} /></button>
+    <button type="button" aria-label="Verschieben" title="Verschieben" disabled={!n} onclick={() => (moving = { docs: [...pd], items: [...pi], folders: [...pf] })}><Icon name="verschieben" size={20} sw={1.9} /></button>
+    {#if pf.size === 1 && !pd.size && !pi.size}<button type="button" aria-label="Umbenennen" title="Umbenennen" onclick={startRename}><Icon name="stift" size={20} sw={1.9} /></button>{/if}
+    <button type="button" aria-label="Löschen" title="Löschen" disabled={!n || busy} onclick={remove}><Icon name="papierkorb" size={20} sw={1.9} /></button>
+    <button type="button" class="x" aria-label="Auswahl beenden" title="Auswahl beenden" onclick={end}><Icon name="x" size={16} sw={2.2} /></button>
   </div>
 {/if}
 {#if moving}<MoveSheet {...moving} onclose={() => (moving = null)} ondone={() => { end(); load(id); }} />{/if}
 <ImportSheet bind:open={importing} />
 <style>
   .acts { display: flex; gap: 8px; justify-content: flex-end; flex: none; }
-  .btn.ic { width: 44px; padding: 0; justify-content: center; }
-  .btn { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--surface-2); font-weight: 650; font-size: 14px; display: inline-flex; align-items: center; gap: 7px; }
+  .btn { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: var(--surface-2); display: grid; place-items: center; }
   .btn:hover { background: var(--surface-3); } .btn:disabled { opacity: .5; }
   .newwrap { position: relative; display: inline-flex; }
   .newmenu { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; min-width: 160px; display: flex; flex-direction: column; padding: 6px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
@@ -229,12 +228,10 @@
   .ph { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 4px; }
   [role=toolbar] { position: fixed; z-index: 25; left: 50%; bottom: calc(28px + var(--player-h, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 20px; border-radius: 28px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow); white-space: nowrap; max-width: calc(100vw - 16px); overflow-x: auto; }
   .cnt { font-weight: 700; padding-right: 10px; }
-  [role=toolbar] button { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: transparent; color: var(--on-ink); font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
+  [role=toolbar] button { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: transparent; color: var(--on-ink); display: grid; place-items: center; }
   [role=toolbar] button:hover:not(:disabled) { background: rgb(255 255 255 / .12); } [role=toolbar] button:disabled { opacity: .45; }
-  [role=toolbar] button.x { width: 44px; padding: 0; justify-content: center; }
   @media (max-width: 899px) {
     [role=toolbar] { bottom: calc(env(safe-area-inset-bottom) + 96px + var(--player-h, 0px)); padding-left: 14px; }
-    [role=toolbar] button { padding: 0 10px; font-size: 0; gap: 0; width: 44px; justify-content: center; }
   }
   @media (min-width: 900px) {
     .crumbs, h2, .fgrid, .grid, .pgrid, .m { padding-left: 0; padding-right: 0; }

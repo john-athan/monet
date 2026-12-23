@@ -6,6 +6,7 @@
   import { toast, go } from "../lib/state.svelte";
   import { byChip } from "../lib/results.svelte";
   import { count } from "../lib/format";
+  import Icon from "../components/Icon.svelte";
   import PageHead from "../components/PageHead.svelte";
   import Grid from "../components/Grid.svelte";
   import Loading from "../components/Loading.svelte";
@@ -47,8 +48,8 @@
 </script>
 <PageHead title={label} room="--esszimmer" sub={items ? count(items.length, "Foto", "Fotos") : ""}>
   <div class="acts">
-  <button type="button" class="btn" onclick={() => { editing = !editing; merging = false; name = named?.name ?? ""; }}>{named ? "Umbenennen" : "Benennen"}</button>
-  {#if others.length}<button type="button" class="btn" aria-expanded={merging} onclick={() => { merging = !merging; editing = false; target = null; }}>Zusammenführen</button>{/if}
+  <button type="button" class="btn" aria-label={named ? "Umbenennen" : "Benennen"} title={named ? "Umbenennen" : "Benennen"} aria-expanded={editing} onclick={() => { editing = !editing; merging = false; name = named?.name ?? ""; }}><Icon name="stift" size={20} sw={1.9} /></button>
+  {#if others.length}<button type="button" class="btn" aria-label="Zusammenführen" title="Zusammenführen" aria-expanded={merging} onclick={() => { merging = !merging; editing = false; target = null; }}><Icon name="zusammen" size={20} sw={1.9} /></button>{/if}
   </div>
 </PageHead>
 <div class="p">
@@ -78,7 +79,8 @@
   .p { padding: 0 0 8px; display: flex; flex-direction: column; gap: 12px; } .m { padding: 14px; color: var(--muted); }
   .p :global(.back) { padding: 0 14px; font-size: 13px; color: var(--muted); min-height: 32px; display: flex; align-items: center; }
   .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .btn { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--surface-2); font-weight: 650; font-size: 14px; }
+  .btn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 22px; background: var(--surface-2); }
+  .btn:hover, .btn[aria-expanded="true"] { background: var(--surface-3); }
   form { display: flex; gap: 8px; padding: 0 14px; }
   input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--ess-rule); font-size: 16px; }
   form button { height: 46px; padding: 0 18px; border: 0; border-radius: 23px; background: var(--ink); color: var(--on-ink); font-weight: 650; } form button:disabled { opacity: .5; }

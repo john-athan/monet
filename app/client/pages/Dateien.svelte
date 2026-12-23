@@ -66,8 +66,8 @@
 <PageHead title={k.title} room={k.room} sub={band.loaded && band.key === key && !shownQ && total ? count(total, k.one, kind === "audio" ? "Titel" : k.title) : ""}>
   {#if viewing() == null}
     <span class="acts">
-      {#if NEW[kind]}<button type="button" class="pill neu" disabled={making} onclick={() => make(NEW[kind]!)}><Icon name="plus" size={18} sw={1.9} />Neu</button>{/if}
-      {#if !app.wide}<button type="button" class="pill" onclick={() => (importing = true)}>Importieren</button>{/if}
+      {#if NEW[kind]}<button type="button" class="pill" aria-label="Neu" title="Neu" disabled={making} onclick={() => make(NEW[kind]!)}><Icon name="plus" size={20} sw={1.9} /></button>{/if}
+      {#if !app.wide}<button type="button" class="pill" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} sw={1.9} /></button>{/if}
     </span>
   {/if}
 </PageHead>
@@ -86,8 +86,8 @@
   input:focus { box-shadow: inset 0 0 0 1.5px var(--water); }
   .m { padding: 18px 14px; color: var(--muted); }
   .acts { display: flex; gap: 8px; }
-  .neu { display: inline-flex; align-items: center; gap: 7px; } .neu:disabled { opacity: .5; }
-  .pill { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--surface-2); font-size: 14px; font-weight: 650; }
+  .pill { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 22px; background: var(--surface-2); }
+  .pill:hover { background: var(--surface-3); } .pill:disabled { opacity: .5; }
   .tlwrap { padding-right: 22px; }
   .tlwrap.wide { padding-right: 0; }
   @media (min-width: 900px) { .bar, .m { padding-left: 0; padding-right: 0; } }

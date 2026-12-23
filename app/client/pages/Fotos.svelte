@@ -76,8 +76,8 @@
         <h1>{guest ? `${genitive(guest.name)} Fotos` : "Fotos"}</h1>
       </div>
       <span class="acts">
-        <button type="button" class="pill" onclick={() => (sel.on ? selectEnd() : (sel.on = true))}>{sel.on ? "Fertig" : "Auswählen"}</button>
-        <Link href="/haushalt" class="set" aria-label="Einstellungen: Stil, Haushalt, Geräte"><Icon name="stil" size={22} /></Link>
+        <button type="button" class="pill" aria-label={sel.on ? "Fertig" : "Auswählen"} title={sel.on ? "Fertig" : "Auswählen"} onclick={() => (sel.on ? selectEnd() : (sel.on = true))}><Icon name={sel.on ? "check" : "auswahl"} size={22} /></button>
+        <Link href="/haushalt" class="set" aria-label="Einstellungen: Stil, Haushalt, Geräte" title="Einstellungen: Stil, Haushalt, Geräte"><Icon name="stil" size={22} /></Link>
       </span>
     </div>
     {#if !guest}<Link href="/geraete" class="status"><Icon name="cloud" size={16} />{line}</Link>{/if}
@@ -126,7 +126,7 @@
   .ttl { position: relative; } h1 { position: relative; font-size: 40px; line-height: 1; }
   .acts { display: flex; gap: 6px; }
   .acts :global(.set) { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; background: var(--surface-2); color: var(--ink); }
-  .pill { height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--surface-2); font-size: 14px; font-weight: 650; }
+  .pill { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 22px; background: var(--surface-2); }
   .house { display: flex; gap: 6px; padding-top: 6px; overflow-x: auto; }
   .house :global(.hm) { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 18px; background: var(--surface-2); color: var(--muted); font-size: 14px; font-weight: 650; white-space: nowrap; }
   .house :global(.hm[aria-current]) { background: var(--ink); color: var(--on-ink); }

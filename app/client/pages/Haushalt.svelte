@@ -132,7 +132,7 @@
           <div class="link" role="status">
             <p>{linkText}</p>
             <code>{link.link}</code>
-            <button type="button" class="ghost" onclick={copy}>Link kopieren</button>
+            <button type="button" class="ghost ic1" aria-label="Link kopieren" title="Link kopieren" onclick={copy}><Icon name="folge" size={20} /></button>
           </div>
         {/if}
       </section>
@@ -168,6 +168,7 @@
   input, select { flex: 1 1 140px; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font: inherit; font-size: 16px; }
   select { flex: 0 1 180px; }
   .ghost { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--rule); font-weight: 650; } .ghost:hover { background: var(--surface-2); } .ghost:disabled { opacity: .5; }
+  .ic1 { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
   .quiet { min-height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; } .quiet:hover { background: var(--surface-2); color: var(--ink); }
   .list :global(.chipb) { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 18px; background: var(--surface-2); font-size: 13.5px; font-weight: 650; }
   .list :global(.chipb:hover) { background: var(--surface-3); }
