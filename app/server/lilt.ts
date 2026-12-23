@@ -99,7 +99,7 @@ async function read(owner:number,b:Input):Promise<Hit> {
     const i=ownedItem(owner,id);
     if(n!==1) throw missing();
     const detail=excerpt(transcript("item",id) || i.ocr_text || "",about);
-    return {ref,title:tidy(i.orig_name)||"Photo",at:i.taken_at,href:"/foto/"+id,detail,
+    return {ref,title:tidy(i.orig_name)||(b.language==="de"?"Foto":"Photo"),at:i.taken_at,href:"/foto/"+id,detail,
       ...(i.thumbs_ok?{image:"/api/lilt/preview/"+ref+"/1"}:{})};
   }
   const d=ownedDoc(owner,id);
@@ -120,31 +120,42 @@ async function read(owner:number,b:Input):Promise<Hit> {
 }
 
 export async function lookup(owner:number,b:Input) {
+  const de=b.language==="de";
+  function found(total:number,type:"match"|"photo"|"video",more=false) {
+    if (de) {
+      const noun=type==="match"?"Treffer":type==="photo"?"Foto":"Video";
+      const n=more?"mehr als acht":total===1?(type==="match"?"einen":"ein"):String(total);
+      return "Ich habe "+n+" "+noun+(type==="match" || total===1?"":"s")+" gefunden.";
+    }
+    const count=more?"more than eight":String(total);
+    return "I found "+count+" "+type+(total===1?".":type==="match"?"es.":"s.");
+  }
   if (b.action==="read") {
     const item=await read(owner,b);
     const label=item.ref.startsWith("item/") ? "" : item.title+". ";
-    return {speech:item.detail ? label+item.detail.slice(0,600) : "There is no readable text for that selection.",items:[item]};
+    return {speech:item.detail ? label+item.detail.slice(0,600) : de ? "Für diese Auswahl gibt es keinen lesbaren Text." : "There is no readable text for that selection.",items:[item]};
   }
   if (!["photos","docs","search"].includes(String(b.action))) throw invalid();
   const photos=b.action==="docs"?null:matches(owner,b,true);
-  if (photos?.ambiguous) return {speech:"I found more than one person with that name. Please use their full name.",items:[]};
+  if (photos?.ambiguous) return {speech:de?"Mehrere Personen haben diesen Namen. Bitte nenne den vollständigen Namen.":"I found more than one person with that name. Please use their full name.",items:[]};
   const files=b.action==="photos"?null:matches(owner,b,false);
   const all=[...photos?.hits??[],...files?.hits??[]].sort((a,b)=>b.at-a.at);
   const items=all.slice(0,8), n=items.length;
-  if (!n) return {speech:"I found no matches in your library.",items};
+  if (!n) return {speech:de?"Ich habe in deiner Mediathek keine Treffer gefunden.":"I found no matches in your library.",items};
   if (b.action==="photos" && b.countOnly===true) {
     const total=photos && "total" in photos ? photos.total : 0;
     const type=b.kind==="video"?"video":"photo";
-    return {speech:"I found "+total+" "+type+(total===1?".":"s."),items};
+    return {speech:found(total,type),items};
   }
-  const count=all.length>8 ? "more than eight" : String(n);
+  const more=all.length>8;
   if (items.every(i=>i.ref.startsWith("item/"))) {
     const type=b.kind==="video"?"video":b.action==="photos"?"photo":"match";
-    return {speech:"I found "+count+" "+type+(n===1?".":type==="match"?"es.":"s."),items};
+    return {speech:found(n,type,more),items};
   }
   // Camera filenames are identifiers for the client. Never turn them into a spoken list.
-  const readable=items.slice(0,3).map((i,k)=>(k+1)+". "+(i.ref.startsWith("item/")?"An image or video":i.title));
-  const speech="I found "+count+(n===1?" match. ":" matches. ")+readable.join(". ")+".";
+  const imageLabel=de?"Ein Bild oder Video":"An image or video";
+  const readable=items.slice(0,3).map((i,k)=>(de?"Nummer "+(k+1)+", ":(k+1)+". ")+(i.ref.startsWith("item/")?imageLabel:i.title));
+  const speech=found(n,"match",more)+" "+readable.join(". ")+".";
   return {speech,items};
 }
 

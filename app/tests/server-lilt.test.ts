@@ -39,6 +39,13 @@ test("Lilt is bearer-only and confined to the paired library, including subseque
     const images=await result({action:"photos",person:"nora",format:"jpg",from:"2026-06-01",through:"2026-08-31"});
     expect(images.items.length).toBe(1);
     expect(images.speech).toBe("I found 1 photo.");
+    const german=await result({action:"photos",language:"de"});
+    expect(german.speech).toBe("Ich habe ein Foto gefunden.");
+    expect(german.speech).not.toContain("Lake.jpg");
+    expect((await result({action:"photos",language:"de",countOnly:true})).speech).toBe(german.speech);
+    expect((await result({action:"docs",format:"pdf",language:"de"})).speech).toContain("einen Treffer");
+    expect((await result({action:"search",language:"de",query:"no-such-item"})).speech).toContain("keine Treffer");
+    expect((await result({action:"photos",language:"unknown"})).speech).toBe(images.speech);
     expect(images.speech).not.toContain("Lake.jpg");
     expect((await result({action:"search",format:"jpg"})).speech).not.toContain("Lake.jpg");
     db.query("UPDATE item SET burst_rank=2 WHERE id=1").run();
@@ -52,6 +59,7 @@ test("Lilt is bearer-only and confined to the paired library, including subseque
     expect((await result({action:"photos",person:"Nora",through:"2026-02-01"})).items.length).toBe(0);
     db.query("INSERT INTO person(owner_id,name,created_at) VALUES(?,'Nora B',1)").run(current);
     expect((await result({action:"photos",person:"Nora"})).speech).toContain("full name");
+    expect((await result({action:"photos",person:"Nora",language:"de"})).speech).toContain("vollständigen Namen");
     db.query("UPDATE item SET deleted_at=1 WHERE id=1").run();
     expect((await srv.fetch(images.items[0].image,{token})).status).toBe(404);
     expect((await read({action:"delete",ref:"doc/1"})).status).toBe(400);
