@@ -5,6 +5,7 @@ import { db } from "./db";
 import * as docs from "./docs";
 import { pageLines } from "./doctext";
 import { thumbPath } from "./ingest";
+import { SHOWN } from "./library";
 import { HttpError } from "./util";
 
 type Input = Record<string, unknown>;
@@ -30,7 +31,11 @@ function matches(owner:number, b:Input, photos:boolean) {
   const where=["i.owner_id = ?", "i.deleted_at IS NULL"];
   const args:(number|string)[]=[owner];
   const add=(sql:string,...params:(number|string)[])=>{where.push(sql);args.push(...params);};
-  if (kind) add("i.kind = ?",kind);
+  if (photos && b.action==="photos") {
+    // Match the gallery, including its burst grouping. Leave exact file searches alone.
+    add(SHOWN);
+    add("i.kind = ?",kind==="video" ? "video" : "photo");
+  } else if (kind) add("i.kind = ?",kind);
   if (format) add(`(lower(i.${photos ? "ext" : "format"}) = ? OR substr(lower(i.orig_name), -length(?)) = ?)`,format,"."+format,"."+format);
   if (folder) add("EXISTS (SELECT 1 FROM folder f WHERE f.id=i.folder_id AND f.owner_id=i.owner_id AND lower(f.name)=lower(?))",folder);
   const when=photos?"i.day":"coalesce(i.day,date(i.modified_at/1000,'unixepoch'))";
@@ -53,15 +58,16 @@ function matches(owner:number, b:Input, photos:boolean) {
   }
   const cols=photos ? "i.orig_name AS title,i.taken_at AS at,i.thumbs_ok AS preview,i.day AS date" :
     "i.title,i.modified_at AS at,(i.pages>0 AND i.state='ok') AS preview,i.format AS date";
-  const rows=db.query(`SELECT i.id, i.kind, ${cols} FROM ${photos?"item":"doc"} i WHERE ${where.join(" AND ")} ORDER BY at DESC,i.id DESC LIMIT 9`)
-    .all(...args) as {id:number;title:string|null;at:number;kind:string;preview:number;date:string}[];
+  const counted = b.countOnly===true && b.action==="photos";
+  const rows=db.query(`SELECT i.id, i.kind, ${cols},${counted?"count(*) OVER ()":"NULL"} AS total FROM ${photos?"item":"doc"} i WHERE ${where.join(" AND ")} ORDER BY at DESC,i.id DESC LIMIT 9`)
+    .all(...args) as {id:number;title:string|null;at:number;kind:string;preview:number;date:string;total:number|null}[];
   const hits:Hit[]=rows.map(r=>{
     const ref=(photos?"item/":"doc/")+r.id;
     const title=tidy(r.title,96) || r.kind+" "+r.id;
     const href=(photos?"/foto/":"/datei/")+r.id;
     return {ref,title,href,at:r.at,detail:title+(r.date?" · "+r.date:""),...(r.preview?{image:"/api/lilt/preview/"+ref+"/1"}:{})};
   });
-  return {hits};
+  return {hits,total:rows[0]?.total ?? 0};
 }
 
 function ownedDoc(owner:number,id:number) {
@@ -116,7 +122,8 @@ async function read(owner:number,b:Input):Promise<Hit> {
 export async function lookup(owner:number,b:Input) {
   if (b.action==="read") {
     const item=await read(owner,b);
-    return {speech:item.detail ? item.title+". "+item.detail.slice(0,600) : "There is no readable text for that selection.",items:[item]};
+    const label=item.ref.startsWith("item/") ? "" : item.title+". ";
+    return {speech:item.detail ? label+item.detail.slice(0,600) : "There is no readable text for that selection.",items:[item]};
   }
   if (!["photos","docs","search"].includes(String(b.action))) throw invalid();
   const photos=b.action==="docs"?null:matches(owner,b,true);
@@ -124,8 +131,20 @@ export async function lookup(owner:number,b:Input) {
   const files=b.action==="photos"?null:matches(owner,b,false);
   const all=[...photos?.hits??[],...files?.hits??[]].sort((a,b)=>b.at-a.at);
   const items=all.slice(0,8), n=items.length;
-  const speech=!n ? "I found no matches in your library." : (all.length>8 ? "I found more than eight matches." : "I found "+n+(n===1?" match.":" matches."))+
-    " "+items.slice(0,3).map((i,k)=>(k+1)+". "+i.title).join(". ")+".";
+  if (!n) return {speech:"I found no matches in your library.",items};
+  if (b.action==="photos" && b.countOnly===true) {
+    const total=photos && "total" in photos ? photos.total : 0;
+    const type=b.kind==="video"?"video":"photo";
+    return {speech:"I found "+total+" "+type+(total===1?".":"s."),items};
+  }
+  const count=all.length>8 ? "more than eight" : String(n);
+  if (items.every(i=>i.ref.startsWith("item/"))) {
+    const type=b.kind==="video"?"video":b.action==="photos"?"photo":"match";
+    return {speech:"I found "+count+" "+type+(n===1?".":type==="match"?"es.":"s."),items};
+  }
+  // Camera filenames are identifiers for the client. Never turn them into a spoken list.
+  const readable=items.slice(0,3).map((i,k)=>(k+1)+". "+(i.ref.startsWith("item/")?"An image or video":i.title));
+  const speech="I found "+count+(n===1?" match. ":" matches. ")+readable.join(". ")+".";
   return {speech,items};
 }
 

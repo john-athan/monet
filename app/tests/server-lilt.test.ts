@@ -38,6 +38,14 @@ test("Lilt is bearer-only and confined to the paired library, including subseque
     await Bun.write(srv.dir+"/data/t/aa/"+sha+"-m.webp","preview");
     const images=await result({action:"photos",person:"nora",format:"jpg",from:"2026-06-01",through:"2026-08-31"});
     expect(images.items.length).toBe(1);
+    expect(images.speech).toBe("I found 1 photo.");
+    expect(images.speech).not.toContain("Lake.jpg");
+    expect((await result({action:"search",format:"jpg"})).speech).not.toContain("Lake.jpg");
+    db.query("UPDATE item SET burst_rank=2 WHERE id=1").run();
+    expect((await result({action:"photos",person:"Nora"})).items).toHaveLength(0);
+    db.query("UPDATE item SET burst_rank=NULL WHERE id=1").run();
+    expect((await result({action:"photos",kind:"video"})).items).toHaveLength(0);
+    expect((await result({action:"photos",countOnly:true})).speech).toBe("I found 1 photo.");
     expect(await (await srv.fetch(images.items[0].image,{token})).text()).toBe("preview");
     expect((await srv.fetch("/api/lilt/preview/item/2/1",{token})).status).toBe(404);
     expect((await result({action:"photos",person:"Nora",query:"forest"})).items.length).toBe(0);
