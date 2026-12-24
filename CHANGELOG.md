@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-24
+
 ### Fixed
 - Selected PDF and photo tools stay visible while you hover or move through the toolbar with the keyboard. The photo editor also tells screen readers which tool, crop ratio and size are selected.
 - When saving a document, the viewer now passes the exact byte range to the browser even when it comes from shared memory.
