@@ -1,6 +1,7 @@
 // A zip with some entries changed: changed entries are deflated again, every other entry is copied as the stored
 // bytes it is (never inflated), so saving one cell of a 40 MB workbook costs that sheet, not the workbook.
 import type { Bytes, Zip } from "../types";
+import { localBytes } from "../../shared/bytes";
 
 const CRC = (() => {
   const t = new Uint32Array(256);
@@ -14,7 +15,7 @@ export function crc32(b: Uint8Array, crc = 0): number {
 }
 
 export async function deflateRaw(b: Uint8Array): Promise<Uint8Array> {
-  const s = new Blob([b]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  const s = new Blob([localBytes(b)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 

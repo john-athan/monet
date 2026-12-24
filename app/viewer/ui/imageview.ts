@@ -151,12 +151,13 @@ export function imageView(item: FileRef, ctx: Ctx): View {
   const editing = () => tool !== null || !isPlain(model.state);
 
   const wrap = h("div", { class: "imgwrap" });
-  const bar = h("div", { class: "imgtools", role: "toolbar", "aria-label": "Bild bearbeiten" });
-  const sub = h("div", { class: "imgsub" });
-  const openBtn = iconBtn("stift", "Bild bearbeiten", () => { toggle(true); root.focus({ preventScroll: true }); }, "imgopen", { hidden: true });
+  const bar = h("div", { class: "imgtools", role: "toolbar", "aria-label": "Bild bearbeiten", hidden: true });
+  const sub = h("div", { class: "imgsub", hidden: true });
+  const openBtn = iconBtn("stift", "Bild bearbeiten", () => toggle(true), "imgopen", { hidden: true });
   wrap.append(bar, sub, root, openBtn);
 
-  const btn = (label: string, on: () => void, cls = "") => h("button", { type: "button", class: "btn " + cls, onclick: on }, label);
+  const choice = (label: string, value: string | number, on: () => void) =>
+    h("button", { type: "button", class: "btn", value, onclick: on }, label);
   const state = () => (live === null ? model.state : { ...model.state, angle: live });
 
   function redraw() {
@@ -203,6 +204,7 @@ export function imageView(item: FileRef, ctx: Ctx): View {
     if (c.some((v, k) => Math.abs(v - s.crop[k]) > 1e-6)) push("Zuschneiden", { ...s, crop: c });
   }
   function setTool(t: Tool | null) {
+    const returnTo = tool && sub.contains(document.activeElement) ? toolBtns.get(tool) : null;
     if (tool === t) t = null;
     tool = t; live = null; root.classList.remove("grid");
     if (t === "crop") {
@@ -210,35 +212,43 @@ export function imageView(item: FileRef, ctx: Ctx): View {
       if (aspect !== "Frei") { const L = layout(model.state, nw, nh, 1, 1, true), r = aspectRatio(aspect, L.w, L.h); if (r) draft = fitCrop(draft, fractionRatio(r, L.w, L.h)); }
     }
     renderBar(); redraw();
+    returnTo?.focus({ preventScroll: true });
   }
   function toggle(on: boolean) {
     open = on;
     if (!on) tool = null, live = null;
     renderBar(); redraw();
+    (on ? turnLeft : openBtn).focus({ preventScroll: true });
   }
 
   const fmtAngle = (a: number) => a.toFixed(1).replace(".", ",") + "°";
-  let angleOut: HTMLElement | null = null, angleIn: HTMLInputElement | null = null, resetBtn: HTMLButtonElement | null = null;
+  let angleOut: HTMLElement | null = null, angleIn: HTMLInputElement | null = null;
   const toolBtns = new Map<Tool, HTMLElement>();
+  const toolButton = (tl: Tool, name: string, label: string) => {
+    const b = iconBtn(name, label, () => setTool(tl));
+    toolBtns.set(tl, b);
+    return b;
+  };
+  const turnLeft = iconBtn("drehen-links", "Links drehen", () => turn(270));
+  const shrink = toolButton("shrink", "verkleinern", "Verkleinern");
+  const resetBtn = iconBtn("rueckgaengig", "Zurücksetzen", () => { setTool(null); if (!isPlain(model.state)) push("Zurücksetzen", initialState()); });
+  bar.append(turnLeft, iconBtn("drehen-rechts", "Rechts drehen", () => turn(90)),
+    toolButton("crop", "zuschneiden", "Zuschneiden"), toolButton("straighten", "begradigen", "Begradigen"), shrink,
+    resetBtn, iconBtn("x", "Werkzeuge schließen", () => toggle(false), "x"));
   function renderBar() {
     openBtn.hidden = open || !v.editor;
     bar.hidden = !open; sub.hidden = !open || !tool;
-    bar.replaceChildren(); sub.replaceChildren(); toolBtns.clear(); angleOut = angleIn = null;
+    sub.replaceChildren(); angleOut = angleIn = null;
     if (!open) return;
-    const t = (tl: Tool, name: string, label: string) => { const b = iconBtn(name, label, () => setTool(tl)); toolBtns.set(tl, b); return b; };
-    resetBtn = iconBtn("rueckgaengig", "Zurücksetzen", () => { setTool(null); if (!isPlain(model.state)) push("Zurücksetzen", initialState()); });
     const big = shrinkChoices();
-    bar.append(
-      iconBtn("drehen-links", "Links drehen", () => turn(270)), iconBtn("drehen-rechts", "Rechts drehen", () => turn(90)),
-      t("crop", "zuschneiden", "Zuschneiden"), t("straighten", "begradigen", "Begradigen"), ...(big.length ? [t("shrink", "verkleinern", "Verkleinern")] : []),
-      resetBtn, iconBtn("x", "Werkzeuge schließen", () => toggle(false), "x"));
+    shrink.hidden = !big.length;
     if (tool === "crop") {
-      for (const a of ASPECTS) sub.append(btn(a, () => {
+      for (const a of ASPECTS) sub.append(choice(a, a, () => {
         aspect = a;
         const L = layoutNow(), r = aspectRatio(a, L.w, L.h);
         if (r) draft = fitCrop(draft, fractionRatio(r, L.w, L.h));
-        renderBar(); redraw();
-      }, a === aspect ? "on" : ""));
+        redraw();
+      }));
       sub.append(iconBtn("check", "Fertig", applyCrop, "primary"));
     } else if (tool === "straighten") {
       angleIn = h("input", { type: "range", min: "-45", max: "45", step: "0.1", value: String(model.state.angle), "aria-label": "Winkel" }) as HTMLInputElement;
@@ -252,20 +262,18 @@ export function imageView(item: FileRef, ctx: Ctx): View {
       sub.append(angleIn, angleOut, iconBtn("check", "Fertig", () => setTool(null), "primary"));
     } else if (tool === "shrink") {
       sub.append(h("span", { class: "imgval" }, "Längste Seite:"));
-      for (const s of big) sub.append(btn(s + " px", () => push("Verkleinern", { ...model.state, max: model.state.max === s ? 0 : s }), model.state.max === s ? "on" : ""));
-      sub.append(btn("Original", () => model.state.max && push("Verkleinern", { ...model.state, max: 0 }), model.state.max ? "" : "on"), iconBtn("check", "Fertig", () => setTool(null), "primary"));
+      for (const s of big) sub.append(choice(s + " px", s, () => push("Verkleinern", { ...model.state, max: model.state.max === s ? 0 : s })));
+      sub.append(choice("Original", 0, () => model.state.max && push("Verkleinern", { ...model.state, max: 0 })), iconBtn("check", "Fertig", () => setTool(null), "primary"));
     }
     reflect();
   }
   /** What the bar shows of the state, without rebuilding it (a slider being dragged must stay). */
   function reflect() {
-    if (resetBtn) resetBtn.disabled = isPlain(model.state) && !tool;
-    for (const [k, b] of toolBtns) b.classList.toggle("on", tool === k);
+    resetBtn.disabled = isPlain(model.state) && !tool;
+    for (const [k, b] of toolBtns) b.setAttribute("aria-pressed", String(tool === k));
     if (tool === "straighten" && angleIn && live === null) { angleIn.value = String(model.state.angle); angleOut!.textContent = fmtAngle(model.state.angle); }
-    if (tool === "shrink") for (const b of sub.querySelectorAll("button")) {
-      const m = /^(\d+) px$/.exec(b.textContent ?? ""), cur = model.state.max;
-      if (m) b.classList.toggle("on", Number(m[1]) === cur); else if (b.textContent === "Original") b.classList.toggle("on", cur === 0);
-    }
+    const current = tool === "crop" ? aspect : String(model.state.max);
+    for (const b of sub.querySelectorAll<HTMLButtonElement>("button[value]")) b.setAttribute("aria-pressed", String(b.value === current));
     root.classList.toggle("cropping", tool === "crop");
   }
   /** The sizes that make the picture smaller: only those below its longest side (all of them while that is unknown). */

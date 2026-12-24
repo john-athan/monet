@@ -418,7 +418,7 @@ function handle(cmd: Cmd, shift: boolean): boolean {
     default: return false;
   }
 }
-addEventListener("keydown", e => {
+window.addEventListener("keydown", e => {
   if (e.defaultPrevented || e.isComposing) return;
   const t = e.target as HTMLElement;
   if (t.closest?.(".findbar") && e.key !== "Escape" && !(e.key === "f" && (e.ctrlKey || e.metaKey))) return;
@@ -433,23 +433,23 @@ addEventListener("keydown", e => {
 
 // ⌘C, ⌘X, ⌘V are the standard commands on the Mac: answer the events, not the keys
 const fieldFocused = () => { const t = document.activeElement as HTMLElement | null; return t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || !!t?.isContentEditable; };
-addEventListener("copy", e => {
+window.addEventListener("copy", e => {
   if (fieldFocused() && !(document.activeElement as HTMLElement)?.dataset.viewer) return;
   const t = view?.copyText?.();
   if (t != null && e.clipboardData) { e.clipboardData.setData("text/plain", t); e.preventDefault(); }
 });
-addEventListener("cut", e => {
+window.addEventListener("cut", e => {
   if (fieldFocused() && !(document.activeElement as HTMLElement)?.dataset.viewer) return;
   const t = view?.cut?.();
   if (t != null && e.clipboardData) { e.clipboardData.setData("text/plain", t); e.preventDefault(); }
 });
-addEventListener("paste", e => {
+window.addEventListener("paste", e => {
   if (fieldFocused() && !(document.activeElement as HTMLElement)?.dataset.viewer) return;
   const t = e.clipboardData?.getData("text/plain");
   if (t != null && view?.paste?.(t)) e.preventDefault();
 });
 // a page that is left (reload, window closed by force) with changes: the browser's own question, the last net
-addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
+window.addEventListener("beforeunload", e => { if (dirty()) e.preventDefault(); });
 
 /* ---------- start ---------- */
 /** A text selected in another app arrives as "Auswahl.txt" (docs/viewer.md, "Auswahl"): it is given the name of what it

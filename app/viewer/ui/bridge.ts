@@ -1,6 +1,7 @@
 // The page's side of the bridge protocol (docs/viewer.md): /row, bytes, image urls, actions.
 import type { Bytes, FileRef, Row } from "../types";
 import { BlockCache } from "./blockcache";
+import { localBytes } from "../../shared/bytes";
 
 export const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search); // tests import this without a page
 export const platform = params.get("platform") ?? "dev";
@@ -84,7 +85,7 @@ export async function writeFile(item: FileRef, bytes: Uint8Array, mode: { replac
       const q = new URLSearchParams({ size: String(item.size), mtime: String(item.mtime) });
       if (copy) q.set("copy", copy);
       if (open) q.set("open", "1");
-      const res = await fetch(`${base}/w/${item.i}?${query(q)}`, { method: "POST", body: bytes, cache: "no-store" });
+      const res = await fetch(`${base}/w/${item.i}?${query(q)}`, { method: "POST", body: localBytes(bytes), cache: "no-store" });
       r = await res.json();
     }
     if (!r.ok && r.conflict && !r.message) r.message = "Die Datei wurde inzwischen geändert.";

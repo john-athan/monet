@@ -3,12 +3,22 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PdfDoc } from "../viewer/edit/pdf/reader";
-import { Name, Out, Ref, Stream, deflate, isDict, isName, textOf, type PObj } from "../viewer/edit/pdf/objects";
+import { Name, Out, Ref, Stream, deflate, inflate, isDict, isName, textOf, type PObj } from "../viewer/edit/pdf/objects";
 import { buildUpdate, newState, type EditState } from "../viewer/edit/pdf/edits";
 import { buildCopy, pagesLabel } from "../viewer/edit/pdf/copy";
 import { decodePng } from "../viewer/edit/pdf/png";
 import type { Annot } from "../viewer/edit/pdf/annots";
 import { classic, cat, formPdf, latin, streamFile, threePages } from "./viewer-edit-pdf-fixtures";
+
+test("PDF compression preserves just the requested range of a shared buffer", async () => {
+  const range = (bytes: Uint8Array) => {
+    const shared = new Uint8Array(new SharedArrayBuffer(bytes.length + 4));
+    shared.set(bytes, 2);
+    return shared.subarray(2, 2 + bytes.length);
+  };
+  const bytes = new TextEncoder().encode("Monet · Unterschrift");
+  expect(await inflate(range(await deflate(range(bytes))))).toEqual(bytes);
+});
 
 test("classic xref entries occupy exactly 20 bytes, including the space before LF", () => {
   const out = new Out();

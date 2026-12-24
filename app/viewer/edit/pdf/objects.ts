@@ -1,5 +1,6 @@
 // PDF objects, the lexer that reads them and the serializer that writes them (ISO 32000-1, chapter 7).
 // Pure: no DOM, bytes in and out. A dictionary is a Map, an array an Array, null/boolean/number are themselves.
+import { localBytes } from "../../../shared/bytes";
 
 export class Name { constructor(public v: string) {} }
 /** A string as its raw bytes (text strings are decoded by `textOf`). */
@@ -279,7 +280,7 @@ export function writeIndirect(n: number, g: number, o: PObj, out: Out): void {
 export async function inflate(b: Uint8Array): Promise<Uint8Array> {
   const ds = new DecompressionStream("deflate");
   const w = ds.writable.getWriter();
-  w.write(b).catch(() => {}); w.close().catch(() => {});
+  w.write(localBytes(b)).catch(() => {}); w.close().catch(() => {});
   const chunks: Uint8Array[] = []; let n = 0;
   const r = ds.readable.getReader();
   try { for (;;) { const x = await r.read(); if (x.done) break; chunks.push(x.value); n += x.value.length; } }
@@ -291,7 +292,7 @@ export async function inflate(b: Uint8Array): Promise<Uint8Array> {
 export async function deflate(b: Uint8Array): Promise<Uint8Array> {
   const cs = new CompressionStream("deflate");
   const w = cs.writable.getWriter();
-  w.write(b).catch(() => {}); w.close().catch(() => {});
+  w.write(localBytes(b)).catch(() => {}); w.close().catch(() => {});
   const chunks: Uint8Array[] = []; let n = 0;
   const r = cs.readable.getReader();
   for (;;) { const x = await r.read(); if (x.done) break; chunks.push(x.value); n += x.value.length; }

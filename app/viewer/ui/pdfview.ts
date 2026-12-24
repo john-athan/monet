@@ -256,13 +256,16 @@ export function pdfView(item: FileRef, ctx: Ctx): View {
 
   /* ---------- tools ---------- */
   const TOOLS: [Tool, string, string][] = [["select", "zeiger", "Auswählen"], ["hl", "marker", "Markieren"], ["note", "notiz", "Notiz"], ["ink", "zeichnen", "Zeichnen"], ["text", "text", "Text"], ["sig", "unterschrift", "Unterschrift"]];
+  // Changing the active tool must keep the focused button in the document.
+  const toolButtons = TOOLS.map(([t, name, label]) => iconBtn(name, label, () => setTool(t), "ptool"));
+  const pagesButton = iconBtn("seiten", "Seiten", togglePanel, "ptool");
+  const redrawSignature = iconBtn("stift", "Unterschrift neu zeichnen", () => { void newSignature(); });
+  bar.append(...toolButtons, h("span", { class: "psep" }), pagesButton, redrawSignature);
   function renderBar() {
     const locked = !!doc?.encrypted;
-    const extra = tool === "sig" && !locked && localStorage.getItem(SIG_KEY) ? iconBtn("stift", "Unterschrift neu zeichnen", () => { void newSignature(); }) : null;
-    bar.replaceChildren(...TOOLS.map(([t, name, label]) => iconBtn(name, label, () => setTool(t), "ptool", { "aria-pressed": String(tool === t && !locked) })),
-      h("span", { class: "psep" }),
-      iconBtn("seiten", "Seiten", () => togglePanel(), "ptool", { "aria-pressed": String(panelOpen) }),
-      ...(extra ? [extra] : []));
+    toolButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(!locked && tool === TOOLS[i][0])));
+    pagesButton.setAttribute("aria-pressed", String(panelOpen));
+    redrawSignature.hidden = locked || tool !== "sig" || !localStorage.getItem(SIG_KEY);
     root.className = `pdfview tool-${tool}`;
   }
   function setTool(t: Tool) {

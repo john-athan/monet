@@ -35,9 +35,10 @@ h1,h2,h3,h4,h5,h6{font-family:var(--font-display);font-weight:400;letter-spacing
 .btn:hover,.btn[aria-expanded=true]{background:var(--surface-2)}
 .btn.primary{background:var(--ink);color:var(--on-ink,var(--surface));border-color:var(--ink)}
 /* Icons use the same hit area and corner treatment as the web gallery. */
-.btn.ic{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:36px;height:36px;padding:0 6px;flex:none;border-color:transparent}
-.btn.ic:not(.primary,:hover,[aria-expanded=true]){background:transparent}
-.btn.ic:not(.primary):is(:hover,[aria-expanded=true]){background:var(--tint);color:var(--water)}
+.btn.ic{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:36px;height:36px;padding:0 6px;flex:none}
+/* Keep these defaults below the toolbars' pressed states, including on hover. */
+.btn:where(.ic:not(.primary)){background:transparent;border-color:transparent}
+.btn:where(.ic:not(.primary)):is(:hover,[aria-expanded=true]){background:var(--tint);color:var(--water)}
 .i{display:flex}
 .btn.ic .in{font-variant-numeric:tabular-nums;padding-right:3px}
 .btn.ic.down .i{transform:rotate(180deg)}

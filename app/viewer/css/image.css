@@ -4,12 +4,13 @@
 .imgtools,.imgsub{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--rule);color:var(--ink)}
 .imgtools[hidden],.imgsub[hidden],.imgopen[hidden]{display:none}
 .imgsub{background:var(--surface-2)}
-.imgtools .btn.on,.imgsub .btn.on{background:var(--ink);color:var(--on-ink,var(--surface));border-color:var(--ink)}
+:is(.imgtools,.imgsub) .btn[aria-pressed=true]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
 .imgtools .btn:disabled{opacity:.4}
 .imgtools .btn.x{order:0;margin-left:auto}
 .imgval{font-size:13px;color:var(--muted);min-width:5ch}
 .imgsub input[type=range]{width:min(360px,60vw)}
 .imgopen{position:absolute;top:8px;left:8px;z-index:3;background:var(--glass);color:var(--ink)}
+.imgopen:is(:hover,:focus-visible){background:var(--surface);color:var(--water)}
 .imgview.editing{cursor:default;overflow:hidden;padding:12px;box-sizing:border-box}
 .imgview .imgwin{position:relative;overflow:hidden;margin:auto;flex:none}
 .imgview .imgwin img{position:absolute;max-width:none;max-height:none;margin:0;object-fit:fill;transform-origin:center;pointer-events:none}
@@ -22,5 +23,3 @@
 .imgh.nw{left:0;top:0;cursor:nwse-resize}.imgh.n{left:50%;top:0;cursor:ns-resize}.imgh.ne{left:100%;top:0;cursor:nesw-resize}
 .imgh.e{left:100%;top:50%;cursor:ew-resize}.imgh.se{left:100%;top:100%;cursor:nwse-resize}.imgh.s{left:50%;top:100%;cursor:ns-resize}
 .imgh.sw{left:0;top:100%;cursor:nesw-resize}.imgh.w{left:0;top:50%;cursor:ew-resize}
-.imgtools .btn.on,.imgsub .btn.on,.imgsub .btn.primary{color:var(--stage)}
-.imgsub .btn.primary{background:var(--ink);border-color:var(--ink)}

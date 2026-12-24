@@ -132,13 +132,13 @@ function cut(toks: Tok[], off: number): number {
 type R = Extract<Tok, { k: "r" }>;
 export function replaceText(pm: PM, from: number, to: number, ins: string, fmt: "before" | "at" = "before"): PM {
   let pos = 0, src: R | null = null, first: R | null = null, last: R | null = null, srcAt = -1, srcEnd = 0;
-  pm.toks.forEach((t, i) => {
-    if (t.k !== "r") return;
+  for (const [i, t] of pm.toks.entries()) {
+    if (t.k !== "r") continue;
     const end = pos + t.text.length;
     first ??= t; last = t;
     if (!src && (fmt === "before" ? from > pos && from <= end : from >= pos && from < end)) { src = t; srcAt = i; srcEnd = end; }
     pos = end;
-  });
+  }
   src ??= fmt === "before" ? first : last;
   // typing at the end of a run goes into that run, not behind the bookmark or field mark that follows it
   if (ins && to === from && fmt === "before" && src && srcAt >= 0 && srcEnd === from) {
