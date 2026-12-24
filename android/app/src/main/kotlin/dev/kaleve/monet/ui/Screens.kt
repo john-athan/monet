@@ -9,14 +9,20 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -64,55 +70,74 @@ private fun kinds(photos: Int, videos: Int): String = when {
 @Composable
 fun Root(model: Model, p: Palette, requestPermissions: () -> kotlin.Unit, onFree: (Model) -> kotlin.Unit) {
     CompositionLocalProvider(LocalStyle provides model.style) {
-        Column(Modifier.fillMaxSize().background(p.ground).systemBarsPadding()) {
-            if (model.paired) StatusScreen(model, p, requestPermissions, onFree) else PairScreen(model, p)
+        BoxWithConstraints(Modifier.fillMaxSize().background(p.ground).systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            val short = maxHeight < 455.dp
+            val compact = maxHeight < 610.dp || LocalDensity.current.fontScale > 1.25f
+            Column(Modifier.widthIn(max = 584.dp).fillMaxSize()) {
+                if (model.paired) StatusScreen(model, p, short, compact, requestPermissions, onFree) else PairScreen(model, p, short)
+            }
         }
     }
 }
 
 @Composable
-private fun Header(p: Palette, right: String?) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val style = LocalStyle.current
-        Image(painterResource(style.mark), stringResource(R.string.mark_desc, style.brand), Modifier.size(34.dp))
-        Txt(style.brand, p, 26f, display = true, lineHeight = 1f)
-        Spacer(Modifier.weight(1f))
-        if (right != null) Txt(right, p, 13f, p.muted)
+private fun Header(p: Palette, status: String?, short: Boolean, pairing: Boolean = false) {
+    val style = LocalStyle.current
+    Box(Modifier.fillMaxWidth().clip(style.shape(16.dp)).background(p.ink)) {
+        val ratio = if (pairing || LocalDensity.current.fontScale > 1.25f) 2.08f else 3.12f
+        Spacer(Modifier.fillMaxWidth().heightIn(max = if (short) 104.dp else if (pairing) 222.dp else 156.dp).aspectRatio(ratio))
+        Image(painterResource(style.painting), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            listOf(Color.Transparent, Color.Black.copy(alpha = .23f), Color.Black.copy(alpha = .72f)))))
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Txt(style.brand, p, if (pairing) 39f else 32f, Color.White, display = true, lineHeight = 1.14f)
+            if (status != null) Txt(status, p, 14f, Color.White, FontWeight.Medium)
+        }
     }
 }
 
 @Composable
-fun ColumnScope.PairScreen(model: Model, p: Palette) {
+fun ColumnScope.PairScreen(model: Model, p: Palette, short: Boolean) {
     val scope = rememberCoroutineScope()
-    var server by remember { mutableStateOf(model.settings.server) }
-    var code by remember { mutableStateOf("") }
+    val server = rememberTextFieldState(model.settings.server)
+    val code = rememberTextFieldState()
+    val scroll = rememberScrollState()
+    var enteringCode by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(keyboard, enteringCode) {
+        if (keyboard > 0 && enteringCode) scroll.scrollTo(scroll.maxValue)
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<PairError?>(null) }
-    Header(p, null)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 22.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.padding(horizontal = 4.dp, vertical = 0.dp).padding(top = 0.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LaunchedEffect(server.text, code.text) { error = null }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(19.dp)) {
+        Header(p, null, short, pairing = true)
+        Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             DabTitle(stringResource(R.string.pair_title), p)
             Txt(stringResource(R.string.pair_hint), p, 15f, p.muted)
         }
-        Field(server, stringResource(R.string.pair_server), p, { server = it }, KeyboardOptions(keyboardType = KeyboardType.Uri))
-        Field(code, stringResource(R.string.pair_code), p, { code = it.filter { c -> c.isLetterOrDigit() && c.code < 128 }.take(8); error = null },
-            KeyboardOptions(keyboardType = KeyboardType.Ascii), tabular = true, visual = CodeDash)
+        Field(server, stringResource(R.string.pair_server), p,
+            KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), enabled = !busy)
+        Field(code, stringResource(R.string.pair_code), p,
+            KeyboardOptions(keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            enabled = !busy, code = true) { enteringCode = it }
         error?.let {
             Txt(stringResource(when (it) {
                 PairError.Code -> R.string.pair_err_code; PairError.Server -> R.string.pair_err_server
                 PairError.Network -> R.string.pair_err_network; PairError.Rate -> R.string.pair_err_rate
-            }), p, 14f, p.sun)
+            }), p, 14f, p.ink, FontWeight.Medium)
         }
-        Spacer(Modifier.weight(1f))
-        PillButton(stringResource(if (busy) R.string.pair_busy else R.string.pair_go), p, enabled = isCompleteCode(code) && !busy) {
+        PillButton(stringResource(if (busy) R.string.pair_busy else R.string.pair_go), p, enabled = server.text.isNotBlank() && isCompleteCode(code.text.toString()) && !busy) {
             busy = true; error = null
-            scope.launch { error = model.pair(server, code); busy = false }
+            scope.launch { error = model.pair(server.text.toString(), code.text.toString()); busy = false }
         }
     }
 }
 
 @Composable
-fun ColumnScope.StatusScreen(model: Model, p: Palette, requestPermissions: () -> kotlin.Unit, onFree: (Model) -> kotlin.Unit) {
+fun ColumnScope.StatusScreen(model: Model, p: Palette, short: Boolean, compact: Boolean, requestPermissions: () -> kotlin.Unit, onFree: (Model) -> kotlin.Unit) {
     val ctx = LocalContext.current
     val s = model.status
     val progress by BackupState.running.collectAsState()
@@ -121,20 +146,20 @@ fun ColumnScope.StatusScreen(model: Model, p: Palette, requestPermissions: () ->
     }
     val running = progress
 
-    Header(p, when (model.connected) {
-        true -> stringResource(R.string.verbunden); false -> stringResource(R.string.nicht_erreichbar); null -> null
-    })
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Title and the last-backup line
-        Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Header(p, when (model.connected) {
+            true -> stringResource(R.string.verbunden); false -> stringResource(R.string.nicht_erreichbar); null -> null
+        }, short)
+        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DabTitle(when {
                 running != null -> stringResource(R.string.sichert_von_titel, num(running.done), num(running.total))
                 s.pending > 0 -> pluralStringResource(R.plurals.noch_offen, s.pending, num(s.pending))
+                !model.hasAccess || model.partial || s.folders.none { it.on } -> stringResource(R.string.channel_name)
                 else -> stringResource(R.string.alles_gesichert)
             }, p)
             Txt(subtitle(model.lastBackupAt, now, s), p, 15f, p.muted)
             Txt(stringResource(R.string.fotos_ansehen), p, 15f, p.water, FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 4.dp).clickable(role = Role.Button) { dev.kaleve.monet.BrowseActivity.start(ctx) })
+                modifier = Modifier.clickable(role = Role.Button) { dev.kaleve.monet.BrowseActivity.start(ctx) }.padding(vertical = 12.dp))
         }
 
         if (!model.hasAccess || model.partial) {
@@ -146,7 +171,7 @@ fun ColumnScope.StatusScreen(model: Model, p: Palette, requestPermissions: () ->
                         model.blocked -> R.string.zugriff_einstellungen
                         model.partial -> R.string.zugriff_alle
                         else -> R.string.zugriff_knopf
-                    }), p, 14f, p.water, FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { requestPermissions() })
+                    }), p, 14f, p.water, FontWeight.SemiBold, modifier = Modifier.clickable(role = Role.Button) { requestPermissions() }.padding(vertical = 12.dp))
                 }
             }
         }
@@ -170,11 +195,18 @@ fun ColumnScope.StatusScreen(model: Model, p: Palette, requestPermissions: () ->
             SwitchRow(stringResource(R.string.nur_wlan), null, model.wifiOnly, p, true) { model.setWifi(it) }
             SwitchRow(stringResource(R.string.nur_laden), null, model.chargingOnly, p, false) { model.setCharging(it) }
         }
-        Spacer(Modifier.height(2.dp))
+        if (compact) FreeCard(model, p, onFree)
     }
 
-    // Platz freigeben, pinned to the bottom like in the design
-    Card(p, Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 20.dp), fill = p.waterSoft, bordered = false) {
+    // Keep the action in reach on tall screens. In landscape or with large text it scrolls with the other settings.
+    if (!compact) FreeCard(model, p, onFree, Modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 14.dp))
+}
+
+@Composable
+private fun FreeCard(model: Model, p: Palette, onFree: (Model) -> kotlin.Unit, modifier: Modifier = Modifier) {
+    val s = model.status
+    val ctx = LocalContext.current
+    Card(p, modifier, fill = p.waterSoft, bordered = false) {
       Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val msg = model.message
         if (msg != null) Txt(stringResource(msg), p, 15f, lineHeight = 1.4f)
@@ -222,7 +254,7 @@ private fun QueueCard(model: Model, p: Palette, s: Status, running: Boolean) {
     Card(p) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
-                s.waiting.forEach { l -> Thumb(l, p, Modifier) }
+                s.waiting.take(3).forEach { l -> Thumb(l, p, Modifier) }
             }
             Column(Modifier.weight(1f)) {
                 val n = word(s.pending)
@@ -234,7 +266,7 @@ private fun QueueCard(model: Model, p: Palette, s: Status, running: Boolean) {
                 }, p, weight = FontWeight.SemiBold, lineHeight = 1.3f)
                 if (model.wifiOnly || model.chargingOnly) {
                     Txt(stringResource(R.string.jetzt_mobil), p, 14f, p.water, FontWeight.SemiBold, lineHeight = 1.3f,
-                        modifier = Modifier.clickable(role = Role.Button) { dev.kaleve.monet.work.Scheduler.sendOverMobile(ctx) })
+                        modifier = Modifier.clickable(role = Role.Button) { dev.kaleve.monet.work.Scheduler.sendOverMobile(ctx) }.padding(vertical = 10.dp))
                 }
             }
         }
@@ -248,7 +280,8 @@ private fun Thumb(l: Local, p: Palette, modifier: Modifier) {
     LaunchedEffect(l.id) {
         bmp = withContextIO { try { ctx.contentResolver.loadThumbnail(Media.uriOf(l), Size(120, 120), null) } catch (_: Exception) { null } }
     }
-    Box(modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(p.surface3).border(2.dp, p.surface, RoundedCornerShape(8.dp))) {
+    val shape = LocalStyle.current.shape(8.dp)
+    Box(modifier.size(40.dp).clip(shape).background(p.surface3).border(2.dp, p.surface, shape)) {
         bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
     }
 }

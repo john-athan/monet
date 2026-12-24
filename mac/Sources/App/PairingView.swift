@@ -10,44 +10,43 @@ struct PairingView: View {
 
     var body: some View {
         let p = engine.style.palette(engine.light)
+        let canPair = !form.busy && !form.server.isEmpty && PairingCode.normalize(form.code) != nil
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                MarkView(style: engine.style, size: 26)
-                Text("Monet verbinden").display(22, engine.style)
-            }
+            PaintedHeader(style: engine.style, title: "Monet verbinden", palette: p)
             Text("Öffne in Monet die Seite „Geräte“ und erzeuge dort einen Code. Er gilt zehn Minuten.")
                 .foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Server").foregroundStyle(p.muted)
-                field($form.server, prompt: "https://monet.example.org", mono: false)
+                field($form.server, prompt: "https://monet.example.org", mono: false).accessibilityLabel("Server")
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Code").foregroundStyle(p.muted)
-                field($form.code, prompt: "ABCD2345", mono: true)
+                field($form.code, prompt: "ABCD2345", mono: true).accessibilityLabel("Code")
                     .onChange(of: form.code) { _, v in
                         let c = String(v.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(8))
                         if c != v { form.code = c }
                     }
             }
-            if let e = engine.pairingError { Text(e).foregroundStyle(p.sun) }
+            if let e = engine.pairingError { Text(e).foregroundStyle(p.ink).fontWeight(.medium).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 0)
             HStack {
-                Spacer()
                 Button {
                     form.busy = true
                     Task { if await engine.pair(server: form.server, code: form.code) { onDone() }; form.busy = false }
                 } label: {
                     Text(form.busy ? "Verbindet" : "Verbinden").fontWeight(.semibold).foregroundStyle(p.onInk)
-                        .padding(.horizontal, 22).frame(height: 36).background(p.ink, in: Capsule())
+                        .frame(maxWidth: .infinity).frame(height: 40)
+                        .box(engine.style, p, fill: p.ink, pill: true, inner: false)
                 }
-                .buttonStyle(.plain).disabled(form.busy || PairingCode.normalize(form.code) == nil)
+                .buttonStyle(.plain).disabled(!canPair)
+                .opacity(canPair ? 1 : 0.6)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .font(Fonts.body())
         .foregroundStyle(p.ink)
         .padding(20)
-        .frame(width: 380, height: 330)
+        .frame(width: 392).frame(minHeight: 402)
         .background(p.ground)
         .onAppear { form.server = engine.config.serverURL }
     }
@@ -58,8 +57,8 @@ struct PairingView: View {
             .textFieldStyle(.plain)
             .font(mono ? .system(size: 15, design: .monospaced) : Fonts.body())
             .padding(.horizontal, 10).frame(height: 34)
-            .background(p.surface, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(p.rule, lineWidth: 1))
+            .background(p.surface, in: boxShape(engine.style, radius: 8))
+            .overlay(boxShape(engine.style, radius: 8).strokeBorder(p.rule, lineWidth: 1))
             .autocorrectionDisabled()
     }
 }

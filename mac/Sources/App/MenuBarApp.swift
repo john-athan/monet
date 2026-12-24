@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 final class MenuBarApp: NSObject, NSApplicationDelegate {
     private let engine = Engine()
+    private let defaultChanges = DispatchQueue(label: "monet.default-apps", qos: .userInitiated)
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var pairingWindow: NSWindow?
@@ -137,8 +138,10 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             a.addButton(withTitle: "Weiter"); a.addButton(withTitle: "Abbrechen")
             guard a.runModal() == .alertFirstButtonReturn else { return }
         }
-        DispatchQueue.global().async {
-            if word == "reset" { m.reset(groups) } else { m.set(groups) }
+        defaultChanges.async {
+            // Each change reads the memory file after the preceding one has finished writing it.
+            let manager = LiveDefaultApps.manager()
+            if word == "reset" { manager.reset(groups) } else { manager.set(groups) }
         }
     }
 

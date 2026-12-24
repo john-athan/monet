@@ -1,5 +1,6 @@
 import Foundation
 import Photos
+import UniformTypeIdentifiers
 
 /// The Photos library through PhotoKit. Off by default; the permission dialog only appears
 /// when the user switches it on (`requestAccess`).
@@ -67,8 +68,9 @@ final class PhotosSource: NSObject, PHPhotoLibraryChangeObserver, @unchecked Sen
                 guard let res = Self.original(of: a) else { continue }
                 let dir = tmpRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                let file = dir.appendingPathComponent(res.originalFilename)
-                pipeline.onEvent(.hashing(res.originalFilename))
+                let name = Self.filename(of: res)
+                let file = dir.appendingPathComponent(name)
+                pipeline.onEvent(.hashing(name))
                 guard await Self.export(res, to: file),
                       let sha = try? Hasher256.file(file),
                       let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > 0 else {
@@ -78,7 +80,7 @@ final class PhotosSource: NSObject, PHPhotoLibraryChangeObserver, @unchecked Sen
                 let mtime = a.creationDate ?? Date()
                 pipeline.store.put(key: "p:" + a.localIdentifier, source: Self.source, size: Int64(size), mtime: mtime.timeIntervalSince1970, sha: sha)
                 if jobs[sha] != nil { try? FileManager.default.removeItem(at: dir); continue }
-                jobs[sha] = UploadJob(sha: sha, url: file, size: size, name: res.originalFilename,
+                jobs[sha] = UploadJob(sha: sha, url: file, size: size, name: name,
                                       mtimeMs: Int64(mtime.timeIntervalSince1970 * 1000), source: "mac", deleteWhenDone: true)
                 order.append(sha)
             }
@@ -90,6 +92,20 @@ final class PhotosSource: NSObject, PHPhotoLibraryChangeObserver, @unchecked Sen
         }
         pipeline.onEvent(.scanned(source: Self.source))
         return rep
+    }
+
+    private static func filename(of resource: PHAssetResource) -> String {
+        #if compiler(>=6.4)
+        if #available(macOS 27, *) {
+            if let name = resource.filename, !name.isEmpty { return name }
+            let stem = resource.contentType.conforms(to: .movie) ? "Video" : "Foto"
+            return resource.contentType.preferredFilenameExtension.map { stem + "." + $0 } ?? stem
+        } else {
+            return resource.originalFilename
+        }
+        #else
+        return resource.originalFilename
+        #endif
     }
 
     private static func original(of a: PHAsset) -> PHAssetResource? {

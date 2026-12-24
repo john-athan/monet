@@ -72,13 +72,58 @@ enum Mark {
     }
 }
 
-/// The style's sign from the app bundle. Tests have no bundle, so Resources/ next to the working directory is tried
-/// before falling back to the drawn bridge; a missing file never crashes.
+/// The same small paintings as in the web library switcher. Tests run without an app bundle.
 enum StyleMark {
-    static func image(_ style: Style) -> NSImage? {
-        if let u = Bundle.main.url(forResource: style.mark, withExtension: "png"), let i = NSImage(contentsOf: u) { return i }
-        let dev = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/\(style.mark).png")
-        return NSImage(contentsOf: dev)
+    static func resource(_ name: String, _ ext: String) -> NSImage? {
+        let local = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Resources/\(name).\(ext)")
+        return NSImage(contentsOf: Bundle.main.url(forResource: name, withExtension: ext) ?? local)
+    }
+
+    static func image(_ style: Style) -> NSImage? { resource(style.mark, "png") }
+    static let paintings = Dictionary(uniqueKeysWithValues: Styles.all.compactMap { style in
+        resource(style.painting, "webp").map { (style.painting, $0) }
+    })
+}
+
+struct PaintedHeader: View {
+    let style: Style
+    let title: String
+    let palette: Palette
+    var status: String?
+    var symbol: String?
+
+    var body: some View {
+        let ground = palette.dark ? palette.surface : palette.ink
+        ground
+            .overlay(alignment: .trailing) {
+                if let picture = StyleMark.paintings[style.painting] {
+                    Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
+                        .frame(width: 218, height: 94)
+                        .mask(LinearGradient(colors: [.clear, .white], startPoint: .leading, endPoint: .init(x: 0.41, y: 0.5)))
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay {
+                LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.22), .clear],
+                               startPoint: .leading, endPoint: .trailing)
+            }
+            .overlay(alignment: .leading) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).display(status == nil ? 24 : 31, style)
+                        .lineLimit(1).minimumScaleFactor(0.83)
+                    if let status, let symbol {
+                        Label(status, systemImage: symbol)
+                            .font(Fonts.body(.medium)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.85)
+                    }
+                }
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                .padding(.horizontal, 16)
+            }
+            .frame(height: status == nil ? 86 : 94)
+            .clipShape(boxShape(style, radius: 12))
     }
 }
 

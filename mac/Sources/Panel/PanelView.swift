@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Reproduces design/project/Mac-Menue.dc.html: 360 x 600, 14 px padding, 14 px gaps.
+/// The menu stays 360 x 600 pt. A long list of sources scrolls between the fixed controls.
 struct PanelView: View {
     let model: PanelModel
     let style: Style
@@ -9,11 +9,11 @@ struct PanelView: View {
     private var palette: Palette { style.palette(light) }
 
     var body: some View {
-        VStack(spacing: 14) {
-            header
-            card
+        VStack(spacing: 13) {
+            PaintedHeader(style: style, title: style.brand, palette: palette, status: model.header.text, symbol: headerSymbol)
+            card.fixedSize(horizontal: false, vertical: true)
             sources
-            archive
+            archive.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             footer
         }
@@ -28,23 +28,10 @@ struct PanelView: View {
 
     // MARK: Header
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            MarkView(style: style, size: 26)
-            Text(style.brand).display(22, style)
-            Spacer()
-            HStack(spacing: 5) {
-                Image(systemName: headerSymbol).font(.system(size: 11, weight: .bold)).foregroundStyle(palette.water)
-                Text(model.header.text)
-            }
-            .foregroundStyle(palette.muted)
-        }
-    }
-
     private var headerSymbol: String {
         switch model.header.kind {
-        case .ok: return "checkmark"
-        case .busy: return "arrow.up"
+        case .ok: return "checkmark.circle.fill"
+        case .busy: return "icloud.and.arrow.up"
         case .paused: return "pause.fill"
         case .offline: return "wifi.slash"
         case .unpaired: return "link"
@@ -55,20 +42,28 @@ struct PanelView: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.card.title).display(20, style).titleUnderline(style, palette).padding(.bottom, 4)
+            Text(model.card.title).display(21, style).lineLimit(1).minimumScaleFactor(0.8).titleUnderline(style, palette).padding(.bottom, 4)
             if !model.card.thumbs.isEmpty {
-                HStack(spacing: 6) { ForEach(model.card.thumbs) { thumb($0) } }
+                HStack(spacing: 9) { ForEach(model.card.thumbs) { thumb($0) } }
             }
             if model.card.label != nil || model.card.progress != nil {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(model.card.label ?? " ").foregroundStyle(palette.muted).monospacedDigit().lineLimit(1)
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(palette.surface2)
-                            Capsule().fill(palette.sun).frame(width: g.size.width * CGFloat(model.card.progress ?? 0))
-                        }
+                    let progress = min(1, max(0, model.card.progress ?? 0))
+                    HStack {
+                        Text(model.card.label ?? "").foregroundStyle(palette.muted).truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        if model.card.progress != nil { Text(progress, format: .percent.precision(.fractionLength(0))).fontWeight(.semibold) }
                     }
-                    .frame(height: 6)
+                    .font(.system(size: 12)).monospacedDigit().lineLimit(1)
+                    if model.card.progress != nil {
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(palette.surface2)
+                                Capsule().fill(palette.sun).frame(width: g.size.width * progress)
+                            }
+                        }
+                        .frame(height: 5)
+                    }
                 }
             }
         }
@@ -83,7 +78,7 @@ struct PanelView: View {
                 if let img = t.image { Image(nsImage: img).resizable().scaledToFill() }
                 else { palette.surface2 }
             }
-            .frame(width: 64, height: 64)
+            .frame(width: 94, height: 68)
             .clipShape(boxShape(style, radius: 8))
             .overlay { thumbLine }
             if t.done {
@@ -92,7 +87,7 @@ struct PanelView: View {
                     .padding(4)
             }
         }
-        .frame(width: 64, height: 64)
+        .frame(width: 94, height: 68)
         .background {
             if t.current {
                 ZStack {
@@ -117,35 +112,48 @@ struct PanelView: View {
 
     private var sources: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Quellen").display(17, style).padding(.leading, 2)
-            VStack(spacing: 0) {
-                ForEach(Array(model.sources.enumerated()), id: \.element.id) { i, s in
-                    if i > 0 { palette.rule.frame(height: 1) }
-                    sourceRow(s)
+            HStack {
+                Text("Quellen").display(20, style)
+                Spacer()
+                Button(action: actions.addFolder) {
+                    Label("Ordner hinzufügen", systemImage: "plus")
+                        .foregroundStyle(palette.water).font(.system(size: 12, weight: .semibold))
+                        .padding(.vertical, 4).contentShape(Rectangle())
                 }
-                if !model.sources.isEmpty { palette.rule.frame(height: 1) }
-                HStack {
-                    Button(action: actions.addFolder) {
-                        symbol("plus", "Ordner hinzufügen").foregroundStyle(palette.water)
-                    }.buttonStyle(.plain).help("Ordner hinzufügen")
-                    Spacer()
-                }
-                .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 44)
+                .buttonStyle(.plain)
             }
-            .box(style, palette, fill: palette.surface)
+            .padding(.horizontal, 2)
+            if model.sources.count > 2 {
+                ScrollView { sourceRows }.box(style, palette, fill: palette.surface)
+            } else if !model.sources.isEmpty {
+                sourceRows.box(style, palette, fill: palette.surface)
+            }
+        }
+    }
+
+    private var sourceRows: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(model.sources.enumerated()), id: \.element.id) { i, s in
+                if i > 0 { palette.rule.frame(height: 1).padding(.leading, 44) }
+                sourceRow(s)
+            }
         }
     }
 
     private func sourceRow(_ s: PanelModel.Source) -> some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(s.title).lineLimit(1)
-                Text(s.subtitle).foregroundStyle(palette.muted).monospacedDigit().lineLimit(1)
+            Image(systemName: s.removable ? "folder" : "photo.on.rectangle.angled")
+                .font(.system(size: 16)).frame(width: 22).foregroundStyle(palette.water)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(s.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                Text(s.subtitle).font(.system(size: 12)).foregroundStyle(palette.muted)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Switch(on: s.on, palette: palette) { actions.toggleSource(s.id) }
+                .accessibilityLabel(s.title)
         }
-        .padding(.horizontal, 12).padding(.vertical, 4).frame(minHeight: 44)
+        .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 50)
         .contentShape(Rectangle())
         .contextMenu { if s.removable { Button("Ordner entfernen") { actions.removeSource(s.id) } } }
     }
@@ -154,19 +162,20 @@ struct PanelView: View {
 
     private var archive: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
+            Image(systemName: "externaldrive").font(.system(size: 16)).frame(width: 22).foregroundStyle(palette.water)
+            VStack(alignment: .leading, spacing: 2) {
                 if model.archive.configured {
-                    Text(archiveTitle).lineLimit(1)
+                    Text(archiveTitle).lineLimit(1).truncationMode(.middle)
                 } else {
                     Text("Zweite Kopie")
                 }
-                Text(model.archive.subtitle).foregroundStyle(palette.muted).monospacedDigit().lineLimit(1)
+                Text(model.archive.subtitle).font(.system(size: 12)).foregroundStyle(palette.muted).monospacedDigit().lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: model.archive.configured ? actions.copyNow : actions.chooseArchive) {
                 symbol(model.archive.configured ? (model.archive.busy ? "arrow.triangle.2.circlepath" : "doc.on.doc") : "folder", archiveAction)
                     .box(style, palette, pill: true)
-            }.buttonStyle(.plain).help(archiveAction)
+            }.buttonStyle(.plain).help(archiveAction).disabled(model.archive.busy)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .box(style, palette, fill: palette.surface)
@@ -197,13 +206,13 @@ struct PanelView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button(action: actions.openMonet) {
-                Text("Monet öffnen").fontWeight(.semibold)
+                Label("Monet öffnen", systemImage: "arrow.up.right").fontWeight(.semibold)
                     .foregroundStyle(palette.onInk)
-                    .frame(maxWidth: .infinity).frame(height: 36)
+                    .frame(maxWidth: .infinity).frame(height: 38)
                     .box(style, palette, fill: palette.ink, pill: true, inner: false)
             }.buttonStyle(.plain)
             Button(action: actions.togglePause) {
-                symbol(model.paused ? "play.fill" : "pause.fill", model.paused ? "Fortsetzen" : "Pausieren", side: 36)
+                symbol(model.paused ? "play.fill" : "pause.fill", model.paused ? "Fortsetzen" : "Pausieren", side: 38)
                     .box(style, palette, pill: true)
             }.buttonStyle(.plain).help(model.paused ? "Fortsetzen" : "Pausieren")
         }
@@ -225,5 +234,6 @@ struct Switch: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(on ? "Ein" : "Aus")
     }
 }

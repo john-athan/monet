@@ -31,6 +31,7 @@ func runPanelRenderTests() {
         _ = NSApplication.shared
         let dir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".build/shots")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        Check.equal(StyleMark.paintings.count, Styles.all.count, "each painting decodes on this Mac")
         for style in Styles.all { for light in Light.allCases {
             MainActor.assumeIsolated {
                 let r = ImageRenderer(content: PanelView(model: model, style: style, light: light))

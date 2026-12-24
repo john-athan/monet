@@ -40,7 +40,7 @@ struct Box: ViewModifier {
         case .pebble:
             content
                 .background { if let f = fill { shape.fill(f) } }
-                .overlay { if fill == nil { shape.strokeBorder(palette.rule, lineWidth: 1) } }
+                .overlay { shape.strokeBorder(fill == nil ? palette.rule : palette.ink.opacity(0.10), lineWidth: 1) }
                 .contentShape(shape)
         case .engraving:
             // hard offset shadow, no blur: a pasted-in engraving
