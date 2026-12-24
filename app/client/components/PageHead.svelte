@@ -1,24 +1,32 @@
 <script lang="ts">
-  // The title of a room: Didot with two dabs of the room's colour under it, as on the canvas.
   import type { Snippet } from "svelte";
-  let { title, sub = "", room, children }: { title: string; sub?: string; room: string; children?: Snippet } = $props();
+  import Icon from "./Icon.svelte";
+  import Link from "./Link.svelte";
+  let { title, sub = "", room, back, parent, children }: {
+    title: string; sub?: string; room: string; back?: string; parent?: string; children?: Snippet;
+  } = $props();
 </script>
 <header>
+  {#if back}<Link href={back} class="back"><Icon name="back" size={17} sw={2} />{parent}</Link>{/if}
   <div class="in">
-    <div class="ttl">
-      <span aria-hidden="true" class="dab stroke" style="left:-2px;bottom:2px;width:65%;height:10px;background:var({room});opacity:.7;transform:rotate(-2deg)"></span>
-      <span aria-hidden="true" class="dab stroke" style="left:45%;bottom:-1px;width:44%;height:8px;background:var({room});opacity:.45;transform:rotate(3deg)"></span>
-      <h1>{title}</h1>
+    <div class="name">
+      <h1>{title}<span aria-hidden="true" class="dab stroke" style="background:var({room})"></span></h1>
+      {#if sub}<p class="tnum">{sub}</p>{/if}
     </div>
     {@render children?.()}
   </div>
-  {#if sub}<p class="tnum">{sub}</p>{/if}
 </header>
+
 <style>
-  header { padding: 22px 18px 8px; display: flex; flex-direction: column; gap: 4px; }
-  .in { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .ttl { position: relative; width: max-content; max-width: 100%; }
-  h1 { position: relative; font-size: 40px; line-height: 1; }
-  p { font-size: 13px; color: var(--muted); }
-  @media (min-width: 900px) { header { padding: 6px 0 14px; } h1 { font-size: 52px; line-height: 1.05; } p { font-size: 17px; } }
+  header { padding: 18px 16px 14px; }
+  header:has(:global(.back)) { padding-top: 6px; }
+  header :global(.back) { display: inline-flex; gap: 4px; align-items: center; margin: 0 0 6px -4px; min-height: 40px; font-size: 14px; font-weight: 560; color: var(--muted); }
+  header :global(.back:hover) { color: var(--water); }
+  .in { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .name { max-width: 100%; }
+  h1 { width: fit-content; position: relative; font-size: clamp(32px, 8.8vw, 42px); max-width: 100%; text-wrap: balance; min-height: 42px; display: flex; align-items: center; }
+  .stroke { width: min(80%, 94px); height: .16em; bottom: -.06em; left: 0; transform: rotate(-2.2deg); opacity: .84; }
+  p { margin-top: 10px; font-size: 14px; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; }
+  @media (max-width: 360px) { h1 { font-size: 28px; } .in { column-gap: 6px; } }
+  @media (min-width: 900px) { header { padding: 29px 0 25px; } header:has(:global(.back)) { padding-top: 15px; } h1 { font-size: clamp(40px, 3.6vw, 54px); } p { font-size: 15px; margin-top: 13px; } }
 </style>

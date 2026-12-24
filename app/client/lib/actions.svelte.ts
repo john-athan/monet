@@ -1,5 +1,5 @@
 // What a person can do with photos: share, download, delete (with undo), favourite, albums.
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { api, post } from "./api";
 import { toast, closeToast, selectEnd } from "./state.svelte";
 import { sink, reflow } from "./motion";
@@ -9,9 +9,17 @@ export const gone = new SvelteSet<number>();
 const UNDO_MS = 6000;
 let pending: { ids: number[]; timer: ReturnType<typeof setTimeout> }[] = [];
 
+/** An undo timer belongs to the account that requested it. */
+export function clearActions() {
+  for (const entry of pending) clearTimeout(entry.timer);
+  pending = [];
+  gone.clear(); favorites.clear();
+}
+
 async function commit(ids: number[], keepalive = false) {
   const failed: number[] = [];
   await Promise.all(ids.map(id => fetch(`/api/items/${id}`, { method: "DELETE", credentials: "same-origin", keepalive }).then(r => { if (!r.ok) failed.push(id); }).catch(() => { failed.push(id); })));
+  if (!keepalive && failed.length < ids.length) dispatchEvent(new Event("monet-photos-changed"));
   if (failed.length) { for (const id of failed) gone.delete(id); toast(failed.length === 1 ? "Das Foto konnte nicht gelöscht werden." : `${failed.length} Fotos konnten nicht gelöscht werden.`); }
 }
 export function deleteItems(ids: number[], after?: () => void) {
@@ -60,7 +68,12 @@ export async function share(ids: number[]) {
     toast("Teilen hat nicht geklappt. Die Fotos werden stattdessen geladen."); download(ids);
   }
 }
-export async function setFavorite(id: number, favorite: boolean) { await api(`/api/items/${id}`, { method: "PATCH", json: { favorite } }); }
+// Cached timelines can outlive the detail page where the heart was changed.
+export const favorites = new SvelteMap<number, boolean>();
+export async function setFavorite(id: number, favorite: boolean) {
+  await api(`/api/items/${id}`, { method: "PATCH", json: { favorite } });
+  favorites.set(id, favorite);
+}
 export async function addToAlbum(albumId: number, ids: number[]) { await post(`/api/albums/${albumId}/items`, { ids }); }
 export async function createAlbum(name: string): Promise<{ id: number }> { return post("/api/albums", { name }); }
 /** The album goes, its photos stay in the library. */

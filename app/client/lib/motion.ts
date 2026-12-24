@@ -86,9 +86,9 @@ export async function stageMedia(): Promise<HTMLElement | null> {
   return el;
 }
 /** Back to a grid: the tile may need a moment (data, scroll restore, the timeline measuring itself). */
-export async function waitTile(id: number, y: number): Promise<HTMLElement | null> {
+export async function waitTile(id: number, restore?: () => void): Promise<HTMLElement | null> {
   for (let i = 0; i < 8; i++) {
-    if (Math.abs(scrollY - y) > 2) scrollTo(0, y);
+    restore?.();
     dispatchEvent(new Event("monet-measure")); flushSync();
     const el = tileImg(id);
     if (el) return el;

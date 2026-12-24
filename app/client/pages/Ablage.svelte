@@ -1,6 +1,7 @@
 <script lang="ts">
   // Ablage: one tree of folders holding files and photos. Folders first, then files, then photos; pick things to move or delete.
   import { untrack } from "svelte";
+  import { invalidateTimelines } from "../lib/stores.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { FolderOut, NewDocIn } from "../../shared/types";
   import { app, view, viewing, toast } from "../lib/state.svelte";
@@ -9,9 +10,10 @@
   import { coverUrl, createFolder, deleteDoc, deleteFolder, loadFolder, newFile, onUploaded, renameFolder, restoreDoc } from "../lib/files.svelte";
   import { count } from "../lib/format";
   import { stroke } from "../lib/motion";
-  import PageHead from "../components/PageHead.svelte";
+  import FileHead from "../components/FileHead.svelte";
+  import Empty from "../components/Empty.svelte";
+  import Disclosure from "../components/Disclosure.svelte";
   import DocCard from "../components/DocCard.svelte";
-  import FilePills from "../components/FilePills.svelte";
   import ImportSheet from "../components/ImportSheet.svelte";
   import MoveSheet from "../components/MoveSheet.svelte";
   import Pick from "../components/Pick.svelte";
@@ -51,24 +53,20 @@
   function end() { picking = false; pd.clear(); pf.clear(); pi.clear(); renaming = null; }
   $effect(() => {
     if (!picking) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[aria-modal='true']")) end(); };
-    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented || document.querySelector("[aria-modal='true']")) return;
+      e.preventDefault(); end();
+    };
+    document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k);
   });
 
   // "Neu": an empty file in this folder, opened in the editor at once (docs/files.md, "New files")
-  let newing = $state(false);
-  const NEW: [NewDocIn["format"], string][] = [["md", "Notiz"], ["docx", "Dokument"], ["xlsx", "Tabelle"], ["pptx", "Präsentation"]];
+  const NEW: [NewDocIn["format"], string, string][] = [["md", "Notiz", "notiz"], ["docx", "Dokument", "dokumente"], ["xlsx", "Tabelle", "tabellen"], ["pptx", "Präsentation", "praesentationen"]];
   async function makeNew(format: NewDocIn["format"]) {
-    newing = false; busy = true;
+    end(); busy = true;
     try { await newFile(format, id); } catch (e: any) { toast(e.message); busy = false; }
   }
-  $effect(() => {
-    if (!newing) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); newing = false; } };
-    const off = (e: PointerEvent) => { if (!(e.target as Element)?.closest(".newwrap")) newing = false; };
-    addEventListener("keydown", k, true); addEventListener("pointerdown", off, true);
-    return () => { removeEventListener("keydown", k, true); removeEventListener("pointerdown", off, true); };
-  });
+
 
   // new folder and rename, inline
   let creating = $state(false), name = $state(""), renaming = $state<number | null>(null), rename = $state("");
@@ -92,42 +90,46 @@
       for (const f of folders) { try { await deleteFolder(f); } catch (e: any) { bad = e.message; } }
       const r = await Promise.allSettled(docs.map(deleteDoc));
       const gonedocs = docs.filter((_, i) => r[i].status === "fulfilled");
+      if (gonedocs.length) invalidateTimelines();
       if (gonedocs.length < docs.length) bad ||= "Eine Datei konnte nicht gelöscht werden.";
       end(); await load(id);
       if (bad) toast(bad);
-      else if (gonedocs.length && !photos.length) toast(gonedocs.length === 1 ? "Datei gelöscht" : `${gonedocs.length} Dateien gelöscht`, { ms: 6000, action: { label: "Rückgängig", run: () => { Promise.all(gonedocs.map(restoreDoc)).then(() => load(id)).catch(e => toast(e.message)); } } });
+      else if (gonedocs.length && !photos.length) toast(gonedocs.length === 1 ? "Datei gelöscht" : `${gonedocs.length} Dateien gelöscht`, { ms: 6000, action: { label: "Rückgängig", run: () => { Promise.all(gonedocs.map(restoreDoc)).then(() => dispatchEvent(new CustomEvent("monet-uploaded"))).catch(e => toast(e.message)); } } });
       if (photos.length) deleteItems(photos);
     } finally { busy = false; }
   }
 </script>
-<FilePills />
-<PageHead title={id == null ? "Ablage" : data?.name ?? "Ordner"} room="--water" {sub}>
+<FileHead title={id == null ? "Ablage" : data?.name ?? "Ordner"} room="--water" {sub}>
   {#if data}
-    <div class="acts">
-      {#if !app.wide}<button type="button" class="btn" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} sw={1.9} /></button>{/if}
-      {#if mine}
-        <span class="newwrap">
-          <button type="button" class="btn" aria-label="Neu" title="Neu" aria-haspopup="menu" aria-expanded={newing} disabled={busy} onclick={() => { end(); newing = !newing; }}><Icon name="plus" size={20} sw={1.9} /></button>
-          {#if newing}
-            <span class="newmenu" role="menu">
-              {#each NEW as [f, label] (f)}<button type="button" role="menuitem" onclick={() => makeNew(f)}>{label}</button>{/each}
-            </span>
-          {/if}
-        </span>
-        <button type="button" class="btn" aria-label="Neuer Ordner" title="Neuer Ordner" onclick={() => { end(); creating = !creating; }}><Icon name="ordner-neu" size={20} sw={1.9} /></button>
-        <button type="button" class="btn" aria-label={picking ? "Fertig" : "Auswählen"} title={picking ? "Fertig" : "Auswählen"} onclick={() => (picking ? end() : (picking = true))}><Icon name={picking ? "check" : "auswahl"} size={20} sw={1.9} /></button>
+    {#if !app.wide}<button type="button" class="secondary" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} /></button>{/if}
+    {#if mine}
+      {#if data.folders.length || data.docs.length || items.length}
+        <button type="button" class="secondary" aria-label={picking ? "Fertig" : "Auswählen"} aria-pressed={picking} title={picking ? "Fertig" : "Auswählen"} onclick={() => { creating = false; picking ? end() : (picking = true); }}>
+          <Icon name={picking ? "check" : "auswahl"} size={19} />{#if app.wide}{picking ? "Fertig" : "Auswählen"}{/if}
+        </button>
       {/if}
-    </div>
+      <button type="button" class="secondary" aria-label="Neuer Ordner" title="Neuer Ordner" aria-expanded={creating} onclick={() => { end(); creating = !creating; }}>
+        <Icon name="ordner-neu" size={20} />{#if app.wide}Neuer Ordner{/if}
+      </button>
+      <Disclosure label="Neu" align="right" primary disabled={busy}>
+        {#snippet trigger()}<Icon name="plus" size={20} sw={2} />{#if app.wide}Neu{/if}{/snippet}
+        {#each NEW as [f, label, icon] (f)}
+          <button type="button" class="option" onclick={() => makeNew(f)}><Icon name={icon} size={19} />{label}</button>
+        {/each}
+      </Disclosure>
+    {/if}
   {/if}
-</PageHead>
-<nav class="crumbs" aria-label="Pfad">
-  {#if crumbs.length}<Link href="/ablage">Ablage</Link>{:else}<span aria-current="page">Ablage</span>{/if}
-  {#each crumbs as c, i (c.id)}
-    <Icon name="chevron" size={12} sw={2.2} />
-    {#if i === crumbs.length - 1}<span aria-current="page">{c.name}</span>{:else}<Link href="/ablage/{c.id}">{c.name}</Link>{/if}
-  {/each}
-</nav>
-{#if error}<p class="m" role="alert">{error}</p>
+</FileHead>
+{#if crumbs.length}
+  <nav class="crumbs" aria-label="Pfad">
+    <Link href="/ablage">Ablage</Link>
+    {#each crumbs as c, i (c.id)}
+      <Icon name="chevron" size={12} sw={2.2} />
+      {#if i === crumbs.length - 1}<span aria-current="page">{c.name}</span>{:else}<Link href="/ablage/{c.id}">{c.name}</Link>{/if}
+    {/each}
+  </nav>
+{/if}
+{#if error}<p class="m" role="alert">{error} <button type="button" class="secondary retry" onclick={() => load(id)}>Erneut versuchen</button></p>
 {:else if !data}<Loading text="Die Ablage kommt" />
 {:else}
   {#if creating || data.folders.length}
@@ -148,13 +150,14 @@
                 <span class="row"><button type="submit" class="go" disabled={busy || !rename.trim()}>Speichern</button><button type="button" class="ghost" onclick={() => (renaming = null)}>Abbrechen</button></span>
               </form>
             {:else}
-              <Link href="/ablage/{f.id}" class="fa" aria-label="Ordner {f.name}, {count(f.count, 'Eintrag', 'Einträge')}">
-                <span class="peek" data-n={Math.min(f.peek.length, 4)}>
-                  {#each f.peek.slice(0, 4) as p}
-                    <span class="cell">{#if "doc" in p}<img src={coverUrl(p.doc)} alt="" loading="lazy" decoding="async" onerror={e => (e.currentTarget.style.visibility = "hidden")} />{:else}<Pic id={p.item} w={1} h={1} square sizes="120px" />{/if}</span>
-                  {:else}<Icon name="ordner" size={40} sw={1.5} />{/each}
+              <Link href="/ablage/{f.id}" class="fa" inert={picking} aria-label="Ordner {f.name}, {count(f.count, 'Eintrag', 'Einträge')}">
+                <span class="peek" data-n={Math.min(f.peek.length, 4)} aria-hidden="true">
+                  {#if f.count && !f.peek.length}<span class="papers"></span>{/if}
+                  {#each f.peek.slice(0, 4) as p ("doc" in p ? "d" + p.doc : "i" + p.item)}
+                    <span class="cell">{#if "doc" in p}<img src={coverUrl(p.doc)} alt="" loading="lazy" decoding="async" onerror={e => ((e.currentTarget as HTMLImageElement).style.visibility = "hidden")} />{:else}<Pic id={p.item} w={1} h={1} square sizes="120px" />{/if}</span>
+                  {/each}
                 </span>
-                <span class="n">{f.name}</span>
+                <span class="n" title={f.name}>{f.name}</span>
                 <span class="c tnum">{count(f.count, "Eintrag", "Einträge")}</span>
               </Link>
               {#if picking}<Pick on={pf.has(f.id)} ontoggle={() => flip(pf, f.id)} label="Ordner {f.name}" />{/if}
@@ -175,13 +178,15 @@
       <h2>Fotos</h2>
       <div class="pgrid">
         {#each items as it, k (it.id)}
-          <div class="ph"><Tile item={it} square mark={false} sizes="(min-width: 900px) 160px, 33vw" first={k < 6} />{#if picking}<Pick on={pi.has(it.id)} ontoggle={() => flip(pi, it.id)} label="Foto" />{/if}</div>
+          <div class="ph"><Tile item={it} square mark={false} covered={picking} sizes="(min-width: 900px) 160px, 33vw" first={k < 6} />{#if picking}<Pick on={pi.has(it.id)} ontoggle={() => flip(pi, it.id)} label="Foto" />{/if}</div>
         {/each}
       </div>
     </section>
   {/if}
   {#if !creating && !data.folders.length && !data.docs.length && !items.length}
-    <p class="m">{id == null ? "Die Ablage ist noch leer." : "Dieser Ordner ist leer."} Lege einen Ordner an{app.wide ? ", ziehe Dateien in das Fenster" : ""} oder wähle „Importieren“.</p>
+    <Empty icon="ordner" title={id == null ? "Die Ablage ist noch leer" : "Dieser Ordner ist leer"} text={mine ? "Lege Ordner und Dateien an oder importiere Fotos und Dokumente." : undefined}>
+      <button type="button" class="secondary upload" onclick={() => (importing = true)}><Icon name="cloud" size={18} />Importieren</button>
+    </Empty>
   {/if}
 {/if}
 {#if picking}
@@ -196,47 +201,53 @@
 {#if moving}<MoveSheet {...moving} onclose={() => (moving = null)} ondone={() => { end(); load(id); }} />{/if}
 <ImportSheet bind:open={importing} />
 <style>
-  .acts { display: flex; gap: 8px; justify-content: flex-end; flex: none; }
-  .btn { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: var(--surface-2); display: grid; place-items: center; }
-  .btn:hover { background: var(--surface-3); } .btn:disabled { opacity: .5; }
-  .newwrap { position: relative; display: inline-flex; }
-  .newmenu { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; min-width: 160px; display: flex; flex-direction: column; padding: 6px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
-  .newmenu button { height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: left; font-size: 15px; font-weight: 600; }
-  .newmenu button:hover, .newmenu button:focus-visible { background: var(--surface-2); }
-  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 0 18px; min-height: 32px; font-size: 14px; color: var(--muted); }
+  .secondary[aria-pressed=true], .secondary[aria-expanded=true] { color: var(--water); background: var(--tint); }
+  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 0 16px 10px; min-height: 32px; overflow-wrap: anywhere; font-size: 14px; color: var(--muted); }
   .crumbs :global(a) { color: var(--muted); } .crumbs :global(a:hover) { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
   .crumbs [aria-current] { color: var(--ink); font-weight: 650; }
-  h2 { font-size: 24px; padding: 18px 14px 8px; } .m { padding: 18px 14px; color: var(--muted); }
-  .fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; padding: 0 14px; align-items: start; }
-  .folder { position: relative; min-width: 0; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); }
-  .folder :global(.fa) { display: flex; flex-direction: column; gap: 2px; padding: 8px 8px 10px; min-width: 0; }
-  .folder:hover .peek { filter: brightness(1.05) saturate(1.05); }
-  .peek { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 2px; aspect-ratio: 4 / 3; margin-bottom: 6px; border-radius: 10px; overflow: hidden; background: var(--surface-2); color: var(--muted); place-items: center; }
-  .peek[data-n="0"] { display: flex; justify-content: center; align-items: center; }
+  h2 { font-size: clamp(24px, 2vw, 29px); padding: 18px 16px 13px; }
+  section + section { margin-top: 12px; }
+  .m { padding: 18px 16px; color: var(--muted); }
+  .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(224px, 100%), 1fr)); gap: 12px; padding: 0 16px; align-items: start; }
+  .folder { position: relative; min-width: 0; border-radius: var(--control); background: var(--surface); box-shadow: inset 0 0 0 1px var(--hairline), var(--lift); }
+  .folder :global(.fa) { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 3px 14px; padding: 16px; min-width: 0; border-radius: inherit; }
+  .folder :global(.fa:hover) { background: var(--tint); }
+  .peek { position: relative; grid-row: span 2; display: grid; grid-template: repeat(2, 1fr) / repeat(2, 1fr); gap: 1px; border-radius: 0 var(--photo) var(--photo) var(--photo); height: 40px; margin-top: 6px; background: var(--water); isolation: isolate; transition: transform .24s var(--ease); }
+  .peek::before { content: ""; position: absolute; width: 52%; top: -6px; height: 8px; background: var(--water); border-top-left-radius: var(--photo); clip-path: polygon(0 0,74% 0,100% 100%,0 100%); z-index: -1; }
+  .peek::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--water) 37%, var(--surface)); box-shadow: inset 0 0 0 1px var(--soft-edge); z-index: -1; }
+  .peek[data-n="0"]::after { border-top-left-radius: var(--photo); top: 5px; box-shadow: 0 -2px 0 -1px var(--surface), 0 2px 2px var(--soft-edge); }
+  .papers { position: absolute; inset: 3px 6px 6px; border-radius: 2px; background: var(--surface); transform: rotate(-5deg); box-shadow: 3px -2px color-mix(in srgb, var(--water) 18%, var(--surface)); }
+  .papers::before { content: ""; position: absolute; inset: 4px 6px auto; height: 2px; background: var(--rule); box-shadow: 0 4px var(--rule); }
+  .peek:has(.papers)::after { z-index: 1; top: 14px; box-shadow: 0 -1px 2px var(--soft-edge); }
+  .folder:hover .peek { transform: translateY(-2px); }
   .peek[data-n="1"] > .cell { grid-column: 1 / -1; grid-row: 1 / -1; }
   .peek[data-n="2"] > .cell, .peek[data-n="3"] > .cell:first-child { grid-row: 1 / -1; }
-  .cell { display: block; width: 100%; height: 100%; min-height: 0; overflow: hidden; } .cell img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .n { font-family: var(--font-display); font-size: 20px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .c { font-size: 12.5px; color: var(--muted); }
+  .cell { display: block; min-width: 0; min-height: 0; overflow: hidden; border-radius: 2px; } .cell img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .n { font-weight: 630; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: end; }
+  .c { font-size: 13px; color: var(--muted); align-self: start; }
   .new, .ren { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
   input { height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--surface-2); font-size: 16px; min-width: 0; }
   input:focus { box-shadow: inset 0 0 0 1.5px var(--water); }
   .row { display: flex; gap: 6px; flex-wrap: wrap; }
   .go { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--ink); color: var(--on-ink); font-weight: 650; } .go:disabled { opacity: .45; }
   .ghost { height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-weight: 600; }
-  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 0 14px; align-items: start; }
-  .pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 0 14px; }
-  .ph { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 4px; }
-  [role=toolbar] { position: fixed; z-index: 25; left: 50%; bottom: calc(28px + var(--player-h, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 20px; border-radius: 28px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow); white-space: nowrap; max-width: calc(100vw - 16px); overflow-x: auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(40%, 163px), 1fr)); gap: 22px 14px; padding: 0 16px; align-items: start; }
+  .pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 0 16px; }
+  .ph { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: var(--photo); }
+  [role=toolbar] { position: fixed; z-index: 25; left: 50%; bottom: calc(28px + var(--player-h, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 20px; border-radius: var(--pill); background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow); white-space: nowrap; max-width: calc(100vw - 16px); overflow-x: auto; }
   .cnt { font-weight: 700; padding-right: 10px; }
   [role=toolbar] button { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: transparent; color: var(--on-ink); display: grid; place-items: center; }
   [role=toolbar] button:hover:not(:disabled) { background: rgb(255 255 255 / .12); } [role=toolbar] button:disabled { opacity: .45; }
   @media (max-width: 899px) {
-    [role=toolbar] { bottom: calc(env(safe-area-inset-bottom) + 96px + var(--player-h, 0px)); padding-left: 14px; }
+    .secondary:not(.upload, .retry) { width: 44px; padding: 0; }
+    [role=toolbar] { bottom: calc(12px + var(--tabs-h) + var(--player-h, 0px)); padding-left: 14px; }
+    .cnt { font-size: 14px; padding-right: 4px; }
   }
   @media (min-width: 900px) {
     .crumbs, h2, .fgrid, .grid, .pgrid, .m { padding-left: 0; padding-right: 0; }
-    .fgrid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
-    .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 24px 16px; }
+    [role=toolbar] { left: calc(50% + var(--rail) / 2); }
+    .fgrid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 28px 20px; }
     .pgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
   }
 </style>

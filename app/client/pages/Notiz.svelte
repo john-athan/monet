@@ -6,6 +6,7 @@
   import { firstWords, parse, write, type Block } from "../../shared/note";
   import { api, ApiError, post } from "../lib/api";
   import { app, backOr, house, toast } from "../lib/state.svelte";
+  import { invalidateTimelines } from "../lib/stores.svelte";
   import { deleteDoc, KINDS, restoreDoc } from "../lib/files.svelte";
   import { bytes, fullDate } from "../lib/format";
   import Icon from "../components/Icon.svelte";
@@ -30,8 +31,8 @@
   const DRAFT = untrack(() => `monet-notiz-${id}`); // App.svelte makes a new page for every note
   const keep = (d: Draft | null) => { try { d ? localStorage.setItem(DRAFT, JSON.stringify(d)) : localStorage.removeItem(DRAFT); } catch { /* full or forbidden: the server still has it */ } };
   const kept = (): Draft | null => { try { return JSON.parse(localStorage.getItem(DRAFT) ?? "null"); } catch { return null; } };
-  let base = 0, sentMd = "", sentTitle: string | null = null, md = "", timer: ReturnType<typeof setTimeout> | undefined, firstAt = 0, sending = false, tries = 0;
-  let state = $state<"" | "saving" | "saved" | "offline">(""), conflict = $state(false), busy = $state("");
+  let base = 0, sentMd = "", sentTitle: string | null = null, md = $state(""), timer: ReturnType<typeof setTimeout> | undefined, firstAt = 0, sending = false, tries = 0;
+  let saveState = $state<"" | "saving" | "saved" | "offline">(""), conflict = $state(false), busy = $state("");
   const name = () => titled && title.trim() ? title.replace(/\s+/g, " ").trim() : null;
   const dirty = () => md !== sentMd || name() !== sentTitle;
   function changed(b: Block[]) { blocks = b; md = write(b); later(); }
@@ -46,20 +47,21 @@
     clearTimeout(timer); firstAt = 0;
     if (!canEdit() || gone || !dirty() || (conflict && !o.force)) return;
     if (sending && !o.leaving) { later(300); return; }
-    const what = { md, title: name() }; sending = true; if (state !== "offline") state = "saving";
+    const what = { md, title: name() }; sending = true; if (saveState !== "offline") saveState = "saving";
     const json = { mtime: base, ...(what.md !== sentMd ? { md: what.md } : {}), ...(what.title !== sentTitle ? { title: what.title } : {}), ...(o.force ? { force: true } : {}) };
     try {
       // a page that is being closed may still send 64 KB; longer ones wait in the draft
       const r = await api<NoteSaved>(`/api/notes/${id}`, { method: "PUT", json, keepalive: !!o.leaving && what.md.length < 20_000 });
-      base = r.mtime; sentMd = what.md; sentTitle = what.title; versions = r.versions; modified = r.mtime; tries = 0; conflict = false; state = "saved";
+      base = r.mtime; sentMd = what.md; sentTitle = what.title; versions = r.versions; modified = r.mtime; tries = 0; conflict = false; saveState = "saved";
       if (!titled) title = "";
+      dispatchEvent(new CustomEvent("monet-uploaded"));
       if (!dirty()) keep(null);
     } catch (e: any) {
-      if (e instanceof ApiError && e.status === 409) { conflict = true; state = ""; }
-      else if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) { toast(e.message); state = "offline"; }
-      else { state = "offline"; tries++; }
+      if (e instanceof ApiError && e.status === 409) { conflict = true; saveState = ""; }
+      else if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) { toast(e.message); saveState = "offline"; }
+      else { saveState = "offline"; tries++; }
     } finally { sending = false; }
-    if (dirty() && !conflict && !o.leaving) later(state === "offline" ? Math.min(30_000, 2000 * 2 ** Math.min(tries, 4)) : 900);
+    if (dirty() && !conflict && !o.leaving) later(saveState === "offline" ? Math.min(30_000, 2000 * 2 ** Math.min(tries, 4)) : 900);
   }
 
   function take(r: NoteOut) {
@@ -85,7 +87,7 @@
   $effect(() => { id; untrack(load); });
   /** The content of the server takes the place of what is on screen. */
   async function newer() {
-    try { const r = await api<NoteOut>(`/api/notes/${id}`); const typed = dirty() ? blocks : null; take(r); keep(null); state = ""; ed?.replace(blocks, r.refs); if (typed) toast("Die neuere Fassung ist geladen. „Rückgängig“ holt deine zurück."); await tick(); fit(); }
+    try { const r = await api<NoteOut>(`/api/notes/${id}`); const typed = dirty() ? blocks : null; take(r); keep(null); saveState = ""; ed?.replace(blocks, r.refs); if (typed) toast("Die neuere Fassung ist geladen. „Rückgängig“ holt deine zurück."); await tick(); fit(); }
     catch (e: any) { toast(e.message); }
   }
   // back at the screen: another device may have written meanwhile
@@ -100,16 +102,17 @@
     return () => {
       document.removeEventListener("visibilitychange", hide); removeEventListener("pagehide", away); removeEventListener("online", online); clearTimeout(timer);
       // a note nobody wrote anything into does not stay behind
-      if (canEdit() && !gone && !md.trim() && !name() && !versions && !conflict) { gone = true; keep(null); void deleteDoc(id).catch(() => {}); }
+      if (canEdit() && !gone && !md.trim() && !name() && !versions && !conflict) { gone = true; keep(null); void deleteDoc(id).then(() => dispatchEvent(new CustomEvent("monet-uploaded"))).catch(() => {}); }
       else void save({ leaving: true });
     };
   });
 
   /* ---- the title: its own words, or none, and then the note is called after its first line */
   const auto = $derived(firstWords(blocks) || "Neue Notiz");
+  const hasText = $derived(!!md.trim());
   function fit() { if (head) { head.style.height = "0"; head.style.height = `${head.scrollHeight}px`; } }
   function named(v: string) { title = v.replace(/\n/g, " "); titled = !!title.trim(); fit(); later(); }
-  $effect(() => { app.wide; auto; untrack(() => requestAnimationFrame(fit)); });
+  $effect(() => { app.wide; n; title; edit; hasText; untrack(() => requestAnimationFrame(fit)); });
   $effect(() => { if (!n) return; const before = document.title; document.title = `${name() ?? auto}, Monet`; return () => { document.title = before; }; });
 
   /* ---- the phone's keyboard covers the page: the paper ends above it */
@@ -131,18 +134,18 @@
     if (!mine) return;
     const my = id;
     try {
-      await save(); gone = true; await deleteDoc(my); keep(null);
+      await save(); gone = true; await deleteDoc(my); invalidateTimelines(); keep(null);
       toast("Notiz gelöscht", { ms: 8000, action: { label: "Rückgängig", run: () => { restoreDoc(my).then(() => { toast("Die Notiz ist wieder da."); dispatchEvent(new CustomEvent("monet-uploaded")); }).catch(e => toast(e.message)); } } });
       back();
     } catch (e: any) { gone = false; toast(e.message); }
   }
-  const status = $derived(busy || (conflict ? "" : state === "saving" ? "Speichert" : state === "saved" ? "Gespeichert" : state === "offline" ? "Noch nicht gesendet, auf diesem Gerät gesichert" : ""));
+  const status = $derived(busy || (conflict ? "" : saveState === "saving" ? "Speichert" : saveState === "saved" ? "Gespeichert" : saveState === "offline" ? "Noch nicht gesendet, auf diesem Gerät gesichert" : ""));
 </script>
 
-<div class="notiz" style={vh ? `height:${vh}px;bottom:auto` : ""}>
+<main class="notiz" style={vh ? `height:${vh}px;bottom:auto` : ""}>
   <header>
     <button type="button" class="ib" aria-label="Zurück" title="Zurück" onclick={back}><Icon name="back" size={22} sw={2} /></button>
-    <span class="st" role="status" class:warn={state === "offline"}>{status}</span>
+    <span class="st" role="status" class:warn={saveState === "offline"}>{status}</span>
     {#if n}
       <div class="acts">
         {#if mine}
@@ -178,19 +181,24 @@
     {:else if !n}<Loading />
     {:else}
       <article class="paper">
-        <div class="ttl">
+        {#if edit || !titled}<h1 class="sr">{n.doc.title || "Neue Notiz"}</h1>{/if}
+        {#if edit || titled}
+        <div class="ttl" class:optional={edit && !titled && hasText}>
+          {#if titled || !hasText}
           <span aria-hidden="true" class="dab stroke" style="left:-4px;width:46%;height:11px;bottom:5px;background:{colors[0]};opacity:.65;transform:rotate(-1.2deg)"></span>
           <span aria-hidden="true" class="dab stroke" style="left:34%;width:38%;height:9px;bottom:1px;background:{colors[1] ?? colors[0]};opacity:.45;transform:rotate(1.4deg)"></span>
           {#if colors[2]}<span aria-hidden="true" class="dab stroke" style="left:63%;width:24%;height:8px;bottom:7px;background:{colors[2]};opacity:.45;transform:rotate(-2deg)"></span>{/if}
-          {#if edit}<textarea bind:this={head} rows="1" maxlength="200" value={title} placeholder={auto} aria-label="Titel der Notiz" oninput={e => named(e.currentTarget.value)} onkeydown={e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); ed?.focus(); } }}></textarea>
+          {/if}
+          {#if edit}<textarea bind:this={head} rows="1" maxlength="200" value={title} placeholder={hasText ? "Titel hinzufügen" : "Neue Notiz"} aria-label="Titel der Notiz" oninput={e => named(e.currentTarget.value)} onkeydown={e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); ed?.focus(); } }}></textarea>
           {:else}<h1>{n.doc.title}</h1>{/if}
         </div>
+        {/if}
         {#key `${key} ${edit}`}<NoteEditor bind:this={ed} {id} {blocks} refs={n.refs} {edit} owner={n.doc.owner} onchange={changed} onbusy={t => (busy = t)} />{/key}
       </article>
       {#if n.from.length}<div class="from"><NoteStrip notes={n.from} title="Verweise auf diese Notiz" /></div>{/if}
     {/if}
   </div>
-</div>
+</main>
 {#if moving}<MoveSheet docs={[id]} onclose={() => (moving = false)} ondone={async () => { moving = false; const r = await api<NoteOut>(`/api/notes/${id}`).catch(() => null); if (r && n) n = { ...n, doc: { ...n.doc, path: r.doc.path, folderId: r.doc.folderId } }; }} />{/if}
 
 <style>
@@ -209,14 +217,18 @@
   /* the sheet of paper; on the phone it is the whole page */
   .paper { --px: 20px; flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; padding: 22px var(--px) 0; background: var(--surface); border-radius: 22px 22px 0 0; box-shadow: 0 -1px 0 var(--rule); }
   .ttl { position: relative; margin-bottom: 18px; }
-  textarea, h1 { position: relative; display: block; width: 100%; margin: 0; padding: 0 0 10px; border: 0; background: transparent; color: var(--ink); font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1.1; resize: none; overflow: hidden; outline: none; border-radius: 0 !important; font-style: var(--slant, normal); letter-spacing: var(--tracking, inherit); }
-  :global(:root[data-theme=magritte]) :is(textarea, h1) { font-style: italic; }
-  textarea::placeholder { color: var(--muted); opacity: .62; }
+  textarea, .ttl h1 { position: relative; display: block; width: 100%; margin: 0; padding: 0 0 10px; border: 0; background: transparent; color: var(--ink); font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1.1; resize: none; overflow: hidden; outline: none; border-radius: 0 !important; font-style: var(--slant, normal); letter-spacing: var(--tracking, inherit); }
+  :global(:root[data-theme=magritte]) :is(textarea, .ttl h1) { font-style: italic; }
+  textarea::placeholder { color: var(--muted); opacity: .85; }
+  .ttl.optional { margin: -4px 0 7px; }
+  .ttl.optional textarea { font: 500 16px/1.5 var(--font-body); letter-spacing: normal; padding-block: 8px; }
+  .ttl.optional textarea::placeholder { opacity: 1; }
+  .ttl textarea:focus { box-shadow: 0 2px 0 var(--tint); }
   .from { padding: 8px 20px 30px; background: var(--surface); }
   @media (min-width: 900px) {
     .body { padding: 4px 24px 0; }
     .paper { --px: 64px; max-width: 828px; margin: 0 auto; padding-top: 52px; border-radius: 6px 6px 0 0; box-shadow: inset 0 0 0 1px var(--rule), var(--shadow); }
-    textarea, h1 { font-size: 46px; line-height: 1.06; padding-bottom: 12px; } .ttl { margin-bottom: 26px; }
+    textarea, .ttl h1 { font-size: 46px; line-height: 1.06; padding-bottom: 12px; } .ttl { margin-bottom: 26px; }
     .from { width: 100%; max-width: 828px; margin: 0 auto; padding: 12px 64px 40px; }
   }
 </style>

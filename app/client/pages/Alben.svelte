@@ -1,47 +1,78 @@
 <script lang="ts">
-  // Alben, and the series hung beside them (the atelier room).
+  import { onMount } from "svelte";
   import { lists, loadLists } from "../lib/stores.svelte";
   import { createAlbum } from "../lib/actions.svelte";
-  import { go, toast } from "../lib/state.svelte";
+  import { go, toast, viewing } from "../lib/state.svelte";
   import PageHead from "../components/PageHead.svelte";
   import Cover from "../components/Cover.svelte";
-  import Pic from "../components/Pic.svelte";
-  import Link from "../components/Link.svelte";
-  import { num } from "../lib/format";
-  let name = $state(""), busy = $state(false);
-  $effect(() => { loadLists(); });
+  import Empty from "../components/Empty.svelte";
+  import SeriesCard from "../components/SeriesCard.svelte";
+  import Sheet from "../components/Sheet.svelte";
+  import Loading from "../components/Loading.svelte";
+  import Icon from "../components/Icon.svelte";
+  import { count } from "../lib/format";
+  let name = $state(""), busy = $state(false), creating = $state(false);
+  const own = $derived(viewing() == null);
+  const summary = $derived([count(lists.albums.length, "Album", "Alben"), count(lists.series.length, "Serie", "Serien")].join(" · "));
+  // A direct visit already has a request in flight for the sidebar.
+  onMount(() => { if (lists.loaded) loadLists(); });
   async function make(e: Event) {
-    e.preventDefault(); const n = name.trim(); if (!n) return; busy = true;
-    try { const a = await createAlbum(n); name = ""; await loadLists(); go(`/alben/${a.id}`); } catch (err: any) { toast(err.message); } finally { busy = false; }
+    e.preventDefault();
+    const n = name.trim();
+    if (!n || busy || !own) return;
+    busy = true;
+    try {
+      const a = await createAlbum(n);
+      name = ""; creating = false;
+      loadLists(); go(`/alben/${a.id}`);
+    } catch (err: any) { toast(err.message); }
+    finally { busy = false; }
   }
 </script>
-<PageHead title="Alben" room="--atelier" sub={lists.loaded ? `${num(lists.albums.length)} Alben, ${num(lists.series.length)} Serien` : ""} />
-<form onsubmit={make}><input type="text" bind:value={name} placeholder="Neues Album" aria-label="Name des neuen Albums" /><button type="submit" disabled={busy || !name.trim()}>Anlegen</button></form>
-{#if lists.series.length}
-  <h2>Serien</h2>
-  <div class="series">
-    {#each lists.series as s (s.key)}
-      <Link href="/serie/{s.key}" class="serie2" aria-label="Serie: {s.title}, {s.subtitle}">
-        <span class="st"><span class="t">{s.title}</span><span class="s tnum">{s.subtitle}</span></span>
-        <span class="hung">{#each s.items.slice(0, 8) as it}<span class="f"><span class="pic"><Pic id={it.id} w={4} h={5} sizes="80px" /></span><span class="tnum y">{it.year}</span></span>{/each}</span>
-      </Link>
+
+<PageHead title="Alben" room="--atelier" sub={lists.loaded && !lists.error ? summary : ""}>
+  {#if own}<button type="button" class="primary" onclick={() => creating = true}><Icon name="plus" size={18} sw={2} />Neues Album</button>{/if}
+</PageHead>
+{#if lists.error}
+  <p class="notice" role="alert">{lists.error}<button type="button" class="secondary" onclick={loadLists}>Erneut versuchen</button></p>
+{:else if !lists.loaded}
+  <Loading />
+{:else if !lists.albums.length && !lists.series.length}
+  <Empty icon="alben" title="Noch keine Alben" text={own ? "Lege ein Album an oder wähle in der Übersicht Fotos aus und tippe auf „Zum Album“." : ""} />
+{/if}
+{#if lists.albums.length}
+  <div class="covers">
+    {#each lists.albums as a (a.id)}
+      <Cover href="/alben/{a.id}" name={a.name} n={a.count} cover={a.cover} album />
     {/each}
   </div>
 {/if}
-<h2>Alben</h2>
-{#if lists.loaded && !lists.albums.length}<p class="m">Noch kein Album. Lege oben eins an oder wähle Fotos und tippe auf „Zum Album“.</p>{/if}
-<div class="g">{#each lists.albums as a (a.id)}<Cover href="/alben/{a.id}" name={a.name} n={a.count} cover={a.cover} />{/each}</div>
+{#if lists.series.length}
+  <section>
+    <h2>Serien</h2>
+    <div class="series">
+      {#each lists.series as s (s.key)}<SeriesCard series={s} />{/each}
+    </div>
+  </section>
+{/if}
+<Sheet bind:open={creating} label="Neues Album">
+  <h2>Neues Album</h2>
+  <form onsubmit={make}>
+    <label>Name des Albums<input type="text" bind:value={name} maxlength="120" placeholder="z. B. Sommer am See" required /></label>
+    <button type="submit" class="primary" disabled={busy || !name.trim()}><Icon name="album" size={20} />Album anlegen</button>
+  </form>
+</Sheet>
 <style>
-  form { display: flex; gap: 8px; padding: 8px 14px 0; max-width: 520px; }
-  input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); font-size: 16px; }
-  input:focus { box-shadow: inset 0 0 0 1.5px var(--water); }
-  form button { height: 46px; padding: 0 18px; border: 0; border-radius: 23px; background: var(--ink); color: var(--on-ink); font-weight: 650; } form button:disabled { opacity: .5; }
-  h2 { font-size: 26px; padding: 20px 14px 8px; } .m { padding: 0 14px; color: var(--muted); }
-  .series { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; padding: 0 14px; }
-  .series :global(.serie2) { display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 10px; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); }
-  .st { display: flex; flex-direction: column; line-height: 1.15; } .t { font-family: var(--font-display); font-size: 22px; } .s { font-size: 12.5px; color: var(--muted); }
-  .hung { display: flex; gap: 5px; } .f { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
-  .pic { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 2px rgb(34 48 94 / .18); } .y { font-size: 11px; color: var(--muted); }
-  .g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 0 14px; }
-  @media (min-width: 900px) { form, h2, .series, .g, .m { padding-left: 0; padding-right: 0; } .g { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 24px 16px; } }
+  .notice { margin: 20px; color: var(--muted); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h2 { font-size: 30px; }
+  section { padding: clamp(24px, 3.4vw, 46px) 16px 0; }
+  section h2 { display: flex; align-items: center; gap: 18px; font-size: clamp(25px, 2.2vw, 32px); margin-bottom: 15px; }
+  section h2::after { content: ""; height: 1px; background: var(--rule); flex: 1; }
+  .series { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 20px; }
+  form,label { display: flex; flex-direction: column; gap: 7px; }
+  form { gap: 20px; }
+  label { font-size: 14px; font-weight: 580; }
+  input { width: 100%; padding: 0 14px; border: 0; border-radius: var(--control); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); font-size: 16px; height: 48px; font-weight: 400; }
+  form button { min-height: 48px; }
+  @media (min-width: 900px) { section { padding-inline: 0; } }
 </style>

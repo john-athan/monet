@@ -8,6 +8,19 @@ import { encodeLevel, simplifyRing, TOLERANCES } from "../tools/build-geo";
 
 const LAND = join(import.meta.dir, "../vendor/geo/land.bin");
 
+test("a town across a cell corner gets one marker until zoom separates the photos", () => {
+  const p = M.toPoints({ ids: [1, 2, 3, 4], lat: [.01, .01, -.01, -.01], lon: [-.01, .01, -.01, .01], color: Array(4).fill("#648892") });
+  const v = { cx: .5, cy: .5, z: 8 };
+  const check = (view: M.View, expected: number) => {
+    const result = M.cluster(p, view, 900, 600, 64, undefined, true);
+    expect(result.clusters).toHaveLength(expected);
+    expect(result.clusters.flatMap(c => M.members(c, result.next)).sort()).toEqual([0, 1, 2, 3]);
+  };
+  check(v, 1);
+  check({ ...v, cx: v.cx + 80 / M.worldSize(v.z) }, 1);
+  check({ ...v, z: 14 }, 4);
+});
+
 describe("projection and views", () => {
   test("Web Mercator round trip, equator and date line", () => {
     expect(M.wx(-180)).toBe(0); expect(M.wx(180)).toBe(1); expect(M.wy(0)).toBeCloseTo(0.5, 12);

@@ -22,7 +22,15 @@ const reset = ({ ctx, dpr }: Brush) => { ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 function dab({ ctx, dpr }: Brush, x: number, y: number, w: number, h: number, rot: number) {
   const c = Math.cos(rot) * dpr, s = Math.sin(rot) * dpr;
   ctx.setTransform(c, s, -s, c, x * dpr, y * dpr);
-  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(-w * .5, -h * .19);
+  ctx.quadraticCurveTo(-w * .46, -h * .54, w * .17, -h * .42);
+  ctx.lineTo(w * .47, -h * .33);
+  ctx.lineTo(w * .42, -h * .16);
+  ctx.quadraticCurveTo(w * .72, h * .33, w * .08, h * .39);
+  ctx.lineTo(-w * .35, h * .5);
+  ctx.quadraticCurveTo(-w * .58, h * .45, -w * .5, -h * .19);
+  ctx.closePath();
 }
 /** Ernst: a decalcomania blot, the paint pressed off the glass: a ring of lobes of uneven reach, smoothed */
 function blot({ ctx, dpr }: Brush, x: number, y: number, r: number, h: number, flat = 0.8) {
@@ -60,7 +68,7 @@ function sea(b: Brush, kind: "dabs" | "fine" | "still") {
   const { ctx, W, H, view, pal } = b, wcol = [pal.w1, pal.w2, pal.w3];
   ctx.fillStyle = pal.water; ctx.fillRect(0, 0, W, H);
   if (kind === "dabs") eachDab(view, W, H, 46, 1, 2.4, (x, y, r0, r1, r2, r3, cell) => {
-    ctx.globalAlpha = 0.3 + r3 * 0.45; ctx.fillStyle = wcol[Math.floor(r2 * 3)];
+    ctx.globalAlpha = 0.24 + r3 * 0.33; ctx.fillStyle = wcol[Math.floor(r2 * 3)];
     dab(b, x, y, cell * (0.4 + r0 * 0.6), 3 + r1 * 4, (r1 - 0.5) * 0.05); ctx.fill();
   });
   else {
@@ -107,11 +115,11 @@ export const MAP: Record<Technique["map"], MapTechnique> = {
       ctx.globalAlpha = 0.5; ctx.lineWidth = 4.5; ctx.stroke(lp);
       ctx.globalAlpha = 1; ctx.fillStyle = pal.land; ctx.fill(lp, "evenodd");
       ctx.save(); ctx.clip(lp, "evenodd");
-      patchy(b, 30, 2, 2.1, 0.7, [0.4, 0.62, 0.86], (x, y, r0, _r1, r3, hh, col) => {
+      patchy(b, 30, 2, 2.8, 1.05, [0.4, 0.62, 0.86], (x, y, r0, _r1, r3, hh, col) => {
         ctx.fillStyle = col;
-        // sizes as in the Pinselband (band.ts): 11 to 23 px long, 5 to 9 px high, within 5 degrees, a little alpha
-        ctx.globalAlpha = 0.2 + r3 * 0.26;
-        dab(b, x, y, 11 + r0 * 12, 5 + rnd(hh, 7) * 4, (rnd(hh, 8) - 0.5) * 0.175); ctx.fill();
+        // Light overlapping impressions, anchored to the map like the coast.
+        ctx.globalAlpha = 0.15 + r3 * 0.20;
+        dab(b, x, y, 14 + r0 * 18, 5 + rnd(hh, 7) * 5, (rnd(hh, 8) - 0.5) * 0.36); ctx.fill();
       });
       ctx.restore(); reset(b);
     },

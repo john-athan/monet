@@ -8,6 +8,7 @@
   import { go, theme, toast, view, within } from "../lib/state.svelte";
   import { NoteEditor, type Caret } from "../lib/note-editor";
   import { blockEl, renumber, type Paint } from "../lib/note-dom";
+  import { uploadSignal } from "../lib/upload.svelte";
   import { bring, refSign, refSub } from "../lib/notes.svelte";
   import { srcsetFor } from "./Pic.svelte";
   import Icon from "./Icon.svelte";
@@ -55,18 +56,23 @@
   /** Files from the device go into the library first; then the note shows them like everything else. */
   async function put(files: File[]) {
     const paths: string[] = []; let bad = "";
+    const signal = uploadSignal();
     for (const [k, f] of files.entries()) {
       const say = (p: number) => onbusy?.(files.length > 1 ? `Lädt ${k + 1} von ${files.length} hoch` : `Lädt hoch, ${Math.round(p * 100)} %`);
-      say(0); try { paths.push(await bring(f, say)); } catch (e: any) { bad = e.message; }
+      say(0); try { paths.push(await bring(f, say, signal)); } catch (e: any) { bad = e.message; }
+      if (signal.aborted) return;
     }
     onbusy?.("");
     if (bad) toast(bad);
-    if (!ed || !paths.length) return;
-    await learn(paths);
+    if (!paths.length) return;
     const pics = paths.filter(p => p.startsWith("/foto/")).map(p => Number(p.slice(6)));
+    dispatchEvent(new CustomEvent("monet-uploaded"));
+    if (pics.length) dispatchEvent(new Event("monet-photos-changed"));
+    if (!ed) return;
+    await learn(paths);
+    if (!ed || signal.aborted) return;
     if (pics.length) ed.photos(pics);
     for (const p of paths) if (!p.startsWith("/foto/")) ed.put({ href: p, title: known.get(p)?.title ?? "" });
-    dispatchEvent(new CustomEvent("monet-uploaded"));
   }
 
   /* ---- files dropped on the note go into the note, not into the timeline (DropZone listens on the window) */

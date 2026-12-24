@@ -1,0 +1,13 @@
+import { expect, test } from "bun:test";
+import { stackQuery } from "../client/lib/nav";
+
+test("opening, switching and folding stacks keeps the search and other filters", () => {
+  const filter = new URLSearchParams({ q: "Mia & Isa + Köln", jahr: "2016" });
+  const a = stackQuery("?" + filter, 28);
+  expect(new URLSearchParams(a).get("q")).toBe("Mia & Isa + Köln");
+  const b = stackQuery(a, 29);
+  expect(new URLSearchParams(b).getAll("stapel")).toEqual(["29"]);
+  expect(stackQuery(b, null)).toBe(filter.toString());
+  expect(stackQuery("", 28)).toBe("stapel=28");
+  expect(stackQuery("?stapel=28", null)).toBe("");
+});

@@ -168,7 +168,7 @@ export interface Cluster { n: number; /** mean position, world */ x: number; y: 
  * Groups the photos in view by a grid of `cell` px that is anchored to the world (so panning never regroups) and
  * returns the clusters; `next` is the linked list of members (head, then next[head], until -1).
  */
-export function cluster(p: Points, v: View, W: number, H: number, cell = 28, next?: Int32Array): { clusters: Cluster[]; next: Int32Array } {
+export function cluster(p: Points, v: View, W: number, H: number, cell = 28, next?: Int32Array, join = false): { clusters: Cluster[]; next: Int32Array } {
   const S = worldSize(v.z), nx = next && next.length >= p.n ? next : new Int32Array(p.n), k = S / cell;
   const left = v.cx - W / 2 / S, top = v.cy - H / 2 / S;
   // cells are world-anchored (floor(x * S / cell)), counted from the first one in view, so they sit in plain arrays
@@ -179,6 +179,27 @@ export function cluster(p: Points, v: View, W: number, H: number, cell = 28, nex
     if (gx < 0 || gx >= gw || gy < 0 || gy >= gh) continue;
     const c = gy * gw + gx;
     nx[i] = head[c]; head[c] = i; cnt[c]++; sx[c] += x; sy[c] += y;
+  }
+  // A corner can split a single town into four overlapping marks. In the interactive
+  // map, join close neighbours across cell boundaries and preserve every member link.
+  if (join) {
+    for (let c = 0; c < head.length; c++) {
+      if (!cnt[c]) continue;
+      const x = sx[c] / cnt[c], y = sy[c] / cnt[c];
+      let best = -1, distance = Infinity;
+      for (const n of [c - gw - 1, c - gw, c - gw + 1, c - 1]) {
+        if (!cnt[n]) continue;
+        const d = Math.hypot(sx[n] / cnt[n] - x, sy[n] / cnt[n] - y) * S;
+        if (d >= distance || d >= Math.min(cell, bouquetRadius(cnt[c]) + bouquetRadius(cnt[n]) + 13)) continue;
+        best = n; distance = d;
+      }
+      if (best < 0) continue;
+      let tail = head[c];
+      while (nx[tail] >= 0) tail = nx[tail];
+      nx[tail] = head[best]; head[best] = head[c];
+      sx[best] += sx[c]; sy[best] += sy[c]; cnt[best] += cnt[c];
+      head[c] = -1; cnt[c] = 0;
+    }
   }
   const clusters: Cluster[] = [];
   for (let c = 0; c < head.length; c++) {

@@ -8,12 +8,14 @@
   import { openLand, level, levelFor, toPoints, boundsOf, cluster, members, bouquetRadius, fitBox, europeBox, lift, clampView, zoomAt, panBy, worldSize, wx, wy, nearestPlace, place as freeSpot, TILE, SKY_BAND, tileZoom, tilesFor, tileView, type TileSpot, type Land, type Points, type View, type Cluster, type Box } from "../lib/map";
   import { MAP, type Brush } from "../lib/map-paint";
   import { technique } from "../lib/theme";
+  import Icon from "./Icon.svelte";
   import Sheet from "./Sheet.svelte";
   import Grid from "./Grid.svelte";
   import Loading from "./Loading.svelte";
   let { places }: { places: PlaceOut[] | null } = $props();
 
   let wrap: HTMLDivElement | undefined = $state(), cv: HTMLCanvasElement | undefined = $state();
+  let failed = $state(false);
   let total = $state(-1);                          // photos on the map, -1 while loading
   let sheetOpen = $state(false), sheetTitle = $state(""), sheetCount = $state(0), sheetItems = $state<ItemSummary[] | null>(null), sheetError = $state("");
   const label = $derived(total < 0 ? "Karte" : total === 0 ? "Karte ohne Fotos" : `Karte mit ${count(total, "Foto", "Fotos")} an ${places?.length ?? 0} ${places?.length === 1 ? "Ort" : "Orten"}`);
@@ -30,7 +32,7 @@
   const readPalette = () => {
     if (!wrap) return;
     const s = getComputedStyle(wrap), g = (k: string) => s.getPropertyValue(k).trim();
-    pal = { water: g("--k-water"), w1: g("--k-w1"), w2: g("--k-w2"), w3: g("--k-w3"), land: g("--k-land"), g1: g("--k-g1"), g2: g("--k-g2"), oc: g("--k-oc"), li: g("--k-li"), surf: g("--k-surf"), halo: g("--k-halo"), rim: g("--k-rim"), ink: g("--ink"), sun: g("--sun") };
+    pal = { water: g("--k-water"), w1: g("--k-w1"), w2: g("--k-w2"), w3: g("--k-w3"), land: g("--k-land"), g1: g("--k-g1"), g2: g("--k-g2"), oc: g("--k-oc"), li: g("--k-li"), surf: g("--k-surf"), halo: g("--k-halo"), rim: g("--k-rim"), ink: g("--ink"), paper: g("--surface"), sun: g("--sun") };
     font = g("--font-caption") || g("--font-display") || "serif";
     look = document.documentElement.dataset.theme || "monet";
   };
@@ -166,9 +168,9 @@
     const brush: Brush = { ctx, dpr, W, H, view, pal }, paint = MAP[technique(look).map];
     // the photos
     hits = [];
-    const taken: Box[] = [];
+    const taken: Box[] = [{ x0: W - 67, y0: 0, x1: W, y1: 170 }];
     if (pts && pts.n) {
-      const r = cluster(pts, view, W, H, 28, next); next = r.next;
+      const r = cluster(pts, view, W, H, 56, next, true); next = r.next;
       const cs = r.clusters.sort((a, b) => a.n - b.n);
       ctx.font = "650 11px system-ui, sans-serif"; ctx.textBaseline = "alphabetic";
       for (const c of cs) {
@@ -179,10 +181,12 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const box = { x0: c.sx - R - 3, y0: c.sy - R * 0.8 - 3, x1: c.sx + R + 3, y1: c.sy + R * 0.8 + 3 };
         if (c.n > 1) {
-          const t = String(c.n), tw = ctx.measureText(t).width, tx = c.sx + R * 0.62 + 3, ty = c.sy + R * 0.8 + 12;
-          ctx.lineJoin = "round"; ctx.lineWidth = 3.5; ctx.strokeStyle = pal.halo; ctx.strokeText(t, tx, ty);
-          ctx.fillStyle = pal.ink; ctx.fillText(t, tx, ty);
-          box.x1 = Math.max(box.x1, tx + tw + 2); box.y1 = Math.max(box.y1, ty + 3);
+          const t = c.n.toLocaleString("de-DE"), tw = ctx.measureText(t).width;
+          const tx = c.sx + R * .46, ty = c.sy + R * .62;
+          ctx.beginPath(); ctx.roundRect(tx - 5, ty - 10, tw + 10, 19, 9.5);
+          ctx.fillStyle = pal.ink; ctx.fill(); ctx.strokeStyle = pal.paper; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.fillStyle = pal.paper; ctx.fillText(t, tx, ty + 3.5);
+          box.x1 = Math.max(box.x1, tx + tw + 6); box.y1 = Math.max(box.y1, ty + 11);
         }
         taken.push(box); hits.push({ x: c.sx, y: c.sy, r: Math.max(R + 4, 12), c });
       }
@@ -191,6 +195,7 @@
     if (places) {
       ctx.lineJoin = "round"; ctx.textAlign = "center";
       for (const p of [...places].sort((a, b) => b.count - a.count)) {
+        if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat)) continue;
         const x = (wx(p.lon) - (view.cx - W / 2 / worldSize(view.z))) * worldSize(view.z), y = (wy(p.lat) - (view.cy - H / 2 / worldSize(view.z))) * worldSize(view.z);
         if (x < -60 || x > W + 60 || y < -30 || y > H + 30) continue;
         const size = 14 + Math.min(5, Math.log2(p.count + 1));
@@ -199,12 +204,16 @@
         const at = freeSpot([
           { x0: x - tw / 2 - 2, y0: y + 16, x1: x + tw / 2 + 2, y1: y + 16 + hh },
           { x0: x - tw / 2 - 2, y0: y - 16 - hh, x1: x + tw / 2 + 2, y1: y - 16 },
-        ], taken);
+          { x0: x - tw / 2 - 2, y0: y - 34 - hh, x1: x + tw / 2 + 2, y1: y - 34 },
+          { x0: x - tw / 2 - 2, y0: y + 38, x1: x + tw / 2 + 2, y1: y + 38 + hh },
+          { x0: x + 46, y0: y - hh / 2, x1: x + 50 + tw, y1: y + hh / 2 },
+          { x0: x - 50 - tw, y0: y - hh / 2, x1: x - 46, y1: y + hh / 2 },
+        ].filter(box => box.x0 > 3 && box.y0 > 3 && box.x1 < W - 3 && box.y1 < H - 3), taken);
         if (!at || at.x0 < 4 || at.x1 > W - 4 || at.y0 < 4 || at.y1 > H - 4) continue;
         taken.push(at);
-        const ty = at.y1 - 4;
-        ctx.lineWidth = 4; ctx.strokeStyle = pal.halo; ctx.strokeText(p.name, x, ty);
-        ctx.fillStyle = pal.ink; ctx.fillText(p.name, x, ty);
+        const tx = (at.x0 + at.x1) / 2, ty = at.y1 - 4;
+        ctx.lineWidth = 4; ctx.strokeStyle = pal.halo; ctx.strokeText(p.name, tx, ty);
+        ctx.fillStyle = pal.ink; ctx.fillText(p.name, tx, ty);
       }
       ctx.textAlign = "start";
     }
@@ -260,7 +269,16 @@
     const p = local(e), k = e.deltaMode === 1 ? 16 : 1, dz = Math.max(-1, Math.min(1, (-e.deltaY * k) * (e.ctrlKey ? 0.01 : 0.002)));
     set(zoomAt(view, dz, p.x, p.y, W, H));
   }
+  function resetView() { touched = false; fitted = false; redraw(); }
+  function changeZoom(amount: number) { set(zoomAt(view, amount, W / 2, H / 2, W, H)); }
   function key(e: KeyboardEvent) {
+    if (e.key === "Home") { e.preventDefault(); resetView(); return; }
+    if (e.key === "Enter" && hits.length) {
+      e.preventDefault();
+      const distance = (h: (typeof hits)[number]) => Math.hypot(h.x - W / 2, h.y - H / 2);
+      open(hits.reduce((nearest, h) => distance(h) < distance(nearest) ? h : nearest).c);
+      return;
+    }
     const s = e.shiftKey ? 240 : 80;
     const d: Record<string, [number, number]> = { ArrowLeft: [s, 0], ArrowRight: [-s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] };
     if (d[e.key]) { e.preventDefault(); set(panBy(view, d[e.key][0], d[e.key][1], W, H)); }
@@ -286,7 +304,7 @@
   /* ---------- data and lifecycle ---------- */
   $effect(() => {
     let dead = false;
-    api<MapOut>("/api/map").then(m => { if (dead) return; pts = toPoints(m); total = m.ids.length; fitted = touched; redraw(); }).catch(() => { if (!dead) total = 0; });
+    api<MapOut>("/api/map").then(m => { if (dead) return; pts = toPoints(m); total = m.ids.length; fitted = touched; redraw(); }).catch(() => { if (!dead) { failed = true; total = 0; } });
     fetch("/geo/land.bin").then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => { if (dead) return; land = openLand(b); forget(); redraw(); }).catch(() => {});
     return () => { dead = true; };
   });
@@ -313,8 +331,17 @@
   });
 </script>
 <div class="karte" bind:this={wrap}>
-  <canvas bind:this={cv} role="img" aria-label={label} tabindex="0" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={key}></canvas>
-  {#if total === 0}<p class="leer">Noch keine Fotos mit Ort.</p>{/if}
+  <canvas bind:this={cv} aria-label={label} aria-describedby="map-guide" tabindex="0" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={key}></canvas>
+  <p class="sr" id="map-guide">Mit den Pfeiltasten verschieben. Mit Plus und Minus zoomen. Mit Eingabe die Fotos nahe der Mitte öffnen.</p>
+  <div class="tools" role="group" aria-label="Kartenansicht">
+    <button type="button" class="tool" aria-label="Vergrößern" title="Vergrößern" onclick={() => changeZoom(1)}><Icon name="plus" size={20} /></button>
+    <button type="button" class="tool" aria-label="Verkleinern" title="Verkleinern" onclick={() => changeZoom(-1)}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+    <button type="button" class="tool" aria-label="Ganze Karte anzeigen" title="Ganze Karte anzeigen" onclick={resetView}><Icon name="original" size={20} /></button>
+  </div>
+  {#if failed}<p class="leer" role="alert">Die Karte konnte nicht geladen werden.</p>
+  {:else if total === 0}<p class="leer">Noch keine Fotos mit Ort.</p>{/if}
 </div>
 <Sheet bind:open={sheetOpen} label={sheetTitle}>
   <div class="kopf"><h2>{sheetTitle}</h2><p class="tnum">{count(sheetCount, "Foto", "Fotos")}</p></div>
@@ -322,9 +349,12 @@
 </Sheet>
 <style>
   .karte {
-    position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 16px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--rule);
+    position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: var(--radius); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--rule);
   }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; border-radius: inherit; }
+  .tools { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; border-radius: var(--control); background: var(--surface); box-shadow: var(--lift), 0 0 0 1px var(--hairline); }
+  .tool { color: var(--ink); border-radius: var(--control); }
+  .tool + .tool { border-top: 1px solid var(--soft-edge); }
   canvas:active { cursor: grabbing; }
   canvas:focus-visible { outline: 2px solid var(--sun); outline-offset: -2px; }
   .leer { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 14px; background: var(--glass); color: var(--ink); font-family: var(--font-display); font-style: italic; font-size: 17px; white-space: nowrap; pointer-events: none; }

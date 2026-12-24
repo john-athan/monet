@@ -6,6 +6,8 @@
 //   ml.onProgress(fn)          -> model download progress; returns an unsubscribe function
 // The worker file is built by app/build.ts to the URL in __ML_WORKER__ (default /assets/ml-worker.js).
 import type { Analysis, Backend, FromWorker, MlProgress, ToWorker } from "./types";
+// Apply Omit to each message type, keeping the fields specific to that message.
+type RequestWithoutId<T> = T extends ToWorker ? Omit<T, "id"> : never;
 export type { Analysis, Face, MlProgress, Backend } from "./types";
 export { CLIP_MODEL } from "./types";
 export { encodeVec, decodeVec, dot } from "./vec";
@@ -39,7 +41,7 @@ class Ml {
     return (this.w = w);
   }
 
-  private call(m: Omit<ToWorker, "id">, transfer: Transferable[] = []) {
+  private call(m: RequestWithoutId<ToWorker>, transfer: Transferable[] = []) {
     const id = ++this.seq;
     return new Promise<Extract<FromWorker, { type: "result" }>>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });

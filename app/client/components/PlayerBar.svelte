@@ -41,7 +41,7 @@
   </section>
 {/if}
 <style>
-  .bar { position: fixed; z-index: 27; left: 10px; right: 10px; bottom: calc(64px + max(18px, env(safe-area-inset-bottom)) + 8px); box-sizing: border-box; height: 80px;
+  .bar { position: fixed; z-index: 27; left: 10px; right: 10px; bottom: calc(var(--tabs-h) + 8px); box-sizing: border-box; height: 80px;
     display: grid; grid-template-columns: 52px minmax(0, 1fr) auto 36px; grid-template-areas: "c w k x" "s s s s"; align-items: center; gap: 2px 10px; padding: 8px 6px 4px 8px;
     border-radius: 18px; background: var(--glass); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); box-shadow: inset 0 0 0 1px var(--rule), var(--shadow); }
   .bar.bare { bottom: calc(max(10px, env(safe-area-inset-bottom))); }
@@ -62,7 +62,7 @@
   .pp:hover:not(:disabled) { background: var(--water); }
   .x { width: 36px; height: 36px; color: var(--muted); }
   /* desktop: one row at the bottom of the main column (right of the sidebar), on a bare page centred */
-  .bar.wide { bottom: 14px; left: 262px; right: 14px; max-width: 900px; height: 64px; grid-template-columns: 48px minmax(120px, 1fr) auto minmax(180px, 1.2fr) 36px; grid-template-areas: "c w k s x"; padding: 8px 8px 8px 8px; gap: 12px; }
+  .bar.wide { bottom: 14px; left: calc(var(--rail) + 14px); right: 14px; max-width: 900px; height: 64px; grid-template-columns: 48px minmax(120px, 1fr) auto minmax(180px, 1.2fr) 36px; grid-template-areas: "c w k s x"; padding: 8px 8px 8px 8px; gap: 12px; }
   .bar.wide.bare { left: 14px; margin: 0 auto; }
   .bar.wide :global(.cov) { width: 48px; height: 48px; }
 </style>

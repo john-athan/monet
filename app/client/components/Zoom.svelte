@@ -32,6 +32,15 @@
     const ro = new ResizeObserver(measure); ro.observe(surf); if (frame) ro.observe(frame);
     return () => ro.disconnect();
   });
+  function unavailable(e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    if (img.currentSrc.endsWith("/l")) {
+      img.src = `/media/${id}/m`;
+      img.removeAttribute("srcset");
+    } else {
+      img.style.visibility = "hidden";
+    }
+  }
   // where the picture really lies in the frame (object-fit: contain): the face frames are laid over that, not over
   // the frame, so a size in the details that does not match the picture cannot shift them
   let natural = $state(0);
@@ -53,27 +62,30 @@
   export function panBy(dx: number, dy: number) { set({ ...v, x: v.x + dx, y: v.y + dy }, true); }
 
   // ---- the pyramid: asked for when the photo opens (the server starts cutting), asked again while it is not ready
-  let poll: ReturnType<typeof setTimeout> | undefined;
-  async function load() {
-    try {
-      const r = await api<Info>(`/api/items/${id}/zoom`);
-      info = r; hdr = r.hdr;
-      if (!r.ready && zoomed) poll = setTimeout(load, 900);
-    } catch {}
-  }
-  $effect(() => { load(); return () => clearTimeout(poll); });
-  $effect(() => { if (zoomed && info && !info.ready) { clearTimeout(poll); poll = setTimeout(load, 300); } });
+  $effect(() => {
+    if (info && (info.ready || !zoomed)) return;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const r = await api<Info>(`/api/items/${id}/zoom`, { signal: controller.signal });
+        if (!controller.signal.aborted) { info = r; hdr = r.hdr; }
+      } catch { /* the base photo works without zoom tiles */ }
+    };
+    const poll = info ? setTimeout(load, 750) : undefined;
+    if (!poll) void load();
+    return () => { clearTimeout(poll); controller.abort(); };
+  });
 
   // ---- tiles for what is on screen, at the level the screen needs (the 2048 copy is the base)
   const baseW = $derived(fullW * Math.min(1, 2048 / Math.max(fullW, fullW / (ratio || 1))));
   let tiles = $state<Tile[]>([]);
-  let tileTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const p = info, view = v, b = box, orig = original;
-    clearTimeout(tileTimer);
     if (!p?.ready || orig) { tiles = []; return; }
     // while the fingers move, the tiles follow a little later; the base keeps the picture whole meanwhile
-    tileTimer = setTimeout(() => { tiles = tilesFor(p, levelFor(p, b, view.s, dpr(), baseW), view, b); }, 90);
+    const level = levelFor(p, b, view.s, dpr(), baseW);
+    const timer = setTimeout(() => { tiles = tilesFor(p, level, view, b); }, 90);
+    return () => clearTimeout(timer);
   });
 
   // ---- the original over the base: by hand, or on an HDR screen for an HDR photo
@@ -85,6 +97,7 @@
     let live = true;
     (async () => {
       await afterMotion();
+      if (!live) return;
       const im = new Image(); im.decoding = "async"; im.alt = ""; im.draggable = false; im.className = "orig"; im.src = `/media/${id}/o`;
       try { await im.decode(); } catch { if (live) { original = false; onoriginalfail?.(); } return; }
       if (!live) return;
@@ -97,8 +110,8 @@
     const im = origEl;
     if (!im) return;
     host.append(im);
-    requestAnimationFrame(() => requestAnimationFrame(() => { origOk = true; }));
-    return () => im.remove();
+    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { origOk = true; }); });
+    return () => { cancelAnimationFrame(raf); im.remove(); };
   };
   const hdrScreen = matchMedia("(dynamic-range: high)").matches;
   const saveData = (navigator as any).connection?.saveData === true;
@@ -163,6 +176,7 @@
       if (e.timeStamp - tap.t < 320 && Math.hypot(p.x - tap.x, p.y - tap.y) < 40) { toggle(p.x, p.y); tap.t = 0; } else tap = { t: e.timeStamp, x: p.x, y: p.y };
     }
   }
+  $effect(() => () => cancelAnimationFrame(coast));
   function glide() {
     let t0 = performance.now();
     const step = (t: number) => {
@@ -203,9 +217,9 @@
 <div class="surf" bind:this={surf} class:zoomed onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} ondblclick={dbl}>
   <div class="frame" class:fit={ratio > 0} class:anim data-stage bind:this={frame} style:--r={ratio || null}
     style:transform="translate({v.x}px, {v.y}px) scale({v.s})" style:background-image="url(/media/{id}/m)">
-    <img class="base" src="/media/{id}/l" srcset="/media/{id}/m 720w, /media/{id}/l 2048w" sizes="(min-width: 900px) calc(100vw - 320px), 100vw" {alt} draggable="false" {@attach measurePic} />
+    <img class="base" onerror={unavailable} src="/media/{id}/l" srcset="/media/{id}/m 720w, /media/{id}/l 2048w" sizes="(min-width: 900px) calc(100vw - 320px), 100vw" {alt} draggable="false" {@attach measurePic} />
     {#each tiles as t (t.key)}
-      <img class="tile" src="/media/{id}/z/{t.level}/{t.col}_{t.row}" alt="" draggable="false" style:left="{t.left}%" style:top="{t.top}%" style:width="{t.width}%" style:height="{t.height}%" />
+      <img class="tile" onerror={unavailable} src="/media/{id}/z/{t.level}/{t.col}_{t.row}" alt="" draggable="false" style:left="{t.left}%" style:top="{t.top}%" style:width="{t.width}%" style:height="{t.height}%" />
     {/each}
     {#if origEl}<div class="origbox" class:ok={origOk} data-original {@attach put}></div>{/if}
     {#if faces.length}<div class="faceon" style:left="{pic.l}%" style:top="{pic.t}%" style:width="{pic.w}%" style:height="{pic.h}%">

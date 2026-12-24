@@ -38,7 +38,7 @@
   .phs { flex: none; display: flex; gap: 2px; height: 42%; overflow: hidden; } .phs > span { display: block; min-width: 0; height: 100%; }
   .phs.alone { height: 100%; }
   .tx { display: flex; flex-direction: column; min-height: 0; padding: 8cqw 9cqw; gap: 1.5cqw; font-size: clamp(8px, 7.2cqw, 13px); line-height: 1.35; overflow: hidden; -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
-  .hd { font-family: var(--font-display); font-size: 1.55em; line-height: 1.12; margin-bottom: .18em; overflow-wrap: anywhere; }
+  .hd { font-family: var(--font-display); font-size: 1.55em; letter-spacing: var(--tracking); font-style: var(--slant); line-height: 1.12; margin-bottom: .18em; overflow-wrap: anywhere; }
   .ln { display: block; padding-left: calc(var(--d, 0) * 1.2em); overflow-wrap: anywhere; }
   .h { font-family: var(--font-display); font-size: 1.2em; line-height: 1.2; }
   .ul, .ol { position: relative; padding-left: calc(1.15em + var(--d, 0) * 1.2em); }
@@ -53,13 +53,13 @@
   /* on the wall the paper is as tall as what is on it */
   .big { position: static; container-type: normal; background: none; }
   .big .phs { height: auto; }
-  .big .tx { padding: 14px 16px 6px; gap: 3px; font-size: 14.5px; line-height: 1.42; -webkit-mask: none; mask: none; }
-  .big .hd { font-size: 23px; line-height: 1.12; margin-bottom: 4px; }
+  .big .tx { padding: 17px 18px 6px; gap: 4px; font-size: 15px; line-height: 1.5; -webkit-mask: none; mask: none; }
+  .big .hd { font-size: 25px; line-height: 1.12; margin-bottom: 4px; }
   .big .ln { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
   .big .h { margin-top: 7px; } .big .hd + .h { margin-top: 0; }
   .big .ul::before { left: calc(5px + var(--d, 0) * 1.2em); top: 8px; width: 5px; height: 5px; }
   .big .todo { display: flex; overflow: visible; }
   .big button.todo { position: relative; border: 0; background: transparent; padding-top: 3px; padding-bottom: 3px; padding-right: 0; margin: -1px 0; font: inherit; color: inherit; }
   .big .tick { width: 17px; height: 17px; margin-top: 1.5px; }
-  @media (max-width: 899px) { .big .tx { padding: 12px 12px 4px; } .big .hd { font-size: 20px; } .big button.todo { padding-top: 5px; padding-bottom: 5px; } }
+  @media (max-width: 899px) { .big .tx { padding: 12px 12px 4px; font-size: 14px; } .big .hd { font-size: 20px; } .big button.todo { padding-top: 5px; padding-bottom: 5px; } }
 </style>

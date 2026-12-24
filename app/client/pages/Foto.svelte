@@ -7,7 +7,7 @@
   import { app, backOr, go, toast, view, house, within } from "../lib/state.svelte";
   import { people, loadPeople, loadLists } from "../lib/stores.svelte";
   import { deleteItems, download, gone, setFavorite, share } from "../lib/actions.svelte";
-  import { fullDate, clock, bytes, word, duration } from "../lib/format";
+  import { fullDate, shortDate, clock, bytes, word, duration } from "../lib/format";
   import Icon from "../components/Icon.svelte";
   import Sheet from "../components/Sheet.svelte";
   import AlbumSheet from "../components/AlbumSheet.svelte";
@@ -22,12 +22,15 @@
 
   let d = $state<ItemDetail | null>(null), error = $state("");
   // another person's photo: look, share, download; favourites, names, stacks, albums and the bin stay theirs
-  const mine = $derived(!d || !house.me || d.owner === house.me);
+  const mine = $derived(!!d && !!house.me && d.owner === house.me);
   let more = $state(false), album = $state(false), naming = $state<{ faceId: number; personId: number } | null>(null), nameOpen = $state(false), nameText = $state("");
   let strip = $state<number[]>([]);
-  let fav = $state(false);
+  let fav = $state(false), savingFav = $state(false), retry = $state(0);
+  const expanded = $derived(!view.focus);
+  const toggleDetails = () => { view.focus = !view.focus; };
 
   $effect(() => {
+    void retry;
     const my = id; d = null; error = "";
     api<ItemDetail>(`/api/items/${my}`).then(r => {
       if (my !== id) return;
@@ -39,9 +42,12 @@
   });
 
   // neighbours in the list the photo was opened from
-  const at = $derived(view.ids.indexOf(id));
-  const prev = $derived(at > 0 ? view.ids[at - 1] : null), next = $derived(at >= 0 && at < view.ids.length - 1 ? view.ids[at + 1] : null);
-  const step = (to: number | null) => { if (to !== null) go(`/foto/${to}`, true, to === next ? "next" : "prev"); };
+  const list = $derived(view.ids.filter(n => !gone.has(n)));
+  const at = $derived(list.indexOf(id));
+  const prev = $derived(at > 0 ? list[at - 1] : null), next = $derived(at >= 0 && at < list.length - 1 ? list[at + 1] : null);
+  const step = (to: number | null, sink = false) => {
+    if (to !== null) go(within(`/foto/${to}`, view.owners?.get(to)), true, sink ? "sink" : to === next ? "next" : "prev", true);
+  };
   $effect(() => { for (const n of [prev, next]) if (n !== null) { new Image().src = `/media/${n}/l`; ground(n); } });
   // zoom: the picture, its tiles and the original (components/Zoom.svelte)
   let zoomer: Zoom | undefined = $state(), zoomed = $state(false), hdr = $state(false), original = $state(false), zinfo = $state<any>(null);
@@ -53,6 +59,9 @@
   $effect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("[aria-modal='true']") || (e.target as Element)?.closest("input, textarea, [role=separator]")) return;
+      if (e.key.toLowerCase() === "i" && !e.repeat) { e.preventDefault(); toggleDetails(); return; }
+      if (!expanded && !zoomed && e.key === "Escape") { e.preventDefault(); toggleDetails(); return; }
+      if ((e.target as Element)?.closest("video")) return;
       // + - 0 zoom; zoomed in, the arrows move the picture and Escape fits it again (before the page goes back)
       if (e.key === "+" || e.key === "=") { e.preventDefault(); e.stopPropagation(); zoomer?.zoomBy(1.6); return; }
       if (e.key === "-") { e.preventDefault(); e.stopPropagation(); zoomer?.zoomBy(1 / 1.6); return; }
@@ -87,7 +96,9 @@
   let size = $state<Size>((["gross", "mittel", "klein"] as const).find(s => s === stored("monet-sheet")) ?? "mittel");
   let vh = $state(innerHeight), vw = $state(innerWidth);
   $effect(() => { const r = () => { vh = innerHeight; vw = innerWidth; }; addEventListener("resize", r); return () => removeEventListener("resize", r); });
-  const snaps = $derived<Record<Size, number>>({ gross: 96, mittel: 356, klein: Math.max(356, vh - 132) });
+  const snaps = $derived<Record<Size, number>>({
+    gross: Math.min(125, vh * .28), mittel: Math.min(560, vh * .5), klein: Math.max(vh * .62, vh - 132),
+  });
   let dragTop = $state<number | null>(null);
   const sheetTop = $derived(dragTop ?? snaps[size]);
   const setSize = (s: Size) => { size = s; store("monet-sheet", s); };
@@ -128,14 +139,21 @@
   }
 
   const back = () => backOr("/");
-  async function toggleFav(e: MouseEvent) { fav = !fav; if (fav) bloom(e.currentTarget as Element); try { await setFavorite(id, fav); } catch (e: any) { fav = !fav; toast(e.message); } }
+  async function toggleFav(e: MouseEvent) {
+    if (savingFav || !mine) return;
+    fav = !fav;
+    if (fav) bloom(e.currentTarget as Element);
+    savingFav = true;
+    try { await setFavorite(id, fav); }
+    catch (e: any) { fav = !fav; toast(e.message); }
+    finally { savingFav = false; }
+  }
   function remove() {
     const to = next ?? prev;
     // the photo sinks into the pond and the next one comes up in its place
-    deleteItems([id], () => { to !== null ? go(`/foto/${to}`, true, "sink") : back(); });
+    deleteItems([id], () => { to !== null ? step(to, true) : back(); });
     more = false;
   }
-  $effect(() => { if (gone.has(id) && !(next ?? prev)) { /* deleted from elsewhere */ } });
 
   const unnamed = (f: ItemDetail["faces"][number]) => !f.name;
   // the face under the pointer, in the picture or in the details: both show it
@@ -179,7 +197,7 @@
 </script>
 
 {#snippet orbs()}
-  {#if mine}<button type="button" class="orb" aria-label={fav ? "Favorit entfernen" : "Als Favorit markieren"} title={fav ? "Favorit entfernen" : "Als Favorit markieren"} aria-pressed={fav} onclick={toggleFav}><Icon name="herz" size={21} sw={1.9} /></button>{/if}
+  {#if mine}<button type="button" class="orb" aria-busy={savingFav} aria-label={fav ? "Favorit entfernen" : "Als Favorit markieren"} title={fav ? "Favorit entfernen" : "Als Favorit markieren"} aria-pressed={fav} onclick={toggleFav}><Icon name="herz" size={21} sw={1.9} /></button>{/if}
   <button type="button" class="orb" aria-label="Teilen" title="Teilen" onclick={() => share([id])}><Icon name="teilen" size={21} sw={1.9} /></button>
   <button type="button" class="orb" aria-label="Weitere Aktionen" title="Weitere Aktionen" onclick={() => (more = true)}><Icon name="mehr" size={21} /></button>
 {/snippet}
@@ -187,8 +205,11 @@
 {#snippet info()}
   {#if d}
     <div class="t">
-      <h1>{fullDate(d.takenAt, d.tzMin)}</h1>
-      <p class="tnum m">{clock(d.takenAt, d.tzMin)}{d.place ? ` in ${d.place.name}` : ""}{d.kind === "video" && d.durationMs ? `, ${duration(d.durationMs)}` : ""}</p>
+      <p class="day tnum">{fullDate(d.takenAt, d.tzMin).split(",")[0]} · {clock(d.takenAt, d.tzMin)} Uhr{d.kind === "video" && d.durationMs ? " · " + duration(d.durationMs) : ""}</p>
+      <h1>{shortDate(d.takenAt, d.tzMin)}</h1>
+      {#if d.place}
+        <Link href="/suche?q={encodeURIComponent(d.place.name)}" class="location"><Icon name="ort" size={16} />{d.place.name}</Link>
+      {/if}
     </div>
     {#if d.faces.length}
       <section aria-label="Personen auf dem Foto" class="faces">
@@ -226,11 +247,13 @@
       <dt>Gesichert</dt><dd class="ok"><Icon name="check" size={15} sw={2.4} />{backed}</dd>
       <dt>Herkunft</dt><dd>{origin}</dd>
     </dl>
-  {:else if error}<p class="m" role="alert">{error}</p>
+  {:else if error}
+    <p class="m" role="alert">{error}</p>
+    <button class="secondary" type="button" onclick={() => retry++}>Erneut versuchen</button>
   {:else}<Loading />{/if}
 {/snippet}
 
-<div class="foto" class:wide={app.wide} class:dragging={dragTop !== null || resizing} style:--stage={base} style:--top="{sheetTop}px" style:--panel="{panelW}px">
+<main class="foto" class:focus={!expanded} class:wide={app.wide} class:dragging={dragTop !== null || resizing} style:--stage={base} style:--top="{sheetTop}px" style:--panel="{panelW}px">
   <div class="stage" role="presentation" onpointerdown={d?.kind === "video" ? down : undefined} onpointerup={d?.kind === "video" ? up : undefined}>
     {#key id}<canvas class="ground" data-ground={id} aria-hidden="true" {@attach groundOf(id)}></canvas>{/key}
     {#if d?.kind === "video"}
@@ -243,15 +266,29 @@
       <button type="button" class="orb" aria-label="Zurück" title="Zurück" onclick={back}><Icon name="back" size={22} sw={2} /></button>
       <span class="sp"></span>
       {#if original && hdr}<span class="badge" title="Das Original wird in HDR gezeigt">HDR</span>{/if}
-      {#if !app.wide}{@render orbs()}{/if}
+      {#if app.wide && d?.kind === "photo"}
+        <div class="zoom" role="group" aria-label="Zoom">
+          <button type="button" disabled={!zoomed} aria-label="Verkleinern" title="Verkleinern (-)" onclick={() => zoomer?.zoomBy(1 / 1.6)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" disabled={!zoomed} aria-label="Einpassen" title="Einpassen (0)" onclick={() => zoomer?.reset()}><Icon name="original" size={18}/></button>
+          <button type="button" aria-label="Vergrößern" title="Vergrößern (+)" onclick={() => zoomer?.zoomBy(1.6)}><Icon name="plus" size={20} /></button>
+        </div>
+      {/if}
+      {#if !app.wide && expanded}{@render orbs()}{/if}
+      <button type="button" class="orb details" aria-label={expanded ? "Angaben ausblenden" : "Angaben einblenden"} title={expanded ? "Angaben ausblenden (I)" : "Angaben einblenden (I)"} aria-expanded={expanded} aria-controls="details" onclick={toggleDetails}>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.6"/><path d="M11 11h1v5.5m-1 0h2.3"/><circle cx="12" cy="7.6" r="1.1" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
     </div>
     {#if app.wide}
       {#if prev !== null}<button type="button" class="orb nav l" aria-label="Vorheriges Foto" title="Vorheriges Foto" onclick={() => step(prev)}><Icon name="back" size={22} sw={2} /></button>{/if}
       {#if next !== null}<button type="button" class="orb nav r" aria-label="Nächstes Foto" title="Nächstes Foto" onclick={() => step(next)}><Icon name="chevron" size={22} sw={2} /></button>{/if}
     {/if}
   </div>
-  <article data-vt="sheet">
-    {#if app.wide}<div class="actions">{@render orbs()}</div>{:else}
+  <article id="details" data-vt="sheet" hidden={!expanded}>
+    {#if app.wide}<div class="actions"><span>{d?.kind === "video" ? "Video" : "Foto"}</span>{@render orbs()}</div>{:else}
       <!-- a focusable separator is the ARIA window splitter, an interactive widget -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="grip" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Größe der Angaben: {SIZE_NAME[size]}. Ziehen, tippen oder Pfeiltasten."
@@ -260,14 +297,15 @@
     {/if}
     {@render info()}
   </article>
-  {#if app.wide}
+  {#if app.wide && expanded}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="edge" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Breite der Angaben" aria-valuemin={320} aria-valuemax={Math.round(maxPanel)} aria-valuenow={Math.round(panelW)}
       onpointerdown={edgeDown} onpointermove={edgeMove} onpointerup={edgeUp} onpointercancel={edgeUp} onkeydown={edgeKey} ondblclick={() => { panel = 400; store("monet-panel", "400"); }}></div>
   {/if}
-</div>
+</main>
 
 <Sheet bind:open={more} label="Weitere Aktionen">
+  <h2 class="sh">Weitere Aktionen</h2>
   {#if mine}<button type="button" class="act" onclick={() => { more = false; album = true; }}><Icon name="album" size={20} sw={1.9} />Zum Album hinzufügen</button>{/if}
   {#if d?.kind === "photo"}<button type="button" class="act" onclick={toggleOriginal}><Icon name="original" size={20} sw={1.9} />{original ? "Kopie zeigen" : hdr ? "Original in HDR zeigen" : "Original zeigen"}</button>{/if}
   <button type="button" class="act" onclick={() => { more = false; download([id]); }}><Icon name="laden" size={20} sw={1.9} />Herunterladen</button>
@@ -289,36 +327,50 @@
 
 <style>
   .foto { position: relative; display: flow-root; min-height: 100dvh; background: var(--stage, var(--deep)); transition: background-color .4s ease; }
-  .stage { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--top, 356px) + 36px); transition: height .45s cubic-bezier(.2,.8,.2,1); display: grid; place-items: center; touch-action: pan-y; container-type: size; }
+  .stage { position: absolute; left: 0; right: 0; top: 0; height: var(--top, 50dvh); transition: height .45s cubic-bezier(.2,.8,.2,1); display: grid; place-items: center; touch-action: pan-y; container-type: size; }
   .stage img, .stage video { width: 100%; height: 100%; object-fit: contain; display: block; background: center / contain no-repeat; }
   /* the photo's colours as an out-of-focus impression; the single house colour of .foto stands under it */
   .stage { overflow: hidden; }
   .ground { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); filter: blur(14px) saturate(1.1) brightness(var(--ground-light, .66)); opacity: 0; transition: opacity .5s ease; pointer-events: none; }
   .ground:global([data-painted]) { opacity: 1; }
   :global(:root[data-light=nacht]) .ground { --ground-light: .48; }
-  .stage > :not(.ground) { position: relative; }
+  .stage > video { position: relative; }
   .stage > .topbar, .stage > .nav { position: absolute; }
   /* exactly as large as the picture, so the tile can grow into it */
   .stage .fit { width: min(100cqw, calc(100cqh * var(--r))); height: auto; aspect-ratio: var(--r); }
-  .topbar { position: absolute; left: 12px; right: 12px; top: calc(16px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; }
+  .topbar { position: absolute; left: 12px; right: 12px; top: calc(13px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  .topbar > :not(.sp) { pointer-events: auto; }
   .sp { flex: 1; }
-  .orb { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--veil); color: #fff; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); flex: none; }
-  .orb:hover { background: rgb(26 30 68 / .7); }
+  .zoom,.orb { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px #ffffff18; background: rgb(9 17 24 / .49); }
+  .zoom { display: flex; align-items: center; padding: 2px; border-radius: var(--pill); }
+  .zoom button { border: none; padding: 0; width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--pill); color: white; background: transparent; }
+  .zoom button:disabled { opacity: .46; }
+  .zoom button:hover:not(:disabled) { background: rgb(255 255 255 / .19); }
+  .stage button:focus-visible { outline-color: white; }
+  .focus .stage { height: 100dvh; }
+  .foto.focus.wide { grid-template-columns: minmax(0, 1fr); }
+  .orb { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; color: #fff; flex: none; }
+  .orb:hover { background: rgb(9 17 24 / .72); }
   .orb[aria-pressed=true] { color: var(--sun); }
   .badge { height: 26px; padding: 0 9px; display: inline-flex; align-items: center; border-radius: 13px; background: var(--veil); color: #fff; font-size: 11.5px; font-weight: 750; letter-spacing: .06em; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
   .orb[aria-pressed=true] :global(svg) { fill: currentColor; }
-  article { position: relative; margin-top: var(--top, 356px); min-height: calc(100dvh - var(--top, 356px)); transition: margin-top .45s cubic-bezier(.2,.8,.2,1); padding: 10px 20px 28px; border-radius: 22px 22px 0 0; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 16px; }
-  .grip { align-self: stretch; margin: -10px -20px -8px; height: 30px; display: grid; place-items: center; touch-action: none; cursor: grab; border-radius: 22px 22px 0 0; }
+  article { position: relative; margin-top: var(--top, 50dvh); min-height: calc(100dvh - var(--top, 50dvh)); transition: margin-top .45s cubic-bezier(.2,.8,.2,1); padding: 10px max(20px, env(safe-area-inset-right)) calc(30px + var(--player-h, 0px) + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); border-radius: var(--radius) var(--radius) 0 0; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 16px; }
+  .grip { align-self: stretch; margin: -10px -20px -8px; height: 35px; flex: none; display: grid; place-items: center; touch-action: none; cursor: grab; border-radius: 22px 22px 0 0; }
   .grip:active { cursor: grabbing; } .grip:hover .grab, .grip:focus-visible .grab { background: var(--muted); }
-  .grab { display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--surface-3); }
+  .grab { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--surface-3); }
   .dragging .stage, .dragging article { transition: none; }
   .edge { position: absolute; top: 0; bottom: 0; right: calc(var(--panel) - 6px); width: 12px; cursor: col-resize; touch-action: none; z-index: 2; }
   .edge::after { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .2s; }
   .edge:hover::after, .edge:focus-visible::after, .dragging .edge::after { background: var(--water); }
-  h1 { font-size: 27px; line-height: 1.15; } .m { color: var(--muted); } .t .m { font-size: 14px; } .small { font-size: 13px; }
-  .t { display: flex; flex-direction: column; gap: 2px; }
-  .faces { display: flex; flex-wrap: wrap; gap: 14px; }
-  .faces :global(.face), .face { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 60px; border: 0; background: transparent; padding: 0; font-size: 13px; font-weight: 600; text-align: center; }
+  h1 { font-size: clamp(26px, 7.6vw, 32px); line-height: 1.13; text-wrap: balance; }
+  .m { color: var(--muted); }
+  .small { font-size: 13px; }
+  .t { display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
+  .day { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .075em; text-transform: uppercase; }
+  .t :global(.location) { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; font-weight: 560; color: var(--water); }
+  .t :global(.location:hover) { text-decoration: underline; text-underline-offset: 3px; }
+  .faces { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 20px; border-top: 1px solid var(--hairline); }
+  .faces :global(.face), .face { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 70px; overflow-wrap: anywhere; text-align: center; border: 0; background: transparent; padding: 0; font-size: 13px; font-weight: 600; text-align: center; }
   .ring { position: relative; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; display: block; }
   .ring img { width: 52px; height: 52px; object-fit: cover; display: block; }
   .faces :global(.face:hover .ring), .faces :global(.face.hot .ring) { box-shadow: 0 0 0 2px var(--water); }
@@ -334,11 +386,11 @@
   .bs button img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .bs button[aria-pressed=true] { box-shadow: 0 0 0 2.5px var(--surface), 0 0 0 4.5px var(--sun); }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-  .tags :global(a) { height: 32px; padding: 0 11px; display: inline-flex; align-items: center; border-radius: 16px; background: var(--surface-2); font-size: 13px; font-weight: 600; }
+  .tags :global(a) { min-height: 34px; max-width: 100%; overflow-wrap: anywhere; padding: 0 13px; display: inline-flex; align-items: center; border-radius: 16px; background: var(--surface-2); font-size: 13px; font-weight: 600; }
   .tags :global(a:hover) { background: var(--surface-3); }
-  dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); row-gap: 5px; column-gap: 10px; font-size: 13.5px; padding-top: 12px; border-top: 1px solid var(--rule); margin: 0; }
-  dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; } .ok { display: flex; align-items: center; gap: 5px; } .ok :global(svg) { color: var(--water); flex: none; }
-  .act { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; font-weight: 600; }
+  dl { display: grid; grid-template-columns: minmax(72px, 23%) minmax(0, 1fr); row-gap: 13px; column-gap: 12px; font-size: 14px; padding-top: 22px; border-top: 1px solid var(--rule); margin: 0; }
+  dt { color: var(--muted); font-weight: 500; } dd { margin: 0; overflow-wrap: anywhere; } .ok { display: flex; align-items: center; gap: 5px; } .ok :global(svg) { color: var(--water); flex: none; }
+  .act { width: 100%; min-height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; font-weight: 600; }
   .act:hover { background: var(--surface-2); }
   .sh { font-size: 28px; line-height: 1.05; } .big { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; align-self: flex-start; }
   form { display: flex; flex-direction: column; gap: 10px; } label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 650; }
@@ -347,9 +399,20 @@
 
   .foto.wide { display: grid; grid-template-columns: minmax(0, 1fr) var(--panel, 400px); min-height: 100dvh; height: 100dvh; }
   .wide .stage { position: relative; height: 100dvh; transition: none; }
-  .wide article { transition: none; margin: 0; min-height: 0; height: 100dvh; overflow: auto; border-radius: 0; padding: 20px 24px 28px; }
-  .wide .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .wide article { transition: none; margin: 0; min-height: 0; height: 100dvh; overflow: auto; border-radius: 0; padding: 15px 25px calc(28px + var(--player-h, 0px)); gap: 23px; }
+  .wide .actions { display: flex; align-items: center; gap: 5px; justify-content: flex-end; }
+  .actions span { margin-right: auto; font-size: 14px; font-weight: 580; color: var(--muted); }
+  .wide .topbar { top: max(16px, env(safe-area-inset-top)); left: 18px; right: 18px; }
+  .wide article { container-type: inline-size; }
+  @container (max-width: 315px) { h1 { font-size: 25px; } }
   .wide .actions .orb { background: var(--surface-2); color: var(--ink); backdrop-filter: none; } .wide .actions .orb:hover { background: var(--surface-3); }
   .wide .actions .orb[aria-pressed=true] { color: var(--sun-ink); }
+  @media (max-width: 360px) {
+    .topbar { gap: 4px; }
+    article { padding-inline: 16px; }
+    .grip { margin-inline: -16px; }
+    .day { font-size: 11px; }
+    dl { font-size: 13px; }
+  }
   .nav { position: absolute; top: 50%; transform: translateY(-50%); } .nav.l { left: 14px; } .nav.r { right: 14px; }
 </style>

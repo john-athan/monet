@@ -13,7 +13,7 @@ export function loadManifest(base = "/models/"): Promise<Manifest> {
   }).catch(e => { manifest = null; throw e; }));
 }
 
-async function sha256hex(b: Uint8Array): Promise<string> {
+async function sha256hex(b: Uint8Array<ArrayBuffer>): Promise<string> {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", b));
   return Array.from(h, x => x.toString(16).padStart(2, "0")).join("");
 }

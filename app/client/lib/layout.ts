@@ -2,8 +2,8 @@
 // the exact height of everything above and below. Tested in tests/client-layout.test.ts.
 import type { ItemSummary, TimelineDay } from "../../shared/types";
 
-export const PHONE = { head: 44, gap: 2, cols: 3 };
-export const WIDE = { head: 50, gap: 4, target: 200, after: 6 };
+export const PHONE = { head: 60, gap: 4, cols: 3 };
+export const WIDE = { head: 72, gap: 8, target: 210, after: 5 };
 
 export interface Row { h: number; tiles: { i: number; w: number }[] }
 const ar = (it: { w: number; h: number }) => Math.min(2.5, Math.max(0.45, it.w > 0 && it.h > 0 ? it.w / it.h : 1.5));
@@ -23,7 +23,11 @@ export function justify(items: { w: number; h: number }[], width: number, target
   };
   items.forEach((it, i) => {
     cur.push(i); sum += ar(it);
-    if (sum * target + gap * (cur.length - 1) >= width) close(false);
+    if (sum * target + gap * (cur.length - 1) >= width) {
+      // Bring a lone trailing portrait onto this row when that keeps the row close to the target.
+      if (i === items.length - 2 && (sum + ar(items[i + 1])) * target * .74 + gap * cur.length <= width) return;
+      close(false);
+    }
   });
   if (cur.length) close(true);
   return rows;

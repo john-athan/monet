@@ -1,10 +1,18 @@
 <script lang="ts">
-  import { app, go, light, local, viewing, theme, house, loadHousehold, rememberTheme, setupLink } from "./lib/state.svelte";
-  import { loadLists, loadStatus, resetLibrary } from "./lib/stores.svelte";
+  import { untrack } from "svelte";
+  import { clearUploads } from "./lib/upload.svelte";
+  import { clearActions } from "./lib/actions.svelte";
+  import { resetStacks } from "./lib/stacks.svelte";
+  import { app, go, light, local, viewing, theme, house, loadHousehold, rememberTheme, setupLink, loadSession, selectEnd, foreign, view, clearHousehold, closeToast } from "./lib/state.svelte";
+  import { loadLists, loadStatus, status, resetLibrary, invalidateTimelines } from "./lib/stores.svelte";
   import { themeOf } from "./lib/theme";
+  import { tokens } from "../shared/styles";
   import { startDarkroom } from "./lib/ml-api";
   import { transition, sunOrigin } from "./lib/motion";
   import Shell from "./components/Shell.svelte";
+  import Wordmark from "./components/Wordmark.svelte";
+  import Painting from "./components/Painting.svelte";
+  import Loading from "./components/Loading.svelte";
   import Toast from "./components/Toast.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
   import { close as closePlayer } from "./lib/player.svelte";
@@ -44,7 +52,9 @@
     if ((m = /^\/orte\/(\d+)$/.exec(p))) return { name: "ort", id: Number(m[1]) };
     if (p === "/alben") return { name: "alben" };
     if ((m = /^\/alben\/(\d+)$/.exec(p))) return { name: "album", id: Number(m[1]) };
-    if ((m = /^\/serie\/([^/]+)$/.exec(p))) return { name: "serie", key: decodeURIComponent(m[1]) };
+    if ((m = /^\/serie\/([^/]+)$/.exec(p))) {
+      try { return { name: "serie", key: decodeURIComponent(m[1]) }; } catch { return { name: "alben" }; }
+    }
     if (p === "/momente") return { name: "momente" };
     if ((m = /^\/moment\/(\d{4}-\d{2}-\d{2})$/.exec(p))) return { name: "moment", key: m[1] };
     if (p === "/geraete") return { name: "geraete" };
@@ -63,6 +73,10 @@
   });
   const TITLES: Record<string, string> = { notizen: "Notizen", notiz: "Notiz", setup: "Einrichten", login: "Anmelden", fotos: "Fotos", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", datei: "Datei" };
   $effect(() => { document.title = `${TITLES[route.name]} · ${themeOf(theme()).brand}`; });
+  $effect(() => {
+    const color = tokens(themeOf(theme()).key, light()).ground;
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) meta.content = color;
+  });
   // a change of light washes over the page from where the sun stands, like the next canvas of a series
   let lit = "";
   $effect(() => {
@@ -92,7 +106,7 @@
     const v = viewing();
     if (lib === undefined) { lib = v; return; }
     if (v === lib) return;
-    lib = v; resetLibrary();
+    lib = v; selectEnd(); foreign.clear(); resetStacks(); resetLibrary();
     if (app.loggedIn) loadLists();
   });
 
@@ -105,20 +119,47 @@
   // after login: lists for the sidebar, the status, and the darkroom on screens wide enough to be a desk
   $effect(() => {
     if (!app.loggedIn) return;
-    loadHousehold(); loadLists(); loadStatus();
+    const refresh = () => { loadHousehold(); loadLists(); loadStatus(); };
+    refresh();
     const t = setInterval(() => { if (!document.hidden) loadStatus(); }, 30_000);
-    return () => clearInterval(t);
+    // Note saves refresh the timeline. Completed photo imports and deletions also
+    // change the household counts, series, album covers and moments.
+    addEventListener("monet-uploaded", invalidateTimelines, true);
+    addEventListener("monet-photos-changed", refresh);
+    return () => {
+      clearInterval(t);
+      removeEventListener("monet-uploaded", invalidateTimelines, true);
+      removeEventListener("monet-photos-changed", refresh);
+    };
   });
   let dark = false;
   $effect(() => { if (app.loggedIn && app.wide && !dark) { dark = true; startDarkroom(); } });
   $effect(() => { if (app.indexer && !dark) { dark = true; startDarkroom({ alwaysOn: true }); } });
-  // signed out: the music stops
-  $effect(() => { if (app.ready && !app.loggedIn) closePlayer(); });
+  // A new sign-in must never inherit the previous person's cached library or pending actions.
+  $effect(() => {
+    if (!app.ready || app.loggedIn || app.indexer) return;
+    untrack(() => {
+      closePlayer(); closeToast(); selectEnd(); foreign.clear(); clearActions(); clearUploads(); resetStacks();
+      clearHousehold(); resetLibrary(); status.s = null;
+      if ("caches" in window) void caches.delete("monet-thumbs").catch(() => {});
+      view.ids = []; view.owners = null; view.focus = false;
+    });
+  });
   const bare = $derived(route.name === "foto" || route.name === "datei" || route.name === "notiz" || route.name === "geraete" || route.name === "haushalt");
 </script>
 
 {#if !app.ready}
-  <p class="boot" role="status">Monet</p>
+  <main class="boot">
+    {#if app.bootError}
+      <span class="print"><Painting /></span>
+      <h1>Monet ist nicht erreichbar</h1>
+      <p role="alert">{app.bootError}</p>
+      <button type="button" class="primary" disabled={app.connecting} onclick={loadSession}>{app.connecting ? "Verbindet …" : "Erneut versuchen"}</button>
+    {:else}
+      <div class="name"><Wordmark /></div>
+      <Loading text="Verbindung wird hergestellt" />
+    {/if}
+  </main>
 {:else if app.indexer}
   <p class="boot" role="status">Monet analysiert im Hintergrund.</p>
 {:else if !app.loggedIn || (route.name === "setup" && setupLink)}
@@ -157,5 +198,11 @@
 {/if}
 <Toast />
 <style>
-  .boot { min-height: 100dvh; display: grid; place-items: center; font-family: var(--font-display); font-size: 40px; color: var(--muted); }
+  .boot { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 32px 24px; }
+  .boot .name { font-size: 44px; }
+  .boot :global(.loading) { padding: 0; }
+  .boot .print { width: min(230px, 72vw); aspect-ratio: 1.65; overflow: hidden; border-radius: var(--radius); box-shadow: var(--lift); margin-bottom: 12px; }
+  .boot h1 { font-size: clamp(30px, 5vw, 40px); text-wrap: balance; }
+  .boot p { color: var(--muted); }
+  .boot .primary { margin-top: 12px; }
 </style>

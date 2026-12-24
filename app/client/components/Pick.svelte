@@ -8,7 +8,8 @@
 </button>
 <style>
   .pick { position: absolute; inset: 0; z-index: 2; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
-  .pick.on { box-shadow: inset 0 0 0 3px var(--sun); }
-  .c { position: absolute; left: 8px; top: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgb(34 48 94 / .25); color: #fff; box-shadow: 0 0 0 1.5px #FBF8F2; }
-  .on .c { background: var(--sun); }
+  .pick:focus-visible { outline-offset: -4px; }
+  .pick.on { box-shadow: inset 0 0 0 3px var(--water), inset 0 0 0 5px var(--surface); background: var(--tint); }
+  .c { position: absolute; left: 8px; top: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--on-ink); box-shadow: 0 0 0 1.5px var(--muted), var(--lift); }
+  .on .c { background: var(--ink); box-shadow: 0 0 0 1.5px var(--surface), var(--lift); }
 </style>

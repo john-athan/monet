@@ -1,8 +1,8 @@
 // The keyboard in one place. Pages mark what can be focused with `data-item`.
 //   Arrows   move between photos in a grid (left/right: neighbours, up/down: the tile above or below)
-//   Enter    opens the focused photo (it is a link); Space toggles it while photos are picked
+//   Enter    opens the focused photo (it is a link), Space toggles the selection
 //   Escape   leaves a text field, ends a selection, folds a stack, goes back from a photo or a sub page
-import { app, go, local, sel, selectEnd } from "./state.svelte";
+import { app, backOr, local, sel, selectEnd } from "./state.svelte";
 import { neighbour } from "./neighbour";
 import { closeStack } from "./stacks.svelte";
 
@@ -13,7 +13,7 @@ const items = () => [...document.querySelectorAll<HTMLElement>("main [data-item]
 const smooth = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function installKeys() {
-  addEventListener("keydown", e => {
+  window.addEventListener("keydown", e => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const t = document.activeElement ?? document.body;
     if (e.key === "Escape") {
@@ -22,7 +22,12 @@ export function installKeys() {
       if (sel.on) { selectEnd(); e.preventDefault(); return; }
       // a fanned-out stack folds again (lib/stacks.svelte.ts)
       if (/[?&]stapel=/.test(app.query)) { e.preventDefault(); closeStack(); return; }
-      if (/^\/(foto|serie|geraete|personen\/|orte\/|alben\/)/.test(local())) { e.preventDefault(); history.length > 1 ? history.back() : go("/"); }
+      const path = local();
+      if (/^\/(?:(?:foto|serie|moment|personen|orte|alben|ablage)\/|(?:geraete|haushalt|suche)$)/.test(path)) {
+        e.preventDefault();
+        const parent = /^\/(personen|orte|alben|ablage)\//.exec(path);
+        backOr(parent ? "/" + parent[1] : path.startsWith("/serie/") ? "/alben" : path.startsWith("/moment/") ? "/momente" : "/");
+      }
       return;
     }
     if (typing(t) || modal() || e.shiftKey) return;

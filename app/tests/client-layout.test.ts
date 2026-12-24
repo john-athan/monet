@@ -1,10 +1,40 @@
 import { test, expect } from "bun:test";
 import { justify, layoutDays, dayAt, visibleRange, PHONE, WIDE } from "../client/lib/layout";
-import { fillMonths, dabs, forest, clouds, years } from "../client/lib/band";
+import { fillMonths, dabs, forest, clouds, years, ticks, stepMonth } from "../client/lib/band";
 import { neighbour } from "../client/lib/neighbour";
 
 const photo = (i: number) => ({ w: [4000, 3000, 6000, 3000][i % 4], h: [3000, 4000, 4000, 3000][i % 4] });
 const day = (n: number, seed = 0) => ({ items: Array.from({ length: n }, (_, i) => photo(i + seed)) });
+
+test("the band skips gaps by keyboard and handles the boundary of the four digit years", () => {
+  const photo = (ym: string) => ({ ym, n: 1, colors: ["#6B786C"] });
+  const months = fillMonths([photo("9999-12"), photo("9999-02"), photo("bad"), photo("9999-13")]);
+  expect(months).toHaveLength(11);
+  expect(stepMonth(months, 0, 1)).toBe(10);
+  expect(stepMonth(months, 10, 1)).toBe(10);
+  expect(stepMonth(months, 10, -1)).toBe(0);
+  expect(stepMonth(months, 0, -1)).toBe(0);
+  expect(ticks(months, 1100).map(t => t.label)).toEqual(months.map(m => m.ym));
+});
+
+test("band labels fit across partial years and a century of months", () => {
+  for (const n of [1, 4, 12, 14, 53, 223, 1253]) {
+    const months = Array.from({ length: n }, (_, i) => ({ ym: new Date(Date.UTC(1900, 11 + i, 1)).toISOString().slice(0, 7), n: 1, colors: [] }));
+    for (const width of [220, 488, 891, 1345]) {
+      const labels = ticks(months, width);
+      expect(labels[0].x).toBeGreaterThanOrEqual(18);
+      expect(labels.at(-1)!.x).toBeLessThanOrEqual(width - 18);
+      expect(months.at(-1)!.ym.startsWith(labels.at(-1)!.label)).toBe(true);
+      expect(labels.every((t, i) => i === 0 || t.x >= labels[i - 1].x + 42)).toBe(true);
+    }
+  }
+});
+
+test("a last portrait joins the row when there is room", () => {
+  const rows = justify([...Array(4).fill({ w: 5, h: 4 }), { w: 3, h: 4 }], 1000);
+  expect(rows).toHaveLength(1);
+  expect(rows[0].tiles.reduce((w, t) => w + t.w, 4 * WIDE.gap)).toBeCloseTo(1000);
+});
 
 test("justified rows fill the width exactly and keep their order", () => {
   const items = Array.from({ length: 23 }, (_, i) => photo(i));

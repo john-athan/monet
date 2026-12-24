@@ -1,58 +1,114 @@
 /* Tokens (colours, type, textures of every style in the four lights) are not written here: build.ts puts the blocks
    generated from shared/styles.ts in front of this file. What follows is how each style paints with them. */
 
-/* ---- Max Ernst (owner.theme = 'ernst'): the forest wall, the ring sun, decalcomania greens and the rust of "Europe after
-   the Rain". The same four lights, the Clarendon of the 19th-century novels he cut up for his collages, a frottage
-   grain on the ground, the painted dabs become strips of torn paper glued on and every underline a pencil rubbing
-   over wood. Cards are pasted-in engravings: square, with a hairline. The light is his ring sun. */
-:root[data-theme=ernst] body{background-image:var(--grain);background-size:240px 240px}
-:root[data-theme=ernst] .dab.stroke{border-radius:0;clip-path:none;transform:none!important;opacity:.95!important;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='10' preserveAspectRatio='none'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03 .9' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 0 0 0 -.6'/%3E%3C/filter%3E%3Crect width='80' height='10' filter='url(%23f)'/%3E%3C/svg%3E") 0 0/80px 100%;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='10' preserveAspectRatio='none'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03 .9' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 0 0 0 -.6'/%3E%3C/filter%3E%3Crect width='80' height='10' filter='url(%23f)'/%3E%3C/svg%3E") 0 0/80px 100%}
-:root[data-theme=ernst] [data-sun]{background:transparent!important;box-shadow:inset 0 0 0 3px var(--sun),0 0 0 1.5px color-mix(in oklab,var(--sun) 30%,transparent)!important}
-:root[data-theme=ernst] .dot[data-sun]{width:14px;height:14px;top:-14px;margin-left:-2px}
-:root[data-theme=ernst] .day h2{font-family:var(--font-display);font-weight:400;font-size:19px}
-:root[data-theme=ernst] .tile:not(.on)::after{box-shadow:inset 0 0 0 1px rgb(21 17 12 / .7),inset 0 0 0 3px rgb(243 238 223 / .28)}
-:root[data-theme=ernst] :is(.visit,.box,.search,.karte){box-shadow:inset 0 0 0 1px var(--paper-line),3px 3px 0 rgb(21 17 12 / .1)!important}
-:root[data-theme=ernst] h1,:root[data-theme=ernst] h2,:root[data-theme=ernst] h3{letter-spacing:.02em}
-:root[data-theme=ernst] .dab:not(.stroke){border-radius:0;animation:none!important;clip-path:polygon(0 30%,4% 0,23% 18%,47% 2%,70% 20%,92% 0,100% 40%,97% 100%,74% 84%,50% 100%,27% 82%,6% 100%)}
+/* Each room has a pigment. Ink and water carry text and actions, pigment is reserved for the artwork. */
+:root {
+  --rail: clamp(216px, 17.5vw, 268px);
+  --edge: clamp(22px, 2.45vw, 56px);
+  --paper: color-mix(in srgb, var(--ground) 54%, var(--surface-2));
+  --hairline: color-mix(in srgb, var(--ink) 13%, transparent);
+  --soft-edge: color-mix(in srgb, var(--ink) 7%, transparent);
+  --tint: color-mix(in srgb, var(--water) 10%, transparent);
+  --lift: 0 1px 3px var(--soft-edge), 0 5px 16px -8px var(--hairline);
+  --radius: 16px; --control: 11px; --photo: 7px; --pill: 999px;
+  --tracking: -.035em; --slant: normal;
+  --tabs-h: calc(60px + max(8px, env(safe-area-inset-bottom)));
+  --ease: cubic-bezier(.22,.74,.28,1);
+}
+:root:is([data-theme=ernst],[data-theme=magritte]) {
+  --radius: 2px; --control: 2px; --photo: 1px; --pill: 2px;
+}
+:root[data-theme=ernst] { --tracking: -.026em; --lift: 2px 3px 0 var(--soft-edge); }
+:root[data-theme=magritte] { --slant: italic; --tracking: -.025em; }
+:root[data-theme=ernst] body { background-image: var(--grain); }
+:root[data-theme=magritte] body { background-image: var(--sky); background-repeat: no-repeat; background-size: 100% auto; }
+:root[data-theme=ernst] .dab.stroke {
+  border-radius: 0; transform: none !important;
+  mask: repeating-linear-gradient(3deg,#000 0 1px,#0005 1px 2px,#000 2px 4px);
+}
+:root[data-theme=ernst] [data-sun] {
+  background: transparent !important; box-shadow: inset 0 0 0 3px var(--sun) !important;
+}
+:root[data-theme=ernst] .tile:not(.on)::after {
+  box-shadow: inset 0 0 0 1px rgb(21 17 12 / .55), inset 0 0 0 3px rgb(243 238 223 / .22);
+}
+:root[data-theme=magritte] .dab.stroke {
+  border-radius: 0; transform: none !important; opacity: 1 !important;
+  background: radial-gradient(ellipse 14% 34% at 26% 56%,var(--cloud) 92%,transparent 100%),
+    radial-gradient(ellipse 10% 30% at 36% 44%,var(--cloud) 92%,transparent 100%),
+    radial-gradient(ellipse 9% 26% at 72% 58%,var(--cloud) 92%,transparent 100%),linear-gradient(var(--sky-top),var(--sky-low)) !important;
+}
+:root[data-theme=magritte] .dab.stroke+.dab.stroke { display: none; }
+:root[data-theme=magritte] [data-sun] {
+  background: radial-gradient(circle at 35% 32%,#C9E27A,#5E9A2E 55%,#2C5716) !important;
+  border-radius: 50% 50% 46% 46% / 52% 52% 48% 48%;
+}
+:root[data-theme=magritte] [data-sun]:not(.dot) { position: relative; }
+:root[data-theme=magritte] [data-sun]::after {
+  content: ""; position: absolute; width: 48%; height: 30%; right: -8%; top: -16%;
+  background: #537C30; border-radius: 0 100% 0 100%; transform: rotate(-20deg);
+}
+:root[data-theme=magritte] .tile:not(.on)::after {
+  box-shadow: inset 0 0 0 1px var(--hairline), inset 0 0 0 4px var(--surface), inset 0 0 0 5px var(--hairline);
+}
+/* Keep the star before *:is(). The shared production build strips spaces before colons.
+   Older components using their own corner sizes still follow the style's cut paper or frame. */
+:root:is([data-theme=ernst],[data-theme=magritte]) *:is(.visit,.home,.box,.who,.nav,.search,.ghost,.sheet,.toast,.upcard,.karte,.bubble,[role=toolbar],.cover .pic,.serie,.pill,.hm,.set,.field,.chip,.chipb,.list,.blk,.btn,.drop),
+:root:is([data-theme=ernst],[data-theme=magritte]) *:is(button,input,select,kbd):not(.check,.style,[type=range]) { border-radius: var(--control) !important; }
 
-/* Ernst and Magritte draw with straight edges: cards, fields and buttons lose the rounded corners of Monet's
-   pebbles (round marks such as the photo check stay round) */
-:is(:root[data-theme=ernst],:root[data-theme=magritte]) :is(.visit,.home,.box,.who,.nav,.search,.ghost,.sheet,.toast,.upcard,.karte,.bubble,[role=toolbar],.cover .pic,.serie,.searchpill,.pill,.hm,.set,.field,.chip,.chipb,.list,.blk,.btn,.style,.drop),:is(:root[data-theme=ernst],:root[data-theme=magritte]) :is(button,input,select,kbd):not(.check){border-radius:0!important}
-:root[data-theme=ernst] :is(.serie,.searchpill){box-shadow:inset 0 0 0 1px var(--paper-line),3px 3px 0 rgb(21 17 12 / .1)!important}
-:root[data-theme=magritte] :is(.serie,.searchpill){box-shadow:inset 0 0 0 1px var(--ink),inset 0 0 0 4px var(--surface),inset 0 0 0 5px var(--rule)!important}
-/* ---- René Magritte (owner.theme = 'magritte'): a clear day sky with its still clouds, the bowler hat's black, the
-   green apple as the accent, a red curtain. At night "The Empire of Light": a lamplit street under a faint day sky.
-   Titles in a calm book serif, set in italic; the dates written in the school hand of the caption under the pipe.
-   The months are clouds, every underline a strip of sky, cards and photos framed, the light a green apple. */
-:root[data-theme=magritte] body{background-image:var(--sky);background-repeat:repeat-y;background-size:100% auto}
-:root[data-theme=magritte][data-light=nacht] body{background-repeat:no-repeat}
-:root[data-theme=magritte] .dab.stroke{border-radius:0;transform:none!important;opacity:1!important;background:radial-gradient(ellipse 14% 34% at 26% 56%,var(--cloud) 92%,transparent 100%),radial-gradient(ellipse 10% 30% at 36% 44%,var(--cloud) 92%,transparent 100%),radial-gradient(ellipse 9% 26% at 72% 58%,var(--cloud) 92%,transparent 100%),linear-gradient(var(--sky-top),var(--sky-low))!important;box-shadow:0 0 0 1px var(--ink)}
-:root[data-theme=magritte] .dab.stroke+.dab.stroke{display:none}
-:root[data-theme=magritte] [data-sun]{background:radial-gradient(circle at 35% 32%,#C9E27A,#5E9A2E 55%,#2C5716)!important;border-radius:50% 50% 46% 46% / 52% 52% 48% 48%!important}
-:root[data-theme=magritte] [data-sun]:not(.dot){position:relative}
-:root[data-theme=magritte] [data-sun]::after{content:"";position:absolute;width:48%;height:30%;right:-8%;top:-16%;background:#4F8F2A;border-radius:0 100% 0 100%;transform:rotate(-20deg)}
-:root[data-theme=magritte] .tile:not(.on)::after{box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--ink) 65%,transparent)}
-:root[data-theme=magritte] :is(.visit,.box,.search,.karte){box-shadow:inset 0 0 0 1px var(--ink),inset 0 0 0 4px var(--surface),inset 0 0 0 5px var(--rule)!important}
-:root[data-theme=magritte] .day h2{font-family:var(--font-caption);font-style:normal;font-weight:400;font-size:23px}
-:root[data-theme=magritte] .wide .day h2{font-size:31px}
-:root[data-theme=magritte] h1,:root[data-theme=magritte] h2,:root[data-theme=magritte] h3{font-style:italic}
-:root[data-theme=magritte] .dab{transform:none!important;border-radius:999px}
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; background: var(--ground); scroll-padding-top: var(--chrome, 0px); scroll-padding-bottom: calc(18px + var(--player-h, 0px)); }
+body { margin: 0; min-height: 100vh; color: var(--ink); background: var(--ground); font: 15px/1.45 var(--font-body); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+button,input,textarea,select { font: inherit; color: inherit; accent-color: var(--water); }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+button,a,input { -webkit-tap-highlight-color: transparent; }
+:where(button,a,input,select) { transition: background-color .18s, color .18s, box-shadow .18s, transform .2s var(--ease); }
+:focus-visible { outline: 2px solid var(--water); outline-offset: 3px; }
+:where(.tool, .primary, .secondary):not(:disabled):active { translate: 0 1px; }
+h1,h2,h3 { font-family: var(--font-display); font-style: var(--slant); font-weight: 400; margin: 0; letter-spacing: var(--tracking); line-height: 1.14; overflow-wrap: anywhere; }
+p { margin: 0; }
+.tnum { font-variant-numeric: tabular-nums; }
+.dab { position: absolute; border-radius: 999px; pointer-events: none; }
+.dab.stroke { clip-path: polygon(0 41%,5% 13%,36% 0,68% 12%,96% 28%,100% 62%,94% 82%,60% 85%,27% 100%,4% 85%); }
+input::placeholder { color: var(--muted); opacity: 1; }
+input[type=search] { -webkit-appearance: none; appearance: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+::selection { color: var(--ink); background: var(--water-soft); }
+.tool, .primary, .secondary {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 42px; gap: 8px;
+  font: 600 14px/1.3 var(--font-body); border-radius: var(--pill); border: none; padding: 0 17px;
+}
+.tool { width: 42px; padding: 0; color: var(--muted); background: transparent; }
+.secondary { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); }
+.primary { background: var(--ink); color: var(--on-ink); box-shadow: var(--lift); }
+.primary:hover:not(:disabled) { background: var(--water); }
+.tool:hover, .secondary:hover:not(:disabled), .tool[aria-expanded=true] { color: var(--ink); background: var(--surface-2); }
+.primary:disabled,.secondary:disabled { opacity: .48; }
+@media (max-width: 899px) {
+  @media (max-width: 475px) { :root:has([data-photo-selection]) { --tabs-h: calc(95px + max(8px, env(safe-area-inset-bottom))); } }
+  html:has([data-upload=floating]) { --progress-h: 66px; }
+  html { scroll-padding-bottom: calc(var(--tabs-h) + 10px + var(--player-h, 0px) + var(--progress-h, 0px)); }
+  .tool, .primary, .secondary { min-height: 44px; }
+  .tool { width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
 
-*,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;color:var(--ink);background:var(--ground);font-family:var(--font-body);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-a{color:inherit;text-decoration:none}
-button,input{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
-h1,h2,h3{font-family:var(--font-display);font-weight:400;margin:0;letter-spacing:0}
-p{margin:0}
-.tnum{font-variant-numeric:tabular-nums}
-.dab{position:absolute;border-radius:999px}
-input::placeholder{color:var(--muted)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-[hidden]{display:none!important}
-@media (prefers-reduced-motion: reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+.covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 27px 19px; }
+@media (max-width: 899px) { .covers { grid-template-columns: repeat(auto-fill, minmax(min(44%, 160px), 1fr)); gap: 22px 13px; padding: 8px 16px 0; } }
+.settings-page {
+  width: min(100%, 1140px); min-height: 100dvh; margin-inline: auto;
+  padding: 0 max(clamp(16px, 4vw, 44px), env(safe-area-inset-right)) calc(54px + var(--player-h, 0px) + env(safe-area-inset-bottom)) max(clamp(16px, 4vw, 44px), env(safe-area-inset-left));
+  display: flex; flex-direction: column; gap: clamp(28px, 3vw, 40px);
+}
+.settings-page *:is(input, select) { border-radius: var(--control); background: var(--surface); color: var(--ink); width: 100%; min-width: 0; height: 44px; font-size: 16px; padding: 0 14px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 25%, transparent); border: none; }
+.settings-page *:is(input, select):enabled:hover { box-shadow: inset 0 0 0 1px var(--muted); }
+.settings-page *:is(input, select):enabled:focus { outline: 2px solid transparent; box-shadow: inset 0 0 0 1.5px var(--water), 0 0 0 3px var(--tint); }
+.settings-page *:is(h2,h3,b,.col,.chipb) { overflow-wrap: anywhere; }
 
 /* ---- Motion (lib/motion.ts). A class on the root names the kind of change while its view transition runs. */
 @property --vt-r{syntax:"<length>";inherits:false;initial-value:0px}

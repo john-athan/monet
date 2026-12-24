@@ -30,3 +30,11 @@ export function sectionOf(path: string): SectionKey {
   if (/^\/(notizen|notiz|ablage|dokumente|tabellen|praesentationen|buecher|audio|datei)(\/|$)/.test(path)) return "ablage";
   return "fotos";
 }
+
+/** Keep the search and any other filters intact when expanding or folding a file stack. */
+export function stackQuery(query: string, id: number | null): string {
+  const params = new URLSearchParams(query);
+  if (id == null) params.delete("stapel");
+  else params.set("stapel", String(id));
+  return params.toString();
+}

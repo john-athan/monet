@@ -5,12 +5,13 @@
   import type { Theme } from "../../shared/types";
   import type { AccountLink, AccountMember } from "../../shared/accounts";
   import { api, post } from "../lib/api";
-  import { house, loadHousehold, toast, genitive, within } from "../lib/state.svelte";
+  import { house, loadHousehold, saveProfile, toast, genitive, within } from "../lib/state.svelte";
   import { THEMES, themeOf } from "../lib/theme";
   import { count } from "../lib/format";
   import Icon from "../components/Icon.svelte";
   import Link from "../components/Link.svelte";
-  import Mark from "../components/Mark.svelte";
+  import SettingsHeader from "../components/SettingsHeader.svelte";
+  import Painting from "../components/Painting.svelte";
 
   const me = $derived(house.members.find(m => m.id === house.me));
   const others = $derived(house.members.filter(m => m.id !== house.me));
@@ -23,15 +24,30 @@
   const acc = (id: number) => accs.find(a => a.id === id);
   const admin = $derived(acc(house.me)?.role === "admin");
   const admins = $derived(accs.filter(a => a.role === "admin").map(a => a.name));
-  async function loadAll() { await loadHousehold(); try { accs = await api<AccountMember[]>("/api/members"); } catch {} }
+  let saving = $state(false), loadError = $state("");
+  async function loadAll() {
+    loadError = "";
+    if (!await loadHousehold()) loadError = "Der Haushalt konnte nicht geladen werden.";
+    try { accs = await api<AccountMember[]>("/api/members"); }
+    catch (e: any) { loadError = e.message; }
+  }
   $effect(() => { loadAll(); });
 
-  async function save(b: { name?: string; theme?: Theme }) {
-    try { await api("/api/household/me", { method: "PATCH", json: b }); await loadHousehold(); } catch (e: any) { toast(e.message); }
+  async function save(changes: { name?: string; theme?: Theme }) {
+    if (!me || saving || changes.theme === me.theme) return;
+    saving = true;
+    try {
+      await saveProfile(changes);
+      if (changes.name) { name = me.name; toast("Dein Name ist gespeichert."); }
+    } catch (e: any) { toast(e.message); }
+    finally { saving = false; }
   }
-  async function rename(e: Event) { e.preventDefault(); if (name.trim() && name.trim() !== me?.name) { await save({ name: name.trim() }); toast("Dein Name ist gespeichert."); } }
+  function rename(e: Event) {
+    e.preventDefault();
+    if (name.trim() && name.trim() !== me?.name) save({ name: name.trim() });
+  }
   async function invite(e: Event) {
-    e.preventDefault(); if (!guestName.trim()) return; busy = true;
+    e.preventDefault(); if (busy || !guestName.trim()) return; busy = true;
     try { link = await post<AccountLink>("/api/members", { name: guestName.trim(), theme: guestTheme }); linkFor = guestName.trim(); guestName = ""; await loadAll(); }
     catch (err: any) { toast(err.message); } finally { busy = false; }
   }
@@ -48,48 +64,43 @@
   const ask = (k: string) => (asking = asking === k ? null : k);
   const standing = (id: number, joined: boolean) => {
     const a = acc(id);
-    if (!a) return joined ? "" : "eingeladen, noch kein Passkey";
+    if (!a) return joined ? "" : ", eingeladen, noch kein Passkey";
     const r = a.role === "admin" ? ", verwaltet" : "";
     if (a.status === "active") return r;
     if (a.status === "invited") return a.link ? `${r}, eingeladen bis ${until(a.link.expiresAt)}` : `${r}, eingeladen`;
     return `${r}, ohne Zugang`;
   };
-  const linkText = $derived(!link ? "" : link.purpose === "join" ? `Schick ${linkFor} diesen Link. Er gilt bis ${until(link.expiresAt)} und nur einmal; damit legt ${linkFor} den eigenen Passkey an.`
-    : link.purpose === "recover" ? `Schick ${linkFor} diesen Link. Er gilt bis ${until(link.expiresAt)} und nur einmal; der neue Passkey ersetzt die bisherigen von ${linkFor} und meldet alle Browser ab.`
+  const linkText = $derived(!link ? "" : link.purpose === "join" ? `Schick ${linkFor} diesen Link. Er gilt bis ${until(link.expiresAt)} und nur einmal. Damit legt ${linkFor} den eigenen Passkey an.`
+    : link.purpose === "recover" ? `Schick ${linkFor} diesen Link. Er gilt bis ${until(link.expiresAt)} und nur einmal. Der neue Passkey ersetzt die bisherigen von ${linkFor} und meldet alle Browser ab.`
     : `Öffne diesen Link auf dem anderen Gerät. Er gilt eine Stunde und nur einmal.`);
   async function copy() { if (!link) return; try { await navigator.clipboard.writeText(link.link); toast("Der Link ist kopiert."); } catch { toast("Kopieren ging nicht. Markiere den Link von Hand."); } }
 </script>
 
-<div class="page">
-  <header><Link href="/" class="back"><Icon name="back" size={20} sw={2} />Fotos</Link></header>
-  <div class="in">
-    <div class="head">
-      <h1>Haushalt</h1>
-      <p class="sub">Alle hier sehen die Fotos der anderen. Ändern kann jede und jeder nur die eigenen.</p>
-    </div>
-
-    <section aria-labelledby="h-stil">
-      <h2 id="h-stil" class="h">Dein Stil</h2>
-      <p class="m">So sehen deine Fotos aus, für dich und für alle, die sie ansehen.</p>
-      <div class="styles" role="radiogroup" aria-label="Dein Stil" style="--ring:var(--sun)">
-        {#each THEMES as t (t.key)}
-          <button type="button" role="radio" aria-checked={me?.theme === t.key} class="style" style={t.swatch} onclick={() => save({ theme: t.key })}>
-            <span class="scene" aria-hidden="true">
-              <Mark size={64} theme={t.key} />
-              <span class="bars"><span style="background:var(--teich)"></span><span style="background:var(--esszimmer)"></span><span style="background:var(--garten)"></span><span style="background:var(--atelier)"></span></span>
+<main class="settings-page">
+  <SettingsHeader />
+  {#if loadError}<p class="problem" role="alert">{loadError}<button type="button" class="secondary" onclick={loadAll}>Erneut versuchen</button></p>{/if}
+  <section aria-labelledby="h-stil">
+    <h2 id="h-stil" class="h">Dein Stil</h2>
+    <p class="m">Dein Stil gilt für alle, die deine Fotos ansehen. Das Licht wählst du auf jedem Gerät selbst.</p>
+    <div class="styles" role="group" aria-labelledby="h-stil" aria-busy={saving}>
+      {#each THEMES as t (t.key)}
+        <button type="button" class="style" aria-pressed={me?.theme === t.key} aria-label={t.painter} title={t.motif} disabled={!me || saving} onclick={() => save({ theme: t.key })}>
+          <span class="scene"><Painting theme={t.key} /></span>
+          <span class="legend">
+            <span class="artist" class:italic={t.key === "magritte"} style={t.swatch}>{t.painter}</span>
+            <span class="palette" aria-hidden="true" style={t.swatch}>
+              {#each ["water", "teich", "garten", "esszimmer", "atelier"] as paint}<span style="background:var(--{paint})"></span>{/each}
             </span>
-            <span class="nm">{t.painter}</span>
-            <span class="mo">{t.motif}</span>
-            {#if me?.theme === t.key}<span class="on"><Icon name="check" size={14} sw={2.6} />Dein Stil</span>{/if}
-          </button>
-        {/each}
-      </div>
-    </section>
-
-    <div class="cols">
+          </span>
+          {#if me?.theme === t.key}<span class="on"><Icon name="check" size={16} sw={2.6} /></span>{/if}
+        </button>
+      {/each}
+    </div>
+  </section>
+  <div class="cols">
       <section aria-labelledby="h-name" class="col">
         <h2 id="h-name" class="h">Dein Name</h2>
-        <form onsubmit={rename}><input type="text" bind:value={name} maxlength="40" aria-label="Dein Name" /><button type="submit" class="ghost">Speichern</button></form>
+        <form onsubmit={rename}><input type="text" disabled={!me || saving} bind:value={name} maxlength="40" aria-label="Dein Name" /><button type="submit" class="secondary" disabled={!me || saving || !name.trim() || name.trim() === me?.name}>Speichern</button></form>
         <p class="m small">Unter diesem Namen sehen die anderen deine Fotos.</p>
       </section>
 
@@ -98,14 +109,14 @@
         <div class="list">
           {#if me}
             <div class="row">
-              <Mark size={36} theme={me.theme} /><span class="tx"><b>{me.name}</b><span class="m small">Du, {themeOf(me.theme).painter}, {count(me.count, "Foto", "Fotos")}{standing(me.id, true)}</span></span>
+              <span class="portrait"><Painting theme={me.theme} /></span><span class="tx"><b>{me.name}</b><span class="m small">Du, {themeOf(me.theme).painter}, {count(me.count, "Foto", "Fotos")}{standing(me.id, true)}</span></span>
               {#if admin && admins.length > 1}{#if asking === `r${me.id}`}<button type="button" class="danger" onclick={() => setRole(me.id, "member")}>Wirklich abgeben</button>{:else}<button type="button" class="quiet" onclick={() => ask(`r${me.id}`)}>Verwaltung abgeben</button>{/if}{/if}
             </div>
           {/if}
           {#each others as m (m.id)}
             {@const a = acc(m.id)}
             <div class="row">
-              <Mark size={36} theme={m.theme} />
+              <span class="portrait"><Painting theme={m.theme} /></span>
               <span class="tx"><b>{m.name}</b><span class="m small">{themeOf(m.theme).painter}{m.joined || m.count ? `, ${count(m.count, "Foto", "Fotos")}` : ""}{standing(m.id, m.joined)}</span></span>
               {#if m.joined || m.count}<Link href={within("/", m.id)} raw class="chipb">{genitive(m.name)} Fotos</Link>{/if}
               {#if admin && a}
@@ -122,8 +133,11 @@
         {#if admin}
           <form onsubmit={invite} class="inv">
             <input type="text" bind:value={guestName} maxlength="40" placeholder="Name" aria-label="Name der neuen Person" />
-            <select bind:value={guestTheme} aria-label="Stil der neuen Person">{#each THEMES as t}<option value={t.key}>{t.painter}</option>{/each}</select>
-            <button type="submit" class="ghost" disabled={busy || !guestName.trim()}>Einladen</button>
+            <span class="choice">
+              <select bind:value={guestTheme} aria-label="Stil der neuen Person">{#each THEMES as t}<option value={t.key}>{t.painter}</option>{/each}</select>
+              <span class="chev"><Icon name="chevron" size={16} /></span>
+            </span>
+            <button type="submit" class="primary" disabled={busy || !guestName.trim()}>Einladen</button>
           </form>
         {:else if admins.length}
           <p class="m small">Einladen und einen neuen Passkey für ein verlorenes Telefon geben kann, wer hier verwaltet: {admins.join(", ")}.</p>
@@ -132,47 +146,64 @@
           <div class="link" role="status">
             <p>{linkText}</p>
             <code>{link.link}</code>
-            <button type="button" class="ghost ic1" aria-label="Link kopieren" title="Link kopieren" onclick={copy}><Icon name="folge" size={20} /></button>
+            <button type="button" class="secondary ic1" aria-label="Link kopieren" title="Link kopieren" onclick={copy}><Icon name="folge" size={20} /></button>
           </div>
         {/if}
       </section>
-    </div>
   </div>
-</div>
-
+</main>
 <style>
-  .page { padding: 18px 24px 48px; min-height: 100dvh; }
-  header { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; }
-  header :global(.back) { height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px 0 6px; border-radius: 22px; font-weight: 600; }
-  header :global(.back:hover) { background: var(--surface-2); }
-  .in { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; padding-top: 14px; }
-  .head { display: flex; flex-direction: column; gap: 6px; }
-  h1 { font-size: clamp(36px, 7vw, 52px); line-height: 1.05; } .sub { font-size: 17px; color: var(--muted); }
-  .h { font-size: 30px; margin-bottom: 6px; } .m { color: var(--muted); } .small { font-size: 13px; }
-  .styles { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; }
-  .style { position: relative; flex: 1 1 260px; max-width: 420px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0 0 16px; border: 0; border-radius: 18px; overflow: hidden; text-align: left; background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
-  .style[aria-checked=true] { box-shadow: inset 0 0 0 2.5px var(--ink), 0 0 0 3px var(--ring); }
-  .style:hover { filter: brightness(1.02); }
-  .scene { width: 100%; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 18px 18px 14px; background: var(--ground); margin-bottom: 8px; }
-  .bars { display: flex; gap: 5px; } .bars span { width: 16px; height: 40px; border-radius: 3px; }
-  .nm { padding: 0 18px; font-family: var(--font-display); font-size: 26px; line-height: 1.1; } .mo { padding: 0 18px; font-size: 14px; color: var(--muted); }
-  .on { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--ink); color: var(--surface); font-size: 12.5px; font-weight: 650; }
-  .cols { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
-  .col { flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-  .list { border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); }
-  .row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; flex-wrap: wrap; } .row + .row { border-top: 1px solid var(--rule); }
-  .tx { flex: 1; min-width: 140px; display: flex; flex-direction: column; } .tx b { font-weight: 650; }
-  .acts { display: flex; flex-wrap: wrap; gap: 2px; flex-basis: 100%; padding-left: 50px; }
-  .danger { min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--sun); color: var(--deep); font-weight: 700; font-size: 14px; }
-  form { display: flex; flex-wrap: wrap; gap: 8px; }
-  input, select { flex: 1 1 140px; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font: inherit; font-size: 16px; }
-  select { flex: 0 1 180px; }
-  .ghost { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--rule); font-weight: 650; } .ghost:hover { background: var(--surface-2); } .ghost:disabled { opacity: .5; }
+  .problem { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .h { font-size: clamp(26px, 2.4vw, 32px); margin-bottom: 6px; }
+  .m { color: var(--muted); font-size: 14.5px; }
+  .small { font-size: 13px; }
+  .styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.65vw, 22px); margin-top: 18px; }
+  .style { position: relative; display: flex; flex-direction: column; padding: 0; border: 0; border-radius: var(--radius); min-width: 0; text-align: left; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), var(--lift); }
+  .style[aria-pressed=true] { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--water); }
+  .scene { width: 100%; aspect-ratio: 1.83; min-height: 0; display: block; position: relative; overflow: hidden; border-radius: var(--radius) var(--radius) 0 0; }
+  .scene :global(img) { transition: transform .6s var(--ease); position: absolute; inset: 0; }
+  .style:enabled:hover .scene :global(img) { transform: scale(1.05); }
+  .legend { width: 100%; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 9px; padding: 16px 18px 17px; }
+  .artist { font: 400 clamp(18px, 1.8vw, 24px)/1.2 var(--font-display); letter-spacing: -.032em; }
+  .artist.italic { font-style: italic; }
+  .palette { display: flex; gap: 3px; }
+  .palette span { width: 14px; height: 14px; border-radius: 50%; }
+  .on { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 29px; height: 29px; border-radius: 50%; background: var(--surface); color: var(--ink); box-shadow: var(--lift); }
+  .cols { display: grid; grid-template-columns: minmax(290px, .75fr) minmax(0, 1.25fr); gap: clamp(24px, 4vw, 46px); align-items: flex-start; }
+  .col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .list { border-radius: var(--radius); background: var(--surface); box-shadow: inset 0 0 0 1px var(--hairline); }
+  .row { display: flex; align-items: center; gap: 10px 12px; padding: 15px 18px; flex-wrap: wrap; }
+  .row + .row { border-top: 1px solid var(--hairline); }
+  .portrait { flex: none; width: 42px; height: 42px; overflow: hidden; border-radius: var(--control); }
+  .tx { flex: 1; min-width: 140px; display: flex; flex-direction: column; }
+  .tx b { font-weight: 650; }
+  .acts { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; padding-left: 46px; }
+  .danger { min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--pill); background: var(--sun); color: var(--deep); font-weight: 650; font-size: 14px; }
+  form { display: flex; flex-wrap: wrap; gap: 9px; }
+  input { flex: 1 1 126px; }
+  .choice { flex: 1 1 168px; position: relative; min-width: 0; }
+  .choice select { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer; }
+  .chev { position: absolute; pointer-events: none; right: 12px; top: 50%; transform: translateY(-50%) rotate(90deg); display: grid; color: var(--muted); }
   .ic1 { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
-  .quiet { min-height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; } .quiet:hover { background: var(--surface-2); color: var(--ink); }
-  .list :global(.chipb) { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 18px; background: var(--surface-2); font-size: 13.5px; font-weight: 650; }
+  .quiet { min-height: 38px; padding: 0 9px; border: 0; border-radius: var(--pill); background: transparent; color: var(--muted); font-weight: 560; font-size: 13.5px; }
+  .quiet:hover { background: var(--surface-2); color: var(--ink); }
+  .list :global(.chipb) { min-height: 38px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: var(--pill); background: var(--surface-2); font-size: 13.5px; font-weight: 600; }
   .list :global(.chipb:hover) { background: var(--surface-3); }
-  .link { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 18px; border-radius: 18px; background: var(--ess-soft); box-shadow: inset 0 0 0 1px var(--ess-rule); }
-  code { display: block; max-width: 100%; overflow-x: auto; padding: 10px 12px; border-radius: 10px; background: var(--surface); font-size: 13px; white-space: nowrap; }
-  @media (max-width: 899px) { .page { padding: 12px 14px 40px; } }
+  .link { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 18px; border-radius: var(--radius); background: var(--tint); }
+  code { display: block; max-width: 100%; overflow-x: auto; padding: 10px 12px; border-radius: var(--control); background: var(--surface); font-size: 13px; white-space: nowrap; }
+  @media (max-width: 970px) { .legend { align-items: flex-start; flex-direction: column; padding: 13px; } .acts { padding-left: 0; } }
+  @media (max-width: 780px) { .cols { grid-template-columns: minmax(0, 1fr); } .col form:not(.inv) { max-width: 460px; } }
+  @media (max-width: 620px) {
+    .styles { grid-template-columns: 1fr; gap: 14px; }
+    .style { flex-direction: row; align-items: center; }
+    .scene { flex: none; width: 35%; aspect-ratio: 1.48; border-radius: var(--radius) 0 0 var(--radius); }
+    .legend { flex: 1; padding: 0 5px 0 15px; }
+    .artist { font-size: clamp(16px, 4.65vw, 22px); }
+    .palette span { width: 12px; height: 12px; }
+    .on { position: static; flex: none; margin-right: 12px; background: var(--water); color: var(--on-ink); width: 24px; height: 24px; }
+    .row { padding: 14px; }
+    .m { font-size: 14px; }
+    .small { font-size: 13px; }
+    .inv input { flex-basis: 100%; }
+  }
 </style>

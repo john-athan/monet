@@ -9,17 +9,16 @@
   import type { NewDocIn } from "../../shared/types";
   import { band, loadBand, kindTimeline, makeTimeline, jumper } from "../lib/stores.svelte";
   import { count } from "../lib/format";
-  import PageHead from "../components/PageHead.svelte";
+  import FileHead from "../components/FileHead.svelte";
   import Timeline from "../components/Timeline.svelte";
   import Band from "../components/Band.svelte";
-  import FilePills from "../components/FilePills.svelte";
+  import Empty from "../components/Empty.svelte";
   import ImportSheet from "../components/ImportSheet.svelte";
   import Loading from "../components/Loading.svelte";
   import { stacks, openStack, closeStack, followStacks, withStack } from "../lib/stacks.svelte";
   let { kind }: { kind: DocKind } = $props();
   const k = $derived(KINDS[kind]);
   const NONE: Partial<Record<DocKind, string>> = { doc: "keine Dokumente", sheet: "keine Tabellen", slides: "keine Präsentationen", book: "keine Bücher", audio: "kein Audio" };
-  const DROP: Partial<Record<DocKind, string>> = { book: "EPUB-Dateien", audio: "Musik" };
 
   // the timeline of the kind is kept between visits; a search is a timeline of its own
   let q = $state(""), shownQ = $state(""), importing = $state(false);
@@ -35,18 +34,20 @@
     const t = setTimeout(() => {
       shownQ = v; cur = v ? makeTimeline(`kind=${kind}&q=${encodeURIComponent(v)}`) : base;
       if (!cur.tl.loaded) cur.loadMore(16);
+      else if (cur.tl.stale) cur.refresh();
       loadBand(key, unit, `var(${k.room})`); scrollTo({ top: 0, behavior: "auto" });
     }, 250);
     return () => clearTimeout(t);
   });
 
   const days = $derived(s.days.map(d => ({ ...d, docs: withStack(d.docs ?? []) })).filter(d => d.docs.length));
-  $effect(() => { void app.query; followStacks(); });
+  $effect(followStacks);
   let t: Timeline | undefined = $state();
-  const jumpTo = jumper({ days: () => days, more: () => cur.loadMore(60), next: () => !!cur.tl.next, scroll: i => t?.scrollToDay(i) });
+  const jumpTo = jumper({ days: () => days, more: () => cur.loadMore(60), loading: () => cur.tl.loading, next: () => !!cur.tl.next && !cur.tl.error, scroll: i => t?.scrollToDay(i) });
   const onpos = (date: string) => { band.current = date.slice(0, 7); };
   onMount(() => {
-    if (!base.tl.loaded) base.loadMore(16).then(() => base.loadMore(24));
+    if (!base.tl.loaded) base.loadMore(16).then(ok => { if (ok && band.jump === jumpTo) base.loadMore(24); });
+    else if (base.tl.stale) base.refresh();
     if (!band.loaded || band.key !== key) loadBand(key, unit, `var(${k.room})`);
     band.jump = jumpTo;
     return () => { if (band.jump === jumpTo) band.jump = null; };
@@ -60,35 +61,43 @@
     making = true;
     try { await newFile(format, null); } catch (e: any) { toast(e.message); making = false; }
   }
-  const empty = $derived(`Noch ${NONE[kind]}. ${app.wide ? `Ziehe ${DROP[kind] ?? "Dateien"} in das Fenster oder wähle` : "Wähle"} „Importieren“.`);
+  const makeLabel = $derived(kind === "doc" ? "Neues Dokument" : "Neue " + k.one);
+  const showBand = $derived(!app.wide && band.loaded && band.key === key && band.months.length > 1);
+  const mine = $derived(viewing() == null);
+  const hint = $derived(kind === "book" ? "EPUB-Dateien" : kind === "audio" ? "Audiodateien" : k.title);
 </script>
-<FilePills />
-<PageHead title={k.title} room={k.room} sub={band.loaded && band.key === key && !shownQ && total ? count(total, k.one, kind === "audio" ? "Titel" : k.title) : ""}>
-  {#if viewing() == null}
-    <span class="acts">
-      {#if NEW[kind]}<button type="button" class="pill" aria-label="Neu" title="Neu" disabled={making} onclick={() => make(NEW[kind]!)}><Icon name="plus" size={20} sw={1.9} /></button>{/if}
-      {#if !app.wide}<button type="button" class="pill" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} sw={1.9} /></button>{/if}
-    </span>
+<FileHead title={k.title} room={k.room} filter={base.tl.days.length > 0 || !!shownQ} bind:q sub={band.loaded && band.key === key && total ? (shownQ ? count(total, "Treffer", "Treffer") : count(total, k.one, kind === "audio" ? "Titel" : k.title)) : ""}>
+  {#if mine}
+    {#if !app.wide}<button type="button" class="secondary upload" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} /></button>{/if}
+    {#if NEW[kind]}
+      <button type="button" class="primary new" aria-label={app.wide ? undefined : makeLabel} title={makeLabel} disabled={making} onclick={() => make(NEW[kind]!)}>
+        <Icon name="plus" size={19} sw={2} />{#if app.wide}{makeLabel}{/if}
+      </button>
+    {/if}
   {/if}
-</PageHead>
-<div class="bar"><input type="search" bind:value={q} placeholder="{k.title} durchsuchen" aria-label="{k.title} durchsuchen" /></div>
-{#if s.error}<p class="m" role="alert">{s.error}</p>{/if}
-{#if s.loaded && !days.length}<p class="m">{shownQ ? `Zu „${shownQ}“ gibt es ${NONE[kind]}.` : empty}</p>{/if}
-<div class="tlwrap" class:wide={app.wide}>
-  <Timeline bind:this={t} {days} wide={app.wide} {onpos} onend={() => cur.loadMore()} open={stacks.open} onstack={openStack} onfold={closeStack} />
+</FileHead>
+{#if s.loaded && !s.error && !days.length}
+  {#if shownQ}<Empty title="Keine Treffer" icon="suche" text={`Zu „${shownQ}“ gibt es ${NONE[kind]}.`}><button type="button" class="secondary" onclick={() => (q = "")}>Suche löschen</button></Empty>
+  {:else}
+    <Empty title="Noch {NONE[kind]}" icon={k.icon} text={mine ? `Hier findest du deine ${hint}, nach Datum sortiert.` : undefined}>
+      {#if mine}<button type="button" class="secondary" onclick={() => (importing = true)}><Icon name="cloud" size={18} />{hint} importieren</button>{/if}
+    </Empty>
+  {/if}
+{/if}
+<div class="tlwrap" class:space={showBand}>
+  <Timeline bind:this={t} {days} wide={app.wide} {onpos} onend={() => { if (!s.error) cur.loadMore(); }} open={stacks.open} onstack={openStack} onfold={closeStack} />
 </div>
-{#if !s.loaded}<Loading text="Die Dateien kommen" />{/if}
-{#if !app.wide && band.loaded && band.key === key && band.months.length}<Band vertical />{/if}
+{#if s.error}
+  <p class="m" role="alert">{s.error} <button type="button" class="secondary" onclick={() => cur.loadMore()}>Erneut versuchen</button></p>
+{:else if !s.loaded}<Loading text="Die Dateien kommen" />{/if}
+{#if showBand}<Band vertical />{/if}
 <ImportSheet bind:open={importing} />
 <style>
-  .bar { padding: 6px 14px 0; max-width: 520px; }
-  input { width: 100%; height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); font-size: 16px; }
-  input:focus { box-shadow: inset 0 0 0 1.5px var(--water); }
-  .m { padding: 18px 14px; color: var(--muted); }
-  .acts { display: flex; gap: 8px; }
-  .pill { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 22px; background: var(--surface-2); }
-  .pill:hover { background: var(--surface-3); } .pill:disabled { opacity: .5; }
-  .tlwrap { padding-right: 22px; }
-  .tlwrap.wide { padding-right: 0; }
-  @media (min-width: 900px) { .bar, .m { padding-left: 0; padding-right: 0; } }
+  .m { padding-block: 18px; color: var(--muted); }
+  @media (max-width: 899px) {
+    .upload, .new { padding: 0; width: 44px; }
+    .m { padding-inline: 16px; }
+    .tlwrap { padding-inline: 10px; }
+    .space { padding-right: 25px; }
+  }
 </style>

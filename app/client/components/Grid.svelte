@@ -3,7 +3,7 @@
   import type { ItemSummary } from "../../shared/types";
   import { app, view } from "../lib/state.svelte";
   import { gone } from "../lib/actions.svelte";
-  import { justify } from "../lib/layout";
+  import { justify, PHONE, WIDE } from "../lib/layout";
   import Tile from "./Tile.svelte";
   let { items }: { items: ItemSummary[] } = $props();
   let w = $state(0);
@@ -11,7 +11,7 @@
   $effect(() => { view.ids = list.map(i => i.id); });
   const rows = $derived(app.wide && w ? justify(list, w) : []);
 </script>
-<div class="g" bind:clientWidth={w} data-grid>
+<div class="g" bind:clientWidth={w} data-grid style="--gap:{app.wide ? WIDE.gap : PHONE.gap}px">
   {#if app.wide}
     {#each rows as r}<div class="row" style="height:{r.h}px">{#each r.tiles as t (list[t.i].id)}<div style="width:{t.w}px;height:{r.h}px"><Tile item={list[t.i]} sizes="{Math.round(t.w)}px" /></div>{/each}</div>{/each}
   {:else}
@@ -19,8 +19,8 @@
   {/if}
 </div>
 <style>
-  .g { display: flex; flex-direction: column; gap: 4px; }
-  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; width: 100%; }
+  .g { display: flex; flex-direction: column; gap: var(--gap); }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); width: 100%; padding-inline: 8px; }
   .grid > div { aspect-ratio: 1; min-width: 0; }
-  .row { display: flex; gap: 4px; } .row > div { flex: none; }
+  .row { display: flex; gap: var(--gap); } .row > div { flex: none; }
 </style>
