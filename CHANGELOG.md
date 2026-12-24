@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
 ### Added
 - Notes in the web app: text, checklists, photos, web links, and references to photos, files, people, places, albums,
   moments and other notes. They save themselves, keep earlier versions, and a photo or an album shows the notes it is in.
