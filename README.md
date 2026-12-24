@@ -13,7 +13,7 @@ photo library is the same thing: the same lake every summer, the same tree every
 older. Monet (the app) is built around that. It runs on a server you own, holds every original untouched, and
 paints the rest.
 
-<img src="assets/screenshot.jpg" alt="Monet on the desktop: the timeline of a demo library with invented photos" width="720">
+<img src="assets/screenshot.jpg" alt="A summer at Chiemsee in a fictional Monet library, with a colour timeline above the photos" width="960">
 
 ## Series, not albums
 
@@ -21,17 +21,20 @@ Any place you photographed in the same season in three different years becomes a
 *Herrsching im Winter*, one picture per year, side by side. Nobody makes these by hand. They are just there one day,
 the way Monet's Rouen cathedrals are.
 
-The timeline has a brushstroke band down its edge: every month is painted in the three colours its photos actually
-contain, so a summer at the sea and a November indoors look different before you scroll to them.
+Across the top of the desktop gallery, or down the edge on a phone, a strip of brushstrokes lets you jump to
+any month. Each month takes three colours from its photographs. You can pick out a summer at the sea and a
+November indoors before you scroll to them.
 
 ## Three painters, four lights
 
-Everyone in the household picks a painter, and the whole app takes on how that painter worked, down to the
-underlines and the map. Monet dabs. Ernst rubs pencil over wood and hangs a ring sun in a forest. Magritte cuts a
-day sky out of a night sea. And each of them follows the clock: morning, noon, evening and night are four palettes,
-so the app at 22:00 is not the app at 10:00 with the brightness turned down.
+Everyone in the household picks a painter. You see the same painting, type and colours when you visit their
+library. Monet dabs light on a pond. Ernst hangs a ring of sun in a forest. Magritte floats an apple above a
+night sea. The [artwork](app/docs/artwork.md) carries through to the map, the timeline and the backup apps.
 
-<img src="assets/lights.svg" alt="The three styles Monet, Ernst and Magritte, each in the light of morning, noon, evening and night" width="860">
+Each painter has a palette for morning, noon, evening and night. Let the light follow the clock and the
+device's dark mode, or choose a light yourself.
+
+<img src="assets/lights.svg" alt="The three styles Monet, Ernst and Magritte, each in the light of morning, noon, evening and night" width="960">
 
 ## The darkroom is your browser
 

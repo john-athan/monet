@@ -9,6 +9,17 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 - Notes in the web app: text, checklists, photos, web links, and references to photos, files, people, places, albums,
   moments and other notes. They save themselves, keep earlier versions, and a photo or an album shows the notes it is in.
 
+### Changed
+- Monet, Ernst and Magritte each have a new painting, typography and four palettes that follow the light. The Mac menu bar panel and Android backup screen use the same artwork as the web library.
+- The gallery puts the painted timeline above the photos on a computer and along the edge on a phone. Choose the light directly, browse search suggestions and switch libraries from the new navigation.
+- The document viewer has a clearer outline, a filmstrip and more room to read, edit and search on small screens.
+- The read-only assistant is now Babelfisch. After upgrading the server, pair it again in Geräte und Sicherung.
+
+### Fixed
+- Going back to the gallery restores the scroll position and keyboard focus. Reconnecting after an outage reopens the requested page.
+- Imports keep their destination when you switch libraries, stop on sign-out and wait for confirmation before counting a file as uploaded.
+- Search keeps its filters when you open a stack. Folder previews skip files without covers, and searching in a document keeps the cursor in the search field.
+
 ## [0.5.0] - 2026-12-23
 
 ### Changed
