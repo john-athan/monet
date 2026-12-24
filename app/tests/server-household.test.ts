@@ -88,6 +88,18 @@ describe("household", () => {
     const fromLina = await q(mia, true, linaId); // looking at Ida's library, Mia's own photo is the foreign one
     expect(fromLina.items.find((i: any) => i.id === jonaPhoto).owner).toBe(1);
   });
+  test("a wider search names the person filter to remove, regardless of chip order", async () => {
+    const db = srv.db();
+    const person = (name: string) => String((db.query("INSERT INTO person (owner_id, name, created_at) VALUES (1, ?, 0) RETURNING id").get(name) as { id: number }).id);
+    const anna = person("Anna"), tim = person("Tim");
+    db.query("INSERT INTO face (item_id,x,y,w,h,quality,vec,person_id) VALUES (?,0,0,1,1,1,x'00',?)").run(jonaPhoto, Number(anna));
+    const filters = [{ kind: "person", label: "Anna", value: anna }, { kind: "person", label: "Tim", value: tim }];
+    for (const chips of [filters, filters.toReversed()]) {
+      const result = await j(await srv.fetch("/api/search", { method: "POST", cookie: mia, json: { chips, days: true } }));
+      expect(result.total).toBe(0);
+      expect(result.relaxed).toEqual({ label: "Anna, ohne Tim", count: 1, drop: tim });
+    }
+  });
   test("each person sets their own name and style", async () => {
     expect((await srv.fetch("/api/household/me", { method: "PATCH", cookie: mia, json: { name: "Mia", theme: "monet" } })).status).toBe(200);
     expect((await srv.fetch("/api/household/me", { method: "PATCH", cookie: mia, json: { theme: "picasso" } })).status).toBe(400);

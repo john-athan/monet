@@ -160,6 +160,16 @@ describe("the household", () => {
   });
 });
 
+test("folders count notes but use only rendered images in the miniature", async () => {
+  const { id } = await j(await post("/api/folders", { name: "Sommer", parentId: null }));
+  await make("Am See", { folderId: id });
+  const preview = async () => (await j(await srv.fetch("/api/folders/0", { cookie }))).folders.find((f: { id: number }) => f.id === id);
+  expect(await preview()).toMatchObject({ count: 1, peek: [] });
+  const item = photo(me);
+  expect((await post("/api/move", { items: [item], into: id })).status).toBe(200);
+  expect(await preview()).toMatchObject({ count: 2, peek: [{ item }] });
+});
+
 describe("files that became notes", () => {
   test("are read in at start, with their title and their links", async () => {
     const db = srv.db(), a = photo(me), id = await make(`Alt\n\n![](/foto/${a})\n`);

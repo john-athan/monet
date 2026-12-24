@@ -30,7 +30,11 @@ function summaryOf(r: { id: number; name: string }, owner: number): FolderSummar
   // up to 4 covers: files first (newest), then photos, from the folder and everything below it, so a folder that only
   // holds folders is not painted empty
   const tree = `WITH RECURSIVE t(id) AS (SELECT ?1 UNION ALL SELECT f.id FROM folder f JOIN t ON f.parent_id = t.id) `;
-  const docs = db.query(`${tree}SELECT id FROM doc WHERE folder_id IN (SELECT id FROM t) AND owner_id = ?2 AND deleted_at IS NULL AND state = 'ok' ORDER BY folder_id != ?1, modified_at DESC, id DESC LIMIT 4`).all(r.id, owner) as { id: number }[];
+  // A note, a recording or a book can be ready without a rendered cover. Leave its slot for a picture.
+  const docs = db.query(`${tree}SELECT id FROM doc
+    WHERE folder_id IN (SELECT id FROM t) AND owner_id = ?2 AND deleted_at IS NULL
+      AND state = 'ok' AND kind != 'note' AND width > 0 AND height > 0
+    ORDER BY folder_id != ?1, modified_at DESC, id DESC LIMIT 4`).all(r.id, owner) as { id: number }[];
   const peek: FolderSummary["peek"] = docs.map(d => ({ doc: d.id }));
   if (peek.length < 4) for (const it of db.query(`${tree}SELECT i.id FROM item i WHERE i.folder_id IN (SELECT id FROM t) AND i.owner_id = ?2 AND ${LIVE_ITEM} ORDER BY i.folder_id != ?1, i.taken_at DESC LIMIT ?3`).all(r.id, owner, 4 - peek.length) as { id: number }[]) peek.push({ item: it.id });
   return { id: r.id, name: r.name, count: n, peek };

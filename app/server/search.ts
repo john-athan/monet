@@ -326,7 +326,7 @@ export function search(owners: number | number[], b: SearchIn, viewer?: number):
     const count = rank(os, rest, vec, sort).length;
     if (count > out.total) {
       const label = cap(rest.map(c => c.label).join(" ").trim());
-      out.relaxed = { label: label ? `${label}, ohne ${drop.label}` : `Ohne ${drop.label}`, count };
+      out.relaxed = { label: label ? `${label}, ohne ${drop.label}` : `Ohne ${drop.label}`, count, drop: drop.value };
     }
   }
   return out;
