@@ -65,7 +65,7 @@ function matches(owner:number, b:Input, photos:boolean) {
     const ref=(photos?"item/":"doc/")+r.id;
     const title=tidy(r.title,96) || r.kind+" "+r.id;
     const href=(photos?"/foto/":r.kind==="note"?"/notiz/":"/datei/")+r.id;
-    return {ref,title,href,at:r.at,detail:title+(r.date?" · "+r.date:""),...(r.preview?{image:"/api/lilt/preview/"+ref+"/1"}:{})};
+    return {ref,title,href,at:r.at,detail:title+(r.date?" · "+r.date:""),...(r.preview?{image:"/api/babelfisch/preview/"+ref+"/1"}:{})};
   });
   return {hits,total:rows[0]?.total ?? 0};
 }
@@ -100,7 +100,7 @@ async function read(owner:number,b:Input):Promise<Hit> {
     if(n!==1) throw missing();
     const detail=excerpt(transcript("item",id) || i.ocr_text || "",about);
     return {ref,title:tidy(i.orig_name)||(b.language==="de"?"Foto":"Photo"),at:i.taken_at,href:"/foto/"+id,detail,
-      ...(i.thumbs_ok?{image:"/api/lilt/preview/"+ref+"/1"}:{})};
+      ...(i.thumbs_ok?{image:"/api/babelfisch/preview/"+ref+"/1"}:{})};
   }
   const d=ownedDoc(owner,id);
   let value="";
@@ -116,7 +116,7 @@ async function read(owner:number,b:Input):Promise<Hit> {
   }
   const detail=excerpt(value,about);
   return {ref,title:tidy(d.title),page:n,at:d.modified_at,href:(d.kind==="note"?"/notiz/":"/datei/")+id,detail,
-    ...(d.pages && d.state==="ok" ? {image:"/api/lilt/preview/"+ref+"/"+n}:{})};
+    ...(d.pages && d.state==="ok" ? {image:"/api/babelfisch/preview/"+ref+"/"+n}:{})};
 }
 
 export async function lookup(owner:number,b:Input) {

@@ -59,8 +59,8 @@ export async function seedSession(srv: Srv): Promise<string> {
 }
 
 /** The real pairing flow: a logged-in session asks for a code, a device claims it. */
-export async function pairDevice(srv: Srv, cookie: string, kind: "android" | "mac" | "lilt" = "android") {
-  const code = await (await srv.fetch("/api/devices/pair" + (kind === "lilt" ? "?kind=lilt" : ""), { method: "POST", cookie })).json() as { code: string };
+export async function pairDevice(srv: Srv, cookie: string, kind: "android" | "mac" | "babelfisch" = "android") {
+  const code = await (await srv.fetch("/api/devices/pair" + (kind === "babelfisch" ? "?kind=babelfisch" : ""), { method: "POST", cookie })).json() as { code: string };
   const r = await srv.fetch("/api/devices/claim", { method: "POST", json: { code: code.code, name: `Test ${kind}`, kind }, origin: null });
   return await r.json() as { token: string; deviceId: number };
 }

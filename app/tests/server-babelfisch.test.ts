@@ -1,16 +1,16 @@
 import {test, expect} from "bun:test";
 import {pairDevice,seedSession,startServer} from "./helpers";
 
-test("Lilt is bearer-only and confined to the paired library, including subsequent lookups", async()=>{
+test("Babelfisch is bearer-only and confined to the paired library, including subsequent lookups", async()=>{
   const srv=await startServer();
   try {
     const cookie=await seedSession(srv);
-    const {token,deviceId}=await pairDevice(srv,cookie,"lilt");
+    const {token,deviceId}=await pairDevice(srv,cookie,"babelfisch");
     expect(token).toBeString();
     const db=srv.db();
     const current=(db.query("SELECT id FROM owner LIMIT 1").get() as any).id;
     const second=(db.query("INSERT INTO owner (name,created_at) VALUES ('Neighbour',0) RETURNING id").get() as any).id;
-    const read=(json:unknown,headers:Record<string,string>={})=>srv.fetch("/api/lilt/read",{method:"POST",token,json,headers});
+    const read=(json:unknown,headers:Record<string,string>={})=>srv.fetch("/api/babelfisch/read",{method:"POST",token,json,headers});
     const result=async(b:unknown)=>{const r=await read(b);expect(r.status).toBe(200);return await r.json() as any;};
     const doc=(id:number, owner:number,fmt:string,title:string,text:string,del:number|null=null)=>{
       db.query("INSERT INTO doc(id,owner_id,sha256,kind,format,mime,bytes,title,modified_at,uploaded_at,source,orig_path,state,text,deleted_at) VALUES(?,?,?,'other',?,'text/plain',1,?, ?,1,'test','path','ok',?,?)")
@@ -27,7 +27,7 @@ test("Lilt is bearer-only and confined to the paired library, including subseque
     expect((await result({action:"read",ref:"doc/1"})).items[0].detail).toContain("waterfront");
     for (const id of [2,3]) {
       expect((await read({action:"read",ref:"doc/"+id})).status).toBe(404);
-      expect((await srv.fetch("/api/lilt/preview/doc/"+id+"/1",{token})).status).toBe(404);
+      expect((await srv.fetch("/api/babelfisch/preview/doc/"+id+"/1",{token})).status).toBe(404);
     }
     const sha="a".repeat(64);
     for(const [id,owner] of [[1,current],[2,second]]) {
@@ -54,7 +54,7 @@ test("Lilt is bearer-only and confined to the paired library, including subseque
     expect((await result({action:"photos",kind:"video"})).items).toHaveLength(0);
     expect((await result({action:"photos",countOnly:true})).speech).toBe("I found 1 photo.");
     expect(await (await srv.fetch(images.items[0].image,{token})).text()).toBe("preview");
-    expect((await srv.fetch("/api/lilt/preview/item/2/1",{token})).status).toBe(404);
+    expect((await srv.fetch("/api/babelfisch/preview/item/2/1",{token})).status).toBe(404);
     expect((await result({action:"photos",person:"Nora",query:"forest"})).items.length).toBe(0);
     expect((await result({action:"photos",person:"Nora",through:"2026-02-01"})).items.length).toBe(0);
     db.query("INSERT INTO person(owner_id,name,created_at) VALUES(?,'Nora B',1)").run(current);
@@ -64,8 +64,8 @@ test("Lilt is bearer-only and confined to the paired library, including subseque
     expect((await srv.fetch(images.items[0].image,{token})).status).toBe(404);
     expect((await read({action:"delete",ref:"doc/1"})).status).toBe(400);
     expect((await srv.fetch("/api/export/ack",{token,method:"POST",json:{ids:[1]}})).status).toBe(403);
-    expect((await srv.fetch("/api/lilt/read",{method:"POST",cookie,json:{action:"search"}})).status).toBe(403);
-    expect((await srv.fetch("/api/lilt/read",{method:"POST",token:(await pairDevice(srv,cookie)).token,json:{action:"search"}})).status).toBe(403);
+    expect((await srv.fetch("/api/babelfisch/read",{method:"POST",cookie,json:{action:"search"}})).status).toBe(403);
+    expect((await srv.fetch("/api/babelfisch/read",{method:"POST",token:(await pairDevice(srv,cookie)).token,json:{action:"search"}})).status).toBe(403);
     await srv.fetch("/api/devices/"+deviceId,{method:"DELETE",cookie});
     expect((await read({action:"search"})).status).toBe(401);
   } finally {await srv.stop();}

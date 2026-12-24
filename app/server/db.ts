@@ -231,6 +231,9 @@ for (let v = version; v < MIGRATIONS.length; v++) {
 // roles on `owner`. A database from before the module still has Monet's own tables: their rows move over once, in
 // one transaction, and the old tables go. A recovery token from `monet reset-passkeys` becomes a recovery link.
 migrateAccounts(db, "owner");
+// The assistant was called Lilt until 2026-12-24. Its pairings carry a scope no route knows any more, so they take the
+// new name, which keeps them inside its fence, and end: the renamed app pairs again.
+db.exec("UPDATE auth_device SET kind = 'babelfisch', scopes = 'babelfisch', revoked_at = coalesce(revoked_at, unixepoch() * 1000) WHERE kind = 'lilt'");
 if (tableExists(db, "credential")) db.transaction(() => {
   db.exec(`INSERT INTO auth_passkey (id, account_id, public_key, alg, sign_count, name, created_at, last_used_at)
       SELECT id, owner_id, public_key, alg, sign_count, name, created_at, last_used_at FROM credential;
