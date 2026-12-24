@@ -1,6 +1,7 @@
 // The API shapes of Monet. The server returns exactly these; the client imports them as types only.
 // Contract: docs/spec.md. Where this file adds to the spec, docs/backend.md says so.
 import type { AccountDevice } from "./accounts";
+import type { NoteLine } from "./note";
 
 export type ItemKind = "photo" | "video";
 export type TakenSrc = "exif" | "name" | "sidecar" | "mtime" | "upload";
@@ -31,6 +32,8 @@ export interface ItemDetail extends Omit<ItemSummary, "burst" | "owner"> {
   /** every live item of the burst this one belongs to, best first (empty when it is in none) */
   burst: { id: number }[];
   labels: { label: string; score: number }[];
+  /** the notes this photo stands in (docs/notes.md) */
+  notes: DocSummary[];
   ocr: string | null;
   /** what is said in a video, once the Mac has transcribed it (docs/together.md) */
   transcript: Transcript | null;
@@ -80,7 +83,7 @@ export interface PlaceOut { id: number; name: string; country: string; count: nu
 /** Geotagged shown photos as parallel arrays. */
 export interface MapOut { ids: number[]; lat: number[]; lon: number[]; color: string[] }
 export interface AlbumOut { id: number; name: string; count: number; cover: number | null }
-export interface AlbumDetail extends AlbumOut { items: ItemSummary[] }
+export interface AlbumDetail extends AlbumOut { items: ItemSummary[]; /** the notes that lead to it */ notes: DocSummary[] }
 
 export interface PendingItem { id: number; kind: ItemKind; needs: ("clip" | "faces" | "ocr")[] }
 export interface IndexFace { x: number; y: number; w: number; h: number; landmarks: number[]; score: number; quality: number; vec: string }
@@ -117,8 +120,8 @@ export interface HouseholdOut { me: number; members: Member[] }
 
 /* ---------- files: documents, sheets, slides and the folders that hold everything (docs/files.md) ---------- */
 /** doc: text documents and most PDFs; sheet: spreadsheets and CSV; slides: presentations and landscape PDFs;
- *  book: EPUB; audio: music and recordings; other: any other file, kept and offered for download (or read as text) */
-export type DocKind = "doc" | "sheet" | "slides" | "book" | "audio" | "other";
+ *  book: EPUB; audio: music and recordings; note: a note written here (docs/notes.md); other: any other file, kept and offered for download (or read as text) */
+export type DocKind = "doc" | "sheet" | "slides" | "book" | "audio" | "note" | "other";
 /** pending: the original is stored, the pages are still being made; failed: only the original can be downloaded */
 export type DocState = "pending" | "ok" | "failed";
 export interface DocSummary {
@@ -148,7 +151,42 @@ export interface DocSummary {
   album?: string; track?: number; durationMs?: number;
   /** other only: the file reads as text, the viewer shows it as such */
   text?: boolean;
+  /** note only: what its card shows */
+  note?: NotePeek;
 }
+/* ---------- notes (docs/notes.md) ---------- */
+export interface NotePeek {
+  /** false: nobody gave it a title, `title` is its first words */
+  titled: boolean;
+  /** its first lines; more: how many follow */
+  lines: NoteLine[]; more: number;
+  /** ticked boxes and all of them */
+  done: number; total: number;
+  /** its first photos, with the proportions and the colour to hold their place */
+  photos: { id: number; w: number; h: number; color: string }[];
+  /** three colours of its photos, like a month of the band; empty without photos */
+  colors: string[];
+}
+export type RefKind = "foto" | "datei" | "notiz" | "person" | "ort" | "album" | "moment" | "serie" | "ordner" | "suche";
+/** Something in Monet a note leads to, as it is called now. */
+export interface NoteRef {
+  href: string; kind: RefKind; title: string; sub: string;
+  /** whose it is, when it is another person's than the reader's */
+  owner?: number;
+  /** it was deleted, or never was there */
+  gone?: true;
+  /** foto: the photo; album, moment, serie, ort: the picture that stands for it */
+  item?: ItemSummary;
+  /** person: the face */
+  face?: number;
+  /** datei, notiz */
+  doc?: DocSummary;
+}
+export interface NoteOut { doc: DocDetail; md: string; refs: NoteRef[]; /** the notes that lead to this one */ from: DocSummary[] }
+/** PUT /api/notes/:id. mtime: `doc.modifiedAt` of the content this one goes on from; a newer one on the server is a 409 with
+ *  `conflict`, unless `force`, which keeps it as a version. title null: the first words. Either may be left out. */
+export interface NoteSave { mtime: number; md?: string; title?: string | null; force?: boolean }
+export interface NoteSaved { mtime: number; title: string; versions: number }
 /** an EPUB: the reading order and the table of contents; href is a path inside the book, served at /media/doc/:id/book/<href> */
 export interface BookOut { spine: { href: string; title: string | null }[]; toc: { title: string; href: string; depth: number }[] }
 export interface DocDetail extends Omit<DocSummary, "owner"> {
@@ -169,6 +207,8 @@ export interface DocDetail extends Omit<DocSummary, "owner"> {
   editable: boolean;
   /** how many earlier contents it keeps (docs/files.md, "Versions") */
   versions: number;
+  /** the notes that lead to it (docs/notes.md) */
+  notes: DocSummary[];
 }
 /** One content a file had or has (docs/files.md, "Versions"). id 0 is the current one. */
 export interface DocVersion { id: number; savedAt: number; bytes: number; source: string | null; current: boolean }

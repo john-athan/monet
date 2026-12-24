@@ -131,7 +131,7 @@ name as whole words (`doc_link`). Again after every render and transcript, and e
 - **At home**: a day with at least 30 photos that one of the event labels (Geburtstag, Hochzeit, Taufe, Weihnachten,
   Silvester, Ostern, Karneval, Halloween, Party, Konzert, Festival, Abschlussfeier, Grillen) covers for 20 %. Title: the
   label, with the year for Weihnachten and Silvester.
-- **Its files**: those made during it, and those up to 60 days before or 14 after that name one of its places.
+- **Its files**: the notes that link to it, those made during it, and those up to 60 days before or 14 after that name one of its places.
 
 The client lists them on `/momente` (by year), shows one on `/moment/<day>` (files first, then the photos), the five
 newest in the sidebar, and a strip of them above the phone's timeline.

@@ -57,7 +57,7 @@
 
   // "Neu": an empty file in this folder, opened in the editor at once (docs/files.md, "New files")
   let newing = $state(false);
-  const NEW: [NewDocIn["format"], string][] = [["docx", "Dokument"], ["xlsx", "Tabelle"], ["pptx", "Präsentation"], ["md", "Notiz"]];
+  const NEW: [NewDocIn["format"], string][] = [["md", "Notiz"], ["docx", "Dokument"], ["xlsx", "Tabelle"], ["pptx", "Präsentation"]];
   async function makeNew(format: NewDocIn["format"]) {
     newing = false; busy = true;
     try { await newFile(format, id); } catch (e: any) { toast(e.message); busy = false; }

@@ -1,16 +1,17 @@
 // Files: documents, sheets, slides, books, audio and the rest (docs/files.md). The row of an upload, the render queue, pages on
 // demand, sheets, covers, text, list and detail, rename, soft delete, purge. Scoped by owner_id; nothing here knows HTTP routes.
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { db } from "./db";
 import { CsvReader, decodeText, detectDelimiter, MAIL_FORMATS, sheetSvg, SHEET_MAX_COLS, SHEET_MAX_ROWS, sniffKnown, splitName, TEXT_FORMATS, zipRead, type DocType, type ZipEntry } from "./docsniff";
 import { bookText, entryMap, parseBook, withSource } from "./epub";
 import { titleWords } from "./chunks";
 import { DATA, enqueue, ORIGINALS } from "./ingest";
+import { fillNote } from "./noterow";
 import { HttpError, json, localDay, now, run, runText } from "./util";
 import { kindOf } from "../viewer/read/kind";
 import { addrText, mailText, readMail } from "../viewer/read/mail";
-import type { BookOut, DocDetail, DocKind, DocList, DocSummary, SheetRows, Transcript } from "../shared/types";
+import type { BookOut, DocDetail, DocKind, DocList, DocSummary, NotePeek, SheetRows, Transcript } from "../shared/types";
 
 const VIPS_ENV = { VIPS_CONCURRENCY: "1" };
 const FAILED = "Diese Datei konnte nicht aufbereitet werden.";
@@ -27,7 +28,8 @@ const derivedDir = (sha: string) => join(DATA, "d", sha.slice(0, 2));
 export const derived = (sha: string, suffix: string) => join(derivedDir(sha), `${sha}${suffix}`);
 type Row = { id: number; owner_id: number; sha256: string; kind: DocKind; format: string; mime: string; bytes: number; title: string; orig_name: string | null; folder_id: number | null;
   pages: number | null; width: number; height: number; modified_at: number; uploaded_at: number; orig_path: string; state: "pending" | "ok" | "failed"; error: string | null; sheets: string | null; deleted_at: number | null;
-  by_name: string | null; album: string | null; track: number | null; duration_ms: number | null; is_text: number; book: string | null };
+  by_name: string | null; album: string | null; track: number | null; duration_ms: number | null; is_text: number; book: string | null;
+  note: string | null; titled: number };
 export const pdfOf = (d: Pick<Row, "sha256" | "format" | "orig_path">) => d.format === "pdf" ? join(ORIGINALS, d.orig_path) : derived(d.sha256, ".pdf");
 function readHeadSync(path: string, max: number): Uint8Array {
   const fd = openSync(path, "r"), b = new Uint8Array(max);
@@ -40,7 +42,7 @@ function place(from: string, to: string) {
 
 /* ---------- rows ---------- */
 export const COLS_DOC_SUMMARY = `d.id, d.owner_id, d.kind, d.format, d.title, d.bytes, d.pages, d.width, d.height, d.modified_at, d.state, d.folder_id, d.by_name, d.album, d.track, d.duration_ms, d.is_text,
-  d.taken_at, d.stack_id, d.stack_rank, (SELECT count(*) FROM doc b WHERE b.stack_id = d.stack_id AND b.deleted_at IS NULL) AS stack_n`;
+  d.peek, d.titled, d.taken_at, d.stack_id, d.stack_rank, (SELECT count(*) FROM doc b WHERE b.stack_id = d.stack_id AND b.deleted_at IS NULL) AS stack_n`;
 /** What lists and the timeline show of a stack: its top file only (docs/together.md, "Stacks"). */
 export const DOC_TOP = "(d.stack_rank IS NULL OR d.stack_rank = 1)";
 export function summary(r: any, viewer?: number): DocSummary {
@@ -51,6 +53,7 @@ export function summary(r: any, viewer?: number): DocSummary {
   if (r.track != null) s.track = r.track;
   if (r.duration_ms != null) s.durationMs = r.duration_ms;
   if (r.kind === "other" && r.is_text) s.text = true;
+  if (r.kind === "note") s.note = { ...json<Omit<NotePeek, "titled">>(r.peek, { lines: [], done: 0, total: 0, more: 0, photos: [], colors: [] }), titled: !!r.titled };
   if (viewer != null && r.owner_id !== viewer) s.owner = r.owner_id;
   return s;
 }
@@ -71,7 +74,7 @@ export function folderPath(owner: number, folderId: number | null): { id: number
   }
   return out;
 }
-export function detail(id: number): DocDetail | null {
+export function detail(id: number): Omit<DocDetail, "notes"> | null {
   const r = rowById(id);
   if (!r) return null;
   return { ...summary(r) as Omit<DocSummary, "owner">, owner: r.owner_id, sha256: r.sha256, mime: r.mime, origName: r.orig_name, uploadedAt: r.uploaded_at, error: r.error,
@@ -80,7 +83,7 @@ export function detail(id: number): DocDetail | null {
     labels: (db.query("SELECT label FROM doc_label WHERE doc_id = ? ORDER BY score DESC").all(id) as { label: string }[]).map(x => x.label),
     links: db.query(`SELECT l.kind, l.ref_id AS id, coalesce(p.name, pl.name) AS name FROM doc_link l LEFT JOIN person p ON l.kind = 'person' AND p.id = l.ref_id
       LEFT JOIN place pl ON l.kind = 'place' AND pl.id = l.ref_id WHERE l.doc_id = ? ORDER BY l.kind, name`).all(id) as { kind: "person" | "place"; id: number; name: string }[],
-    editable: editable(r.format), versions: (db.query("SELECT count(*) AS n FROM doc_version WHERE doc_id = ?").get(id) as { n: number }).n };
+    editable: r.kind !== "note" && editable(r.format), versions: (db.query("SELECT count(*) AS n FROM doc_version WHERE doc_id = ?").get(id) as { n: number }).n };
 }
 /** The browser's editor (the viewer page, docs/files.md "Editing in the browser") can open and save this format. */
 export function editable(format: string): boolean {
@@ -104,7 +107,7 @@ export type ListQuery = { kind?: string | null; q?: string | null; cursor?: stri
 /** Newest modifiedAt first. Cursor: "<modified_at>:<id>"; with q (ordered by rank) "o<offset>". */
 export function list(owner: number, q: ListQuery): DocList {
   const limit = Number.isFinite(q.limit) ? Math.max(1, Math.min(200, Math.floor(q.limit!))) : 60;
-  if (q.kind && !["doc", "sheet", "slides", "book", "audio"].includes(q.kind)) throw new HttpError(400, "Diese Art von Datei gibt es nicht.");
+  if (q.kind && !["doc", "sheet", "slides", "book", "audio", "note"].includes(q.kind)) throw new HttpError(400, "Diese Art von Datei gibt es nicht.");
   const m = ftsMatch(String(q.q ?? "").slice(0, 200));
   const where = ["d.owner_id = ?", "d.deleted_at IS NULL"], args: any[] = [owner];
   if (q.kind) { where.push("d.kind = ?"); args.push(q.kind); }
@@ -145,7 +148,7 @@ export function rename(owner: number, id: number, title: unknown): DocSummary {
   const t = String(title ?? "").replace(/[\r\n\t]+/g, " ").trim();
   if (!t) throw new HttpError(400, "Der Titel fehlt.");
   if (t.length > 200) throw new HttpError(400, "Der Titel ist zu lang (höchstens 200 Zeichen).");
-  const r = db.query("UPDATE doc SET title = ? WHERE id = ? AND owner_id = ? RETURNING text").get(t, id, owner) as { text: string | null } | null;
+  const r = db.query("UPDATE doc SET title = ?, titled = 1 WHERE id = ? AND owner_id = ? RETURNING text").get(t, id, owner) as { text: string | null } | null;
   if (!r) throw new HttpError(404, "Das gibt es nicht (mehr).");
   reindexDoc(id);
   return summaryById(owner, id)!;
@@ -201,12 +204,18 @@ export function ingestDoc(i: DocIn): { id: number; duplicate: boolean } {
   const modified = i.mtime && i.mtime > 631152000_000 && i.mtime < uploadedAt + 86400_000 ? i.mtime : uploadedAt;
   const name = i.name ? basename(i.name).slice(0, 200) : null, title = splitName(i.name).title.slice(0, 200);
   // 'other' files need no rendering: ok at once, a text file brings its text for search
-  const other = i.type.kind === "other", isText = other && !!i.type.isText;
+  const note = i.type.kind === "note", other = i.type.kind === "other", isText = other && !!i.type.isText;
   const text = isText ? decodeText(readHeadSync(dest, TEXT_CAP)).slice(0, TEXT_CAP) : null;
   const row = db.query(`INSERT INTO doc (owner_id, sha256, kind, format, mime, bytes, title, orig_name, folder_id, modified_at, uploaded_at, source, device_id, orig_path, state, is_text, text)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
-    .get(i.owner, i.sha, i.type.kind, i.type.format, i.type.mime, i.bytes, title, name, i.folderId ?? null, modified, uploadedAt, i.source, i.deviceId, rel, other ? "ok" : "pending", isText ? 1 : 0, text) as { id: number };
+    .get(i.owner, i.sha, i.type.kind, i.type.format, i.type.mime, i.bytes, title, name, i.folderId ?? null, modified, uploadedAt, i.source, i.deviceId, rel, other || note ? "ok" : "pending", isText ? 1 : 0, text) as { id: number };
+  if (note) {
+    // a note stands on the day it was begun, among the photos of that day
+    db.query("UPDATE doc SET titled = 0, taken_at = ?, taken_src = 'upload', day = ? WHERE id = ?").run(uploadedAt, localDay(uploadedAt, null), row.id);
+    fillNote(row.id, readFileSync(dest, "utf8"));
+  }
   reindexDoc(row.id);
+  if (note) { settleNote(row.id); return { id: row.id, duplicate: false }; }
   if (!other) queueRender(row.id); else void afterRender(row.id);
   return { id: row.id, duplicate: false };
 }
@@ -224,6 +233,12 @@ export function storeOriginal(tmp: string, sha: string, format: string, at: numb
 export function setContent(id: number, c: { sha: string; rel: string; bytes: number; mime: string; at: number }) {
   const d = rowById(id);
   if (!d) throw new HttpError(404, "Das gibt es nicht (mehr).");
+  if (d.kind === "note") {
+    db.query("UPDATE doc SET sha256 = ?, orig_path = ?, bytes = ?, modified_at = ? WHERE id = ?").run(c.sha, c.rel, c.bytes, c.at, id);
+    fillNote(id, readFileSync(join(ORIGINALS, c.rel), "utf8"));
+    reindexDoc(id); settleNote(id);
+    return;
+  }
   const other = d.kind === "other", isText = other && !!d.is_text;
   const text = isText ? decodeText(readHeadSync(join(ORIGINALS, c.rel), TEXT_CAP)).slice(0, TEXT_CAP) : null;
   db.transaction(() => {
@@ -306,6 +321,24 @@ export async function renderDoc(id: number) {
     db.query("UPDATE doc SET state = 'failed', error = ? WHERE id = ? AND sha256 = ?").run(FAILED, id, d.sha256);
   } finally { rmSync(work, { recursive: true, force: true }); }
   await afterRender(id);
+}
+/** A note is saved every other second while it is written: its links, its vectors and the rest that hangs on a render
+ *  follow once it has been left alone for a moment. */
+const SETTLE_MS = Number(process.env.MONET_NOTE_SETTLE_MS ?? 5000);
+const settling = new Map<number, Timer>();
+function settleNote(id: number) {
+  clearTimeout(settling.get(id));
+  settling.set(id, setTimeout(() => { settling.delete(id); void afterRender(id); }, SETTLE_MS));
+}
+/** At start: files that a migration turned into notes are read in, and what was rendered of them goes. */
+export function sweepNotes(): number {
+  const rows = db.query("SELECT id, sha256, orig_path FROM doc WHERE kind = 'note' AND note IS NULL").all() as { id: number; sha256: string; orig_path: string }[];
+  for (const r of rows) {
+    const path = join(ORIGINALS, r.orig_path);
+    if (!existsSync(path)) { console.error(`note ${r.id}: its original is gone`); continue; }
+    fillNote(r.id, readFileSync(path, "utf8")); reindexDoc(r.id); dropDerived(r.sha256, r.id);
+  }
+  return rows.length;
 }
 async function afterRender(id: number) {
   for (const f of rendered) { try { await f(id); } catch (e) { console.error(`after render of doc ${id}:`, (e as Error).message); } }

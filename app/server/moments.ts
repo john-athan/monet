@@ -106,7 +106,8 @@ function filesOf(owner: number, m: Found): number[] {
   const near = m.places.length ? db.query(`SELECT d.id FROM doc d WHERE d.owner_id = ? AND d.deleted_at IS NULL AND d.day BETWEEN ? AND ?
     AND EXISTS (SELECT 1 FROM doc_link l WHERE l.doc_id = d.id AND l.kind = 'place' AND l.ref_id IN (${m.places.map(() => "?").join(",")}))`).all(owner, addDays(m.start, -BEFORE_DAYS), addDays(m.end, AFTER_DAYS), ...m.places) as { id: number }[] : [];
   const during = db.query(`SELECT d.id FROM doc d WHERE d.owner_id = ? AND d.deleted_at IS NULL AND d.state != 'failed' AND d.day BETWEEN ? AND ? AND ${DOC_TOP}`).all(owner, m.start, m.end) as { id: number }[];
-  return [...new Set([...during, ...near].map(r => r.id))];
+  const named = db.query("SELECT d.id FROM note_ref n JOIN doc d ON d.id = n.doc_id WHERE n.href = ? AND d.owner_id = ? AND d.deleted_at IS NULL").all(`/moment/${m.start}`, owner) as { id: number }[];
+  return [...new Set([...during, ...near, ...named].map(r => r.id))];
 }
 const cover = (ids: number[]) => ids.length <= 4 ? ids : [0, 1, 2, 3].map(k => ids[Math.floor(((k + 0.5) * ids.length) / 4)]);
 const sum = (owner: number, m: Found): MomentSummary => ({
@@ -117,7 +118,8 @@ const sum = (owner: number, m: Found): MomentSummary => ({
 export const moments = (owner: number): MomentSummary[] => compute(owner).reverse().map(m => sum(owner, m));
 
 export function moment(owner: number, key: string): MomentOut | null {
-  const m = compute(owner).find(x => x.start === key);
+  // a note or a bookmark may name a day that is no longer the first: photos came in before it
+  const all = compute(owner), m = all.find(x => x.start === key) ?? all.find(x => x.start <= key && key <= x.end);
   if (!m) return null;
   const files = filesOf(owner, m);
   const items = (db.query(`SELECT ${SUM_COLS} FROM item i WHERE i.owner_id = ? AND ${SHOWN} AND i.day BETWEEN ? AND ? ORDER BY i.taken_at`).all(owner, m.start, m.end) as any[]).map(summary);

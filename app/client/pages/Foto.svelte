@@ -12,6 +12,7 @@
   import Sheet from "../components/Sheet.svelte";
   import AlbumSheet from "../components/AlbumSheet.svelte";
   import Loading from "../components/Loading.svelte";
+  import NoteStrip from "../components/NoteStrip.svelte";
   import Link from "../components/Link.svelte";
   import { bloom, seen } from "../lib/motion";
   import { groundFor } from "../lib/light";
@@ -217,6 +218,7 @@
     {#if d.labels.length}
       <div class="tags" aria-label="Erkannt">{#each d.labels as l}<Link href="/suche?q={encodeURIComponent(l.label)}">{l.label}</Link>{/each}</div>
     {/if}
+    <NoteStrip notes={d.notes} />
     <dl class="tnum">
       {#if exif}<dt>Kamera</dt><dd>{exif}</dd>{/if}
       <dt>Datei</dt><dd>{d.origName ? d.origName + ", " : ""}{bytes(d.bytes)}</dd>

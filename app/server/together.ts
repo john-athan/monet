@@ -18,6 +18,8 @@ import type { DocSummary } from "../shared/types";
 export async function dateDoc(id: number) {
   const d = rowById(id);
   if (!d) return;
+  // a note's day is the day it was begun, whatever dates it speaks of
+  if (d.kind === "note") { db.query("UPDATE doc SET taken_at = uploaded_at, taken_src = 'upload', day = ? WHERE id = ?").run(localDay(d.uploaded_at, null), id); return; }
   const path = join(ORIGINALS, d.orig_path);
   let tags: Record<string, string> | undefined;
   if (d.kind === "audio") {
@@ -137,6 +139,11 @@ export function linkDoc(id: number, raw = false) {
   for (const p of people) if (p.name.trim().length >= 3 && names(p.name)) links.push(["person", p.id]);
   const common = raw ? new Set<number>() : commonPlaces(d.owner_id);
   for (const p of places) if (p.name.length >= 4 && !COMMON.has(fold(p.name)) && !common.has(p.id) && names(p.name)) links.push(["place", p.id]);
+  // a note that leads to a person or a place names it, common or not
+  for (const r of db.query("SELECT href FROM note_ref WHERE doc_id = ?").all(id) as { href: string }[]) {
+    const m = /\/(personen|orte)\/(\d+)$/.exec(r.href), k = m?.[1] === "personen" ? "person" : "place";
+    if (m && db.query(`SELECT 1 FROM ${k} WHERE id = ?`).get(Number(m[2]))) links.push([k, Number(m[2])]);
+  }
   db.transaction(() => {
     db.query("DELETE FROM doc_link WHERE doc_id = ?").run(id);
     for (const [k, r] of links) db.query("INSERT OR IGNORE INTO doc_link (doc_id, kind, ref_id) VALUES (?, ?, ?)").run(id, k, r);

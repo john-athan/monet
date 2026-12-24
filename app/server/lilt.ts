@@ -64,7 +64,7 @@ function matches(owner:number, b:Input, photos:boolean) {
   const hits:Hit[]=rows.map(r=>{
     const ref=(photos?"item/":"doc/")+r.id;
     const title=tidy(r.title,96) || r.kind+" "+r.id;
-    const href=(photos?"/foto/":"/datei/")+r.id;
+    const href=(photos?"/foto/":r.kind==="note"?"/notiz/":"/datei/")+r.id;
     return {ref,title,href,at:r.at,detail:title+(r.date?" · "+r.date:""),...(r.preview?{image:"/api/lilt/preview/"+ref+"/1"}:{})};
   });
   return {hits,total:rows[0]?.total ?? 0};
@@ -115,7 +115,7 @@ async function read(owner:number,b:Input):Promise<Hit> {
     if (!value && n===1 && (b.page==null || (d.pages||1)===1)) value=transcript("doc",id)||d.text||"";
   }
   const detail=excerpt(value,about);
-  return {ref,title:tidy(d.title),page:n,at:d.modified_at,href:"/datei/"+id,detail,
+  return {ref,title:tidy(d.title),page:n,at:d.modified_at,href:(d.kind==="note"?"/notiz/":"/datei/")+id,detail,
     ...(d.pages && d.state==="ok" ? {image:"/api/lilt/preview/"+ref+"/"+n}:{})};
 }
 

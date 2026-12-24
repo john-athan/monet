@@ -8,6 +8,8 @@ import { db } from "./db";
 import * as docs from "./docs";
 import * as edit from "./edit";
 import * as versions from "./versions";
+import * as notes from "./notes";
+import { notesTo, resolve, suggest } from "./refs";
 import * as folders from "./folders";
 import { ackExport, exportList, status } from "./status";
 import { applySidecar, DATA, supersede, ORIGINALS, placeVideos, sweep, thumbPath } from "./ingest";
@@ -26,6 +28,7 @@ import * as lilt from "./lilt";
 import { check, evictParts, putChunk } from "./upload";
 import { kickOcr } from "./ocr-queue";
 import { decodeVec, fail, HttpError, J } from "./util";
+import { cleanHref, isOwn } from "../shared/note";
 
 const DIST = process.env.MONET_DIST ?? "dist";
 const MODELS = process.env.MONET_MODELS ?? "models";
@@ -255,7 +258,7 @@ route("GET", "/api/timeline", c => {
   return J(lib.timeline(lib_(c), { cursor: q.get("cursor"), from: q.get("from"), limit: Number(q.get("limit") ?? 24), favorite: q.get("favorite") === "1", album: q.get("album") ? Number(q.get("album")) : null, files: q.get("files") !== "0", kind: q.get("kind"), q: q.get("q") }));
 });
 route("GET", "/api/band", c => { const q = c.url.searchParams; return J(lib.band(lib_(c), { kind: q.get("kind"), q: q.get("q") })); });
-route("GET", "/api/items/(\\d+)", c => { browser(c.p); const i = id(c.m[1]); const d = lib.detail(ownerOfItem(i), i); return d ? J(d) : fail(404, "Das gibt es nicht (mehr)."); });
+route("GET", "/api/items/(\\d+)", c => { const me = browser(c.p).owner, i = id(c.m[1]); const d = lib.detail(ownerOfItem(i), i); return d ? J({ ...d, notes: notesTo(`/foto/${i}`, me) }) : fail(404, "Das gibt es nicht (mehr)."); });
 route("PATCH", "/api/items/(\\d+)", async c => { const p = browser(c.p); const b = await body(c.req); if ("favorite" in b) lib.setFavorite(p.owner, id(c.m[1]), !!b.favorite); return J({ ok: true }); });
 route("DELETE", "/api/items/(\\d+)", c => { lib.softDelete(browser(c.p).owner, id(c.m[1])); return J({ ok: true }); });
 route("POST", "/api/items/(\\d+)/unstack", c => { if (!stack.unstack(browser(c.p).owner, id(c.m[1]))) throw new HttpError(404, "Das Foto gibt es nicht."); return J({ ok: true }); });
@@ -276,14 +279,14 @@ route("GET", "/api/map", c => J(lib.map(lib_(c))));
 route("POST", "/api/map/items", async c => J(lib.mapItems(lib_(c), (await body(c.req)).ids)));
 route("GET", "/api/albums", c => J(lib.albums(lib_(c))));
 route("POST", "/api/albums", async c => J(lib.createAlbum(browser(c.p).owner, (await body(c.req)).name)));
-route("GET", "/api/albums/(\\d+)", c => { const a = lib.albumDetail(lib_(c), id(c.m[1])); return a ? J(a) : fail(404, "Das Album gibt es nicht."); });
+route("GET", "/api/albums/(\\d+)", c => { const a = lib.albumDetail(lib_(c), id(c.m[1])); return a ? J({ ...a, notes: notesTo(`/alben/${a.id}`, browser(c.p).owner) }) : fail(404, "Das Album gibt es nicht."); });
 route("DELETE", "/api/albums/(\\d+)", c => { lib.deleteAlbum(browser(c.p).owner, id(c.m[1])); return J({ ok: true }); });
 route("POST", "/api/albums/(\\d+)/items", async c => { lib.albumItems(browser(c.p).owner, id(c.m[1]), (await body(c.req)).ids, true); return J({ ok: true }); });
 route("DELETE", "/api/albums/(\\d+)/items", async c => { lib.albumItems(browser(c.p).owner, id(c.m[1]), (await body(c.req)).ids, false); return J({ ok: true }); });
 
 /* ---------- files: documents, sheets, slides and the Ablage (docs/files.md) ---------- */
 route("GET", "/api/docs", c => { const q = c.url.searchParams; return J(docs.list(lib_(c), { kind: q.get("kind"), q: q.get("q"), cursor: q.get("cursor"), limit: q.has("limit") ? Number(q.get("limit")) : undefined })); });
-route("GET", "/api/docs/(\\d+)", c => { browser(c.p); const d = docs.detail(id(c.m[1])); return d ? J(d) : fail(404, "Das gibt es nicht (mehr)."); });
+route("GET", "/api/docs/(\\d+)", c => { const me = browser(c.p).owner, i = id(c.m[1]); const d = docs.detail(i); return d ? J({ ...d, notes: notesTo(`/datei/${i}`, me) }) : fail(404, "Das gibt es nicht (mehr)."); });
 route("PATCH", "/api/docs/(\\d+)", async c => {
   const p = browser(c.p), b = await body(c.req), i = id(c.m[1]);
   const s = b.title !== undefined ? docs.rename(p.owner, i, b.title) : docs.summaryById(p.owner, i);
@@ -327,10 +330,22 @@ route("GET", "/media/doc/(\\d+)/v/(\\d+)", c => {
   const v = versions.versionFile(id(c.m[1]), id(c.m[2]));
   return v ? fileResponse(c.req, v.path, v.mime, `"${v.sha}-o"`, IMMUTABLE, { "content-disposition": attachment(v.name) }) : fail(404, "Diese Version gibt es nicht (mehr).");
 });
+/* ---------- notes (docs/notes.md) ---------- */
+route("POST", "/api/notes", async c => { const b = await body(c.req, 3 << 20); return J(notes.create(browser(c.p).owner, b)); });
+route("GET", "/api/notes/(\\d+)", c => J(notes.note(id(c.m[1]), browser(c.p).owner)));
+route("PUT", "/api/notes/(\\d+)", async c => { const p = browser(c.p); return J(notes.save(p.owner, id(c.m[1]), await body(c.req, 3 << 20))); });
+route("POST", "/api/notes/(\\d+)/tick", async c => { const p = browser(c.p); return J(notes.tick(p.owner, id(c.m[1]), await body(c.req))); });
+// what can be linked by name, and what given paths are called
+route("GET", "/api/refs", c => { const q = c.url.searchParams; return J({ refs: suggest(browser(c.p).owner, q.get("q") ?? "", Number(q.get("except")) || 0) }); });
+route("POST", "/api/refs", async c => {
+  const p = browser(c.p), b = await body(c.req), hrefs = (Array.isArray(b.hrefs) ? b.hrefs : []).map((h: unknown) => cleanHref(String(h))).filter((h: string | null): h is string => !!h && isOwn(h));
+  return J({ refs: resolve(hrefs.slice(0, 200), p.owner, p.owner) });
+});
 route("POST", "/api/docs/new", async c => { const b = await body(c.req); return J(versions.newFile(browser(c.p).owner, b.format, b.folderId ?? null)); });
 route("GET", "/bearbeiten/(\\d+)", c => {
   if (c.p?.kind !== "browser") return new Response(null, { status: 302, headers: { location: "/" } });
   const i = id(c.m[1]);
+  if (docs.rowById(i)?.kind === "note") return new Response(null, { status: 302, headers: { location: `/notiz/${i}` } });
   if (c.url.searchParams.get("platform") !== "web") {
     const theme = (db.query("SELECT theme FROM owner WHERE id = ?").get(c.p.owner) as { theme: string } | null)?.theme ?? "monet";
     return new Response(null, { status: 302, headers: { location: `/bearbeiten/${i}?${edit.pageQuery(i, theme, c.url.searchParams.get("back"))}` } });
@@ -489,6 +504,7 @@ if (import.meta.main) {
   const n = loadPlaces();
   const requeued = search.requeueOtherModels(); if (requeued) console.log(`${requeued} items analysed by an older image model: queued again for ${search.CLIP_MODEL}`);
   const freed = releaseWeak(); if (freed) console.log(`faces: ${freed} unsure faces taken out of groups without a name`);
+  { const k = docs.sweepNotes(); if (k) console.log(`notes: read in ${k} files that became notes`); }
   loadCentroids(); search.loadMatrices();
   const stacked = stack.restackAll(); if (stacked) console.log(`stacked ${stacked} similar photos under the current rule`);
   const server = Bun.serve({

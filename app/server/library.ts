@@ -38,7 +38,7 @@ export function summariesByIds(owner: number, ids: number[]): ItemSummary[] {
 /* ---------- timeline ---------- */
 export type TimelineQuery = { cursor?: string | null; from?: string | null; limit?: number; favorite?: boolean; album?: number | null; /** false: photos and videos only */ files?: boolean;
   /** the files of one kind and no photos: the timeline of Dokumente, Audio, Bücher (docs/together.md) */ kind?: string | null; /** with kind: only files whose title or text match */ q?: string | null };
-const FILE_KINDS = ["doc", "sheet", "slides", "book", "audio", "other"];
+const FILE_KINDS = ["doc", "sheet", "slides", "book", "audio", "note", "other"];
 /** The doc filter of a timeline or band of one kind, searched or not. */
 function kindWhere(q: TimelineQuery, where: string[], args: any[]) {
   if (!q.kind) return;
@@ -121,7 +121,7 @@ export function bandOf(rows: { ym: string; color: string | null; colors: string 
 }
 
 /* ---------- detail and small writes ---------- */
-export function detail(owner: number, id: number): ItemDetail | null {
+export function detail(owner: number, id: number): Omit<ItemDetail, "notes"> | null {
   const r = db.query(`SELECT i.*, p.name AS p_name, p.admin1 AS p_admin1, p.country AS p_country FROM item i LEFT JOIN place p ON p.id = i.place_id WHERE i.id = ? AND i.owner_id = ?`).get(id, owner) as any;
   if (!r) return null;
   const s = summary({ ...r, burst_n: 0 }); delete s.burst;
@@ -256,7 +256,7 @@ export function createAlbum(owner: number, name: unknown): AlbumOut {
   const r = db.query("INSERT INTO album (owner_id, name, created_at) VALUES (?, ?, ?) RETURNING id").get(owner, n, now()) as { id: number };
   return { id: r.id, name: n, count: 0, cover: null };
 }
-export function albumDetail(owner: number, id: number): AlbumDetail | null {
+export function albumDetail(owner: number, id: number): Omit<AlbumDetail, "notes"> | null {
   const a = albums(owner).find(x => x.id === id);
   if (!a) return null;
   // every item, newest first (not one timeline page: an album can span more than 60 days)

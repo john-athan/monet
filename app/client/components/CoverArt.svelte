@@ -5,7 +5,8 @@
   import type { DocSummary } from "../../shared/types";
   import { KINDS, coverUrl, fileSign, hasCover } from "../lib/files.svelte";
   import Icon from "./Icon.svelte";
-  let { doc, eager = false }: { doc: Pick<DocSummary, "id" | "kind" | "title" | "by" | "format" | "state" | "w" | "h">; eager?: boolean } = $props();
+  import NoteFace from "./NoteFace.svelte";
+  let { doc, eager = false }: { doc: Pick<DocSummary, "id" | "kind" | "title" | "by" | "format" | "state" | "w" | "h" | "note">; eager?: boolean } = $props();
   let broken = $state(false);
   const ROOMS = ["--teich", "--esszimmer", "--seerosen", "--garten", "--atelier", "--water"];
   // the same book always gets the same colour
@@ -21,6 +22,8 @@
       {#if doc.by}<span class="ba">{doc.by}</span>{/if}
       {#if doc.state === "pending"}<span class="bp">Wird aufbereitet</span>{/if}
     </span>
+  {:else if doc.kind === "note"}
+    <NoteFace {doc} />
   {:else if doc.kind === "audio"}
     <span class="note" aria-hidden="true"><Icon name="audio" size={48} sw={1.4} /></span>
   {:else}

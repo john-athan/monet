@@ -25,6 +25,8 @@
   import Ablage from "./pages/Ablage.svelte";
   import Dateien from "./pages/Dateien.svelte";
   import Datei from "./pages/Datei.svelte";
+  import Notizen from "./pages/Notizen.svelte";
+  import Notiz from "./pages/Notiz.svelte";
   import Momente from "./pages/Momente.svelte";
   import Moment from "./pages/Moment.svelte";
 
@@ -54,10 +56,12 @@
     if (p === "/praesentationen") return { name: "praesentationen" };
     if (p === "/buecher") return { name: "buecher" };
     if (p === "/audio") return { name: "audio" };
+    if (p === "/notizen") return { name: "notizen" };
+    if ((m = /^\/notiz\/(\d+)$/.exec(p))) return { name: "notiz", id: Number(m[1]) };
     if ((m = /^\/datei\/(\d+)$/.exec(p))) return { name: "datei", id: Number(m[1]) };
     return { name: "fotos" };
   });
-  const TITLES: Record<string, string> = { setup: "Einrichten", login: "Anmelden", fotos: "Fotos", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", datei: "Datei" };
+  const TITLES: Record<string, string> = { notizen: "Notizen", notiz: "Notiz", setup: "Einrichten", login: "Anmelden", fotos: "Fotos", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", datei: "Datei" };
   $effect(() => { document.title = `${TITLES[route.name]} · ${themeOf(theme()).brand}`; });
   // a change of light washes over the page from where the sun stands, like the next canvas of a series
   let lit = "";
@@ -110,7 +114,7 @@
   $effect(() => { if (app.indexer && !dark) { dark = true; startDarkroom({ alwaysOn: true }); } });
   // signed out: the music stops
   $effect(() => { if (app.ready && !app.loggedIn) closePlayer(); });
-  const bare = $derived(route.name === "foto" || route.name === "datei" || route.name === "geraete" || route.name === "haushalt");
+  const bare = $derived(route.name === "foto" || route.name === "datei" || route.name === "notiz" || route.name === "geraete" || route.name === "haushalt");
 </script>
 
 {#if !app.ready}
@@ -144,6 +148,8 @@
     {:else if route.name === "praesentationen"}<Dateien kind="slides" />
     {:else if route.name === "buecher"}<Dateien kind="book" />
     {:else if route.name === "audio"}<Dateien kind="audio" />
+    {:else if route.name === "notizen"}<Notizen />
+    {:else if route.name === "notiz"}{#key route.id}<Notiz id={route.id!} />{/key}
     {:else if route.name === "datei"}{#key route.id}<Datei id={route.id!} />{/key}{/if}
     {/key}
   </Shell>

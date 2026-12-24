@@ -43,6 +43,12 @@ places, and if the strictest part of your query finds nothing, it tells you what
 
 Shots taken within two seconds of each other fold into one, and the sharpest is on top.
 
+## Notes
+
+A sheet of paper beside the photos: text, checklists, web links, photos in a row, and references to people, places,
+albums, files and moments that always show what they point to. Type `@` and a name. Notes save themselves, keep their
+earlier versions, and a photo tells you which notes it is in.
+
 ## Phones and Macs
 
 The Android app and the Mac menu bar agent do one thing: carry new photos home. The Mac also keeps a second copy of

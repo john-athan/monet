@@ -16,6 +16,7 @@ same-origin, no new packages, no long dashes, German du-form) applies unchanged.
 | `slides` | pptx, ppt, odp, key, pdf whose first page is landscape | one slide large, all slides as a strip |
 | `book` | epub | the book's own pages, chapter by chapter, with its table of contents |
 | `audio` | mp3, m4a, m4b, aac, ogg, oga, opus, flac, wav | a player; the track keeps playing while you browse |
+| `note` | made in Monet, Markdown | its own page to write on: docs/notes.md |
 | `other` | everything else that is not a photo or a video | text files (no NUL, valid UTF-8) as text, the rest as a download |
 
 A PDF is `slides` when its first page is wider than tall, else `doc`.
@@ -84,7 +85,7 @@ A docx, xlsx or pptx carries the moment it was made in docProps/core.xml.
 
 Where: the Ablage ("Neu": Dokument, Tabelle, Präsentation, Notiz, into the folder on screen), and the lists Dokumente,
 Tabellen and Präsentationen ("Neu": their kind, at the top of the Ablage), only in your own library. A new file opens
-in the editor; a presentation opens on its page, since Monet shows slides but does not edit them.
+in the editor, a note on its own page (docs/notes.md); a presentation opens on its page, since Monet shows slides but does not edit them.
 
 ## Editing in the browser
 
@@ -209,9 +210,9 @@ DocDetail gains `editable` (the editor opens it) and `versions` (how many earlie
 ## Client
 
 - Routes: `/ablage` and `/ablage/<id>`, `/dokumente`, `/tabellen`, `/praesentationen`, `/buecher`, `/audio`,
-  `/datei/<id>`, all inside
+  `/datei/<id>`, `/notizen` and `/notiz/<id>` (docs/notes.md), all inside
   `/bei/<id>/...` as usual. Section key `ablage` for all of them.
-- Desktop sidebar: under the photo sections a heading "Dateien" with Ablage, Dokumente, Tabellen, Präsentationen,
+- Desktop sidebar: under the photo sections a heading "Dateien" with Notizen, Ablage, Dokumente, Tabellen, Präsentationen,
   Bücher, Audio. `other` files have no list of their own: they live in the Ablage and turn up in search.
   Phone: one more tab "Ablage"; its pages start with a row of four pills (Ordner, Dokumente, Tabellen,
   Präsentationen).

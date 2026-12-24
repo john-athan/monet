@@ -21,14 +21,14 @@ const stem = (n: string) => n.slice(0, Math.max(0, n.lastIndexOf(".")) || n.leng
 
 function readable(id: number): Doc {
   const d = docs.rowById(id);
-  if (!d || d.deleted_at != null || !docs.editable(d.format)) throw new HttpError(404, "Das gibt es nicht (mehr).");
+  if (!d || d.deleted_at != null || d.kind === "note" || !docs.editable(d.format)) throw new HttpError(404, "Das gibt es nicht (mehr).");
   return d;
 }
 
 /** The row of the file `anchor`: its folder's files the editor can open, in name order. */
 export function row(viewer: number, anchor: number) {
   const a = readable(anchor);
-  let rows = (db.query("SELECT id, title, format, bytes, modified_at, owner_id FROM doc WHERE owner_id = ? AND folder_id IS ? AND deleted_at IS NULL ORDER BY modified_at DESC, id DESC")
+  let rows = (db.query("SELECT id, title, format, bytes, modified_at, owner_id FROM doc WHERE owner_id = ? AND folder_id IS ? AND kind != 'note' AND deleted_at IS NULL ORDER BY modified_at DESC, id DESC")
     .all(a.owner_id, a.folder_id) as { id: number; title: string; format: string; bytes: number; modified_at: number; owner_id: number }[]).filter(r => docs.editable(r.format));
   if (rows.length > ROW_MAX) rows = [...rows.filter(r => r.id === anchor), ...rows.filter(r => r.id !== anchor).slice(0, ROW_MAX - 1)];
   if (!rows.some(r => r.id === anchor)) rows.push({ id: a.id, title: a.title, format: a.format, bytes: a.bytes, modified_at: a.modified_at, owner_id: a.owner_id });

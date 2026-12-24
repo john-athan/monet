@@ -2,7 +2,7 @@
   // A file as a card: the cover (or, while it is being made or failed, the sign of its format), the title, format and date.
   import type { DocSummary } from "../../shared/types";
   import { within } from "../lib/state.svelte";
-  import { KINDS, coverUrl, dayLabel, fileSign } from "../lib/files.svelte";
+  import { KINDS, coverUrl, dayLabel, fileHref, fileSign } from "../lib/files.svelte";
   import { duration } from "../lib/format";
   import Link from "./Link.svelte";
   import CoverArt from "./CoverArt.svelte";
@@ -17,19 +17,19 @@
     e.preventDefault(); e.stopPropagation(); onopen!();
   }
   // a file of someone else (a search over the household) opens in their library
-  const href = $derived(within(`/datei/${doc.id}${find ? `?finde=${encodeURIComponent(find)}` : ""}`, doc.owner ?? undefined));
+  const href = $derived(within(fileHref(doc, find), doc.owner ?? undefined));
   const fallback = $derived(doc.kind === "doc" ? 3 / 4 : 4 / 3);
   // books stand 2:3 on the shelf and tracks are square whatever the picture is, so the grid never jumps; the rest follows its first page
-  const own = $derived(doc.kind === "book" || doc.kind === "audio" || doc.kind === "other");
-  const ratio = $derived(doc.kind === "book" ? 2 / 3 : own ? 1 : doc.w > 0 && doc.h > 0 ? Math.min(2.2, Math.max(0.45, doc.w / doc.h)) : fallback);
+  const own = $derived(doc.kind === "book" || doc.kind === "audio" || doc.kind === "note" || doc.kind === "other");
+  const ratio = $derived(doc.kind === "book" ? 2 / 3 : doc.kind === "note" ? 3 / 4 : own ? 1 : doc.w > 0 && doc.h > 0 ? Math.min(2.2, Math.max(0.45, doc.w / doc.h)) : fallback);
   // the second line: a book its author, a track its artist and length, the rest format and date
-  const line = $derived(doc.kind === "book" ? doc.by || "Buch" : doc.kind === "audio" ? [doc.by, doc.durationMs ? duration(doc.durationMs) : ""].filter(Boolean).join(" · ") || fileSign(doc.format) : `${fileSign(doc.format)} · ${dayLabel(doc.modifiedAt)}`);
+  const line = $derived(doc.kind === "book" ? doc.by || "Buch" : doc.kind === "audio" ? [doc.by, doc.durationMs ? duration(doc.durationMs) : ""].filter(Boolean).join(" · ") || fileSign(doc.format) : doc.kind === "note" ? `Notiz · ${dayLabel(doc.modifiedAt)}` : `${fileSign(doc.format)} · ${dayLabel(doc.modifiedAt)}`);
   let broken = $state(false);
   const shown = $derived(doc.state === "ok" && !broken);
   const room = $derived(KINDS[doc.kind].room);
 </script>
 <div class="card" class:on={selected} class:pile data-doc={doc.id} data-stack={stackOf ?? undefined} onclickcapture={click}>
-  <Link {href} raw class="a" aria-label="{doc.title}, {fileSign(doc.format)}, {dayLabel(doc.modifiedAt)}{pile ? `, Stapel mit ${doc.stack!.count} Dateien` : ''}" tabindex={selectable ? -1 : undefined}>
+  <Link {href} raw class="a" aria-label="{doc.title}, {doc.kind === 'note' ? 'Notiz' : fileSign(doc.format)}, {dayLabel(doc.modifiedAt)}{pile ? `, Stapel mit ${doc.stack!.count} Dateien` : ''}" tabindex={selectable ? -1 : undefined}>
     <span class="pic" style="aspect-ratio:{ratio}">
       {#if pile}<span class="badge tnum"><Icon name="folge" size={12} sw={2.2} />{doc.stack!.count}</span>{/if}
       {#if own}<CoverArt {doc} />

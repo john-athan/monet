@@ -2,6 +2,7 @@
 import type { Band, Status, Timeline, TimelineDay } from "../../shared/types";
 import { tick } from "svelte";
 import { api } from "./api";
+import { resetWall } from "./notes.svelte";
 
 /** Counts library switches. A load that started for the library before carries the old count and drops its answer. */
 let gen = 0;
@@ -101,4 +102,5 @@ export function resetLibrary() {
   band.months = []; band.loaded = false; band.current = ""; band.key = "";
   lists.series = []; lists.albums = []; lists.loaded = false;
   people.p = null;
+  resetWall();
 }

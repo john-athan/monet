@@ -11,7 +11,7 @@
   let { days, wide, onpos, onend, open = null, onstack, onfold }: { days: (TimelineDay & { docs: (DocSummary & { stackOf?: number })[] })[]; wide: boolean; onpos?: (date: string) => void; onend?: () => void;
     open?: number | null; onstack?: (id: number) => void; onfold?: () => void } = $props();
   /** the box of a file in the layout: a page stands upright, slides lie, books and records are their own shape */
-  const box = (d: DocSummary) => d.kind === "book" ? { w: 2, h: 3 } : d.kind === "audio" || d.kind === "other" ? { w: 1, h: 1 } : d.kind === "sheet" ? { w: 4, h: 3 } : d.w > 0 && d.h > 0 ? { w: d.w, h: d.h } : { w: 3, h: 4 };
+  const box = (d: DocSummary) => d.kind === "book" ? { w: 2, h: 3 } : d.kind === "audio" || d.kind === "other" ? { w: 1, h: 1 } : d.kind === "note" ? { w: 3, h: 4 } : d.kind === "sheet" ? { w: 4, h: 3 } : d.w > 0 && d.h > 0 ? { w: d.w, h: d.h } : { w: 3, h: 4 };
   const boxes = $derived(days.map(d => ({ items: [...d.items, ...(d.docs ?? []).map(box)] })));
 
   let host: HTMLElement | undefined = $state();

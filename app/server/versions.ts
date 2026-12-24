@@ -51,23 +51,35 @@ const saved = (id: number): Saved => {
 
 /** The new content of a file. `base`: the size and time of the content the editor opened; when the file has changed since,
  *  that is a 409 with `conflict`, and nothing is written. The content it replaces becomes a version. */
-export function saveContent(owner: number, id: number, bytes: Uint8Array, base: { size: number; mtime: number }, source = "web"): Saved {
+export function saveContent(owner: number, id: number, bytes: Uint8Array, base: { size: number; mtime: number } | null, source = "web"): Saved {
   const d = own(owner, id);
-  if (d.bytes !== base.size || d.modified_at !== base.mtime) throw new HttpError(409, "Die Datei wurde inzwischen geändert.", { conflict: true });
-  const { mime } = typeOf(bytes, d.format, d.mime);
+  if (base && (d.bytes !== base.size || d.modified_at !== base.mtime)) throw new HttpError(409, "Die Datei wurde inzwischen geändert.", { conflict: true });
+  const mime = d.kind === "note" ? d.mime : typeOf(bytes, d.format, d.mime).mime; // whatever a note says, it is a note
   const sha = sha256(bytes);
   if (sha === d.sha256) return saved(id); // nothing changed: no version
   roomFor(bytes.length);
   const at = Math.max(now(), d.modified_at + 1); // the time names the content: never the old one's
   const rel = storeOriginal(tmpFile(bytes), sha, d.format, at);
-  keepAsVersion(d, source);
+  // base null: written over a content the writer has not seen, which therefore always stays
+  const keep = d.kind !== "note" || !base || worthKeeping(d, bytes.length);
+  if (keep) keepAsVersion(d, source);
   setContent(id, { sha, rel, bytes: bytes.length, mime, at });
+  if (!keep) dropOriginal(d.orig_path);
   return saved(id);
+}
+/** A note is saved while it is written (docs/notes.md, "Saving"): what a save replaces becomes a version when the last one
+ *  is NOTE_KEEP_MS old, and when more than half of a longer note goes at once. An empty note never does. */
+export const NOTE_KEEP_MS = 10 * 60_000;
+function worthKeeping(d: { id: number; bytes: number; uploaded_at: number }, bytes: number): boolean {
+  if (d.bytes <= 1) return false;
+  if (d.bytes > 200 && bytes < d.bytes / 2) return true;
+  const last = (db.query("SELECT max(coalesce(kept_at, saved_at)) AS t FROM doc_version WHERE doc_id = ?").get(d.id) as { t: number | null }).t;
+  return now() - Math.max(d.uploaded_at, last ?? 0) >= NOTE_KEEP_MS;
 }
 
 function keepAsVersion(d: { id: number; sha256: string; format: string; mime: string; bytes: number; orig_path: string; modified_at: number }, source: string | null) {
-  db.query("INSERT INTO doc_version (doc_id, sha256, format, mime, bytes, orig_path, saved_at, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(d.id, d.sha256, d.format, d.mime, d.bytes, d.orig_path, d.modified_at, source);
+  db.query("INSERT INTO doc_version (doc_id, sha256, format, mime, bytes, orig_path, saved_at, source, kept_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(d.id, d.sha256, d.format, d.mime, d.bytes, d.orig_path, d.modified_at, source, now());
 }
 
 /** The current content first (id 0), then the earlier ones, newest first. */
@@ -142,10 +154,18 @@ function addFile(owner: number, folderId: number | null, name: string, bytes: Ui
   const r = ingestDoc({ owner, sha: sha256(bytes), tmp: tmpFile(bytes), bytes: bytes.length, name, mtime: now(), source, deviceId: null, type: t, folderId, fresh: true });
   return saved(r.id);
 }
+/** A new note with its Markdown, in a folder of your own (null: the top of the Ablage). */
+export function addNote(owner: number, folderId: unknown, md: string): number {
+  const f = ownFolder(owner, folderId), bytes = new TextEncoder().encode(md);
+  roomFor(bytes.length);
+  return ingestDoc({ owner, sha: sha256(bytes), tmp: tmpFile(bytes), bytes: bytes.length, name: null, mtime: now(), source: "web", deviceId: null,
+    type: { format: "md", kind: "note", mime: "text/markdown" }, folderId: f, fresh: true }).id;
+}
 
 /** "Neu": an empty file in a folder of your own, named "Neues Dokument", "Neues Dokument 2" and so on. */
 export function newFile(owner: number, format: unknown, folderId: unknown): DocSummary {
   if (!isBlankFormat(format)) throw new HttpError(400, "Diese Art von Datei lässt sich nicht neu anlegen.");
+  if (format === "md") return summaryById(owner, addNote(owner, folderId, ""))!;
   const f = ownFolder(owner, folderId);
   const name = freshName(format, n => taken(owner, f, n));
   return summaryById(owner, addFile(owner, f, name, blankFile(format), "web").id)!;

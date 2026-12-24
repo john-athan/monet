@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Phone: the six file pages as a row of pills on top of each of them (Ordner is the Ablage). The row scrolls sideways.
+  // Phone: the file pages as a row of pills on top of each of them (Ordner is the Ablage). The row scrolls sideways.
   import { app, local } from "../lib/state.svelte";
   import { FILES, fileOf } from "../lib/nav";
   import Link from "./Link.svelte";

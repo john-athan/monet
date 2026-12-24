@@ -2,11 +2,11 @@
   // One file, for viewing only. It fills the screen like a photo does; the header carries the title and what you can do
   // with the file, the body is one of the viewers: pages, slides, sheet, book, audio, text, or a download panel.
   import { untrack } from "svelte";
-  import type { DocDetail, DocKind, DocVersion, DocVersions, FindHit, FindOut } from "../../shared/types";
+  import type { DocDetail, DocKind, FindHit, FindOut } from "../../shared/types";
   import { KINDS, fileSign } from "../lib/files.svelte";
   import { api, post } from "../lib/api";
   import { backOr, go, toast, house, app as appState } from "../lib/state.svelte";
-  import { bytes, clock, duration, fullDate, num, shortDate } from "../lib/format";
+  import { bytes, duration, fullDate, num } from "../lib/format";
   import Icon from "../components/Icon.svelte";
   import Link from "../components/Link.svelte";
   import Loading from "../components/Loading.svelte";
@@ -18,6 +18,8 @@
   import AudioView from "../components/AudioView.svelte";
   import MailView from "../components/MailView.svelte";
   import MoveSheet from "../components/MoveSheet.svelte";
+  import NoteStrip from "../components/NoteStrip.svelte";
+  import Versions from "../components/Versions.svelte";
   import { app } from "../lib/state.svelte";
   let { id }: { id: number } = $props();
 
@@ -33,6 +35,7 @@
     const my = id;
     try {
       const r = await api<DocDetail>(`/api/docs/${my}`);
+      if (my === id && r.kind === "note") { go(`/notiz/${my}`, true); return; } // an old link to a file that became a note
       if (my === id) d = r;
     } catch (e: any) { if (my === id && !quiet) error = e.message; }
   }
@@ -96,19 +99,6 @@
 
   /* ---- editing and versions (docs/files.md): the editor is its own page, it comes back here when it closes */
   const editUrl = $derived(`/bearbeiten/${id}?back=${encodeURIComponent(typeof location === "undefined" ? `/datei/${id}` : location.pathname)}`);
-  let vers = $state<DocVersion[] | null>(null), restoring = $state(0);
-  $effect(() => {
-    if (!d || !details || !d.versions) { vers = null; return; }
-    const my = d.id, n = d.versions;
-    untrack(() => { api<DocVersions>(`/api/docs/${my}/versions`).then(r => { if (my === d?.id && n === d?.versions) vers = r.versions; }).catch(() => {}); });
-  });
-  async function restoreVersion(v: DocVersion) {
-    if (!d || !mine || restoring) return;
-    restoring = v.id;
-    try { await post(`/api/docs/${d.id}/versions/${v.id}/restore`); toast("Diese Version ist wieder die aktuelle."); await load(true); }
-    catch (e: any) { toast(e.message); }
-    finally { restoring = 0; }
-  }
 
   // back: where you came from, else the list of its kind
   const back = () => backOr(LIST);
@@ -133,7 +123,7 @@
     addEventListener("keydown", k, true); return () => removeEventListener("keydown", k, true);
   });
 
-  const KIND: Record<DocKind, string> = { doc: "Dokument", sheet: "Tabelle", slides: "Präsentation", book: "Buch", audio: "Audio", other: "Datei" };
+  const KIND: Record<DocKind, string> = { doc: "Dokument", sheet: "Tabelle", slides: "Präsentation", book: "Buch", audio: "Audio", note: "Notiz", other: "Datei" };
   const amount = $derived.by(() => {
     if (!d) return "";
     if (d.kind === "sheet") return d.sheets.length ? `${num(d.sheets.length)} ${d.sheets.length === 1 ? "Blatt" : "Blätter"}` : "";
@@ -199,20 +189,8 @@
         </dd>
         {#if d.origName}<dt>Originalname</dt><dd>{d.origName}</dd>{/if}
       </dl>
-      {#if d.versions && vers}
-        <h2 class="vh">Versionen</h2>
-        <ol class="vers tnum">
-          {#each vers as v (v.id)}
-            <li>
-              <span class="vd">{shortDate(v.savedAt)}, {clock(v.savedAt)}<span class="vs">{` · ${bytes(v.bytes)}${v.current ? " · aktuell" : ""}`}</span></span>
-              {#if !v.current}
-                <a class="vb" href="/media/doc/{id}/v/{v.id}" download aria-label="Diese Version herunterladen" title="Herunterladen"><Icon name="herunterladen" size={17} /></a>
-                {#if mine}<button type="button" class="vb" aria-label="Diese Version wiederherstellen" title="Wiederherstellen" disabled={!!restoring} onclick={() => restoreVersion(v)}>{#if restoring === v.id}…{:else}<Icon name="rueckgaengig" size={17} />{/if}</button>{/if}
-              {/if}
-            </li>
-          {/each}
-        </ol>
-      {/if}
+      <Versions {id} count={d.versions} {mine} onrestored={() => load(true)} />
+      <NoteStrip notes={d.notes} />
     </section>
   {/if}
 
@@ -276,12 +254,6 @@
   .details { position: absolute; z-index: 5; top: calc(60px + env(safe-area-inset-top)); right: 10px; width: min(420px, calc(100% - 20px)); padding: 14px 18px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
   dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); row-gap: 6px; column-gap: 10px; margin: 0; font-size: 13.5px; }
   dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
-  .vh { margin: 14px 0 6px; font-size: 13.5px; font-weight: 650; }
-  .vers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; max-height: 40vh; overflow: auto; }
-  .vers li { display: flex; align-items: center; gap: 6px; min-height: 36px; }
-  .vd { flex: 1; min-width: 0; } .vs { color: var(--muted); }
-  .vb { flex: none; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--ink); display: inline-grid; place-items: center; }
-  .vb:hover { background: var(--surface-3); } .vb:disabled { opacity: .5; }
   .path :global(a) { color: var(--water); } .path :global(a:hover) { text-decoration: underline; }
   .find { position: absolute; z-index: 6; top: calc(66px + env(safe-area-inset-top)); right: 10px; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 8px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); max-width: calc(100% - 20px); }
   .find input { width: min(260px, 44vw); height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--surface-2); font-size: 15px; }

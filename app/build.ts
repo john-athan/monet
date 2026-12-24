@@ -28,7 +28,7 @@ await buildApp({
     name: "Monet", short_name: "Monet", start_url: "/", id: "/", scope: "/", display: "standalone", lang: "de",
     background_color: "#EEF2EA", theme_color: "#EEF2EA", description: "Ein Fotoalbum, wie ein Maler es bauen würde.", categories: ["photo"],
     icons,
-    shortcuts: [{ name: "Suche", url: "/suche" }, { name: "Personen", url: "/personen" }],
+    shortcuts: [{ name: "Notizen", url: "/notizen" }, { name: "Suche", url: "/suche" }, { name: "Personen", url: "/personen" }],
   }),
   async after({ out, files, compress }) {
     // the viewer page for editing in the browser (docs/files.md): the server serves it at /bearbeiten/<id> with its own policy

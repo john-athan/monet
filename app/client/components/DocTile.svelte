@@ -4,16 +4,17 @@
   // A file of an open stack carries `data-stack`, so the fold can find its sheets.
   import type { DocSummary } from "../../shared/types";
   import { go, within } from "../lib/state.svelte";
-  import { coverUrl, fileSign, dayLabel, KINDS } from "../lib/files.svelte";
+  import { coverUrl, fileHref, fileSign, dayLabel, KINDS } from "../lib/files.svelte";
   import CoverArt from "./CoverArt.svelte";
   import Icon from "./Icon.svelte";
   let { doc, stackOf = null, onopen, onclose, square = false }: { doc: DocSummary; stackOf?: number | null; onopen?: () => void; onclose?: () => void; square?: boolean } = $props();
-  const href = $derived(within(`/datei/${doc.id}`, doc.owner ?? undefined));
+  const href = $derived(within(fileHref(doc), doc.owner ?? undefined));
   const pile = $derived(!!doc.stack && stackOf == null);
-  const own = $derived(doc.kind === "book" || doc.kind === "audio" || doc.kind === "other");
+  const own = $derived(doc.kind === "book" || doc.kind === "audio" || doc.kind === "note" || doc.kind === "other");
   let broken = $state(false);
   const pic = $derived(doc.state === "ok" && !broken && doc.w > 0 && doc.h > 0 && !own);
-  const label = $derived(`${doc.title}, ${fileSign(doc.format)}, ${dayLabel(doc.takenAt)}` + (pile ? `, Stapel mit ${doc.stack!.count} Dateien` : ""));
+  const sign = $derived(doc.kind === "note" ? "Notiz" : fileSign(doc.format));
+  const label = $derived(`${doc.title}, ${sign}, ${dayLabel(doc.takenAt)}` + (pile ? `, Stapel mit ${doc.stack!.count} Dateien` : ""));
   function click(e: MouseEvent) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -29,7 +30,7 @@
   </span>
   <span class="cap"><span class="t">{doc.title}</span></span>
   {#if pile}<span class="badge tnum"><Icon name="folge" size={12} sw={2.2} />{doc.stack!.count}</span>
-  {:else}<span class="fmt">{fileSign(doc.format)}</span>{/if}
+  {:else}<span class="fmt">{sign}</span>{/if}
   {#if stackOf === doc.id && onclose}
     <button type="button" class="fold" aria-label="Stapel zusammenlegen" title="Zusammenlegen" onclick={e => { e.preventDefault(); e.stopPropagation(); onclose(); }}><Icon name="folge" size={14} sw={2.2} /></button>
   {/if}

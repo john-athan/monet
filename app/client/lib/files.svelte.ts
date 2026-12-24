@@ -2,6 +2,7 @@
 // person does with them. The contract is docs/files.md.
 import type { DocKind, DocList, DocSummary, FolderOut, FolderSummary, MoveIn, NewDocIn } from "../../shared/types";
 import { api, post } from "./api";
+import { go } from "./state.svelte";
 
 /** Each kind with its page, German name, the room it is painted in and its icon. */
 export const KINDS = {
@@ -10,6 +11,7 @@ export const KINDS = {
   slides: { path: "/praesentationen", title: "Präsentationen", one: "Präsentation", room: "--seerosen", icon: "praesentationen" },
   book: { path: "/buecher", title: "Bücher", one: "Buch", room: "--atelier", icon: "buecher" },
   audio: { path: "/audio", title: "Audio", one: "Titel", room: "--teich", icon: "audio" },
+  note: { path: "/notizen", title: "Notizen", one: "Notiz", room: "--atelier", icon: "notiz" },
   // no list of its own: other files live in the Ablage
   other: { path: "/ablage", title: "Dateien", one: "Datei", room: "--water", icon: "ablage" },
 } as const satisfies Record<DocKind, { path: string; title: string; one: string; room: string; icon: string }>;
@@ -39,6 +41,9 @@ export const moveTo = (into: number | null, what: Omit<MoveIn, "into">) => post(
 export const deleteDoc = (id: number) => api(`/api/docs/${id}`, { method: "DELETE" });
 export const restoreDoc = (id: number) => post(`/api/docs/${id}/restore`);
 
+/** Where a file opens: a note on its own page, everything else in the viewer. */
+export const fileHref = (d: Pick<DocSummary, "id" | "kind">, find = "") => d.kind === "note" ? `/notiz/${d.id}` : `/datei/${d.id}${find ? `?finde=${encodeURIComponent(find)}` : ""}`;
+
 /** Whether a book or track has a cover picture to ask for (w and h stay 0 until one was made). */
 export const hasCover = (d: DocSummary) => d.state === "ok" && d.w > 0 && d.h > 0;
 
@@ -62,5 +67,6 @@ export async function albumOf(d: DocSummary): Promise<DocSummary[]> {
  *  editor, which comes back to this page. A presentation opens on its own page: Monet shows slides, it does not edit them. */
 export async function newFile(format: NewDocIn["format"], folderId: number | null): Promise<void> {
   const d = await post<DocSummary>("/api/docs/new", { format, folderId } satisfies NewDocIn);
+  if (d.kind === "note") { go(`/notiz/${d.id}`); return; }
   location.assign(format === "pptx" ? `/datei/${d.id}` : `/bearbeiten/${d.id}?back=${encodeURIComponent(location.pathname)}`);
 }
