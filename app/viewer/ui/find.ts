@@ -8,7 +8,7 @@ export interface Replacer { one(withText: string): string; all(withText: string)
 /** onQuery and onStep return the line to show next to the field ("" for nothing). */
 export function findBar(onQuery: (q: string) => string, onStep: (dir: 1 | -1) => string, onClose: () => void, replace?: () => Replacer | null): FindBar {
   const input = h("input", { type: "search", placeholder: "Suchen", "aria-label": "Suchen", autocomplete: "off", spellcheck: "false" });
-  const st = h("span", { class: "fstat" });
+  const st = h("span", { class: "fstat", role: "status" });
   const el = h("div", { class: "findbar", hidden: true },
     input, st,
     iconBtn("hoch", "Vorheriger Treffer", () => status(onStep(-1))),
@@ -34,8 +34,8 @@ export function findBar(onQuery: (q: string) => string, onStep: (dir: 1 | -1) =>
 }
 
 /** Finds a query in the text nodes under `root` (or several roots, some of them in the frame of a mail) and shows the
- *  matches with the CSS Custom Highlight API where there is one; the current match is also the selection, which every
- *  browser paints. Highlights and selections belong to a document, so each match is painted in its own. */
+ *  matches with the CSS Custom Highlight API where there is one; the selection is a fallback for older engines.
+ *  Changing the document selection on every keystroke takes the caret out of the search input. */
 export class DomFinder {
   ranges: Range[] = [];
   cur = -1;
@@ -66,10 +66,11 @@ export class DomFinder {
     if (!n) return "Nichts gefunden";
     this.cur = (this.cur + dir + n) % n;
     const r = this.ranges[this.cur], win = winOf(r);
-    for (const w of this.wins) if (w !== win) { w.getSelection()?.removeAllRanges(); if (canPaint(w)) w.CSS.highlights.delete("find-cur"); }
-    const sel = win.getSelection();
-    sel?.removeAllRanges(); sel?.addRange(r);
-    if (canPaint(win)) win.CSS.highlights.set("find-cur", new win.Highlight(r));
+    for (const w of this.wins) if (w !== win) {
+      if (canPaint(w)) w.CSS.highlights.delete("find-cur");
+      else w.getSelection()?.removeAllRanges();
+    }
+    markCurrent(r);
     r.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" });
     return `${this.cur + 1} / ${n}`;
   }
@@ -81,3 +82,16 @@ export class DomFinder {
 }
 const winOf = (r: Range): any => r.startContainer.ownerDocument!.defaultView;
 const canPaint = (w: any) => !!w?.CSS?.highlights && !!w.Highlight;
+
+/** Keep typing in the field even when the matched text is itself editable. */
+export function markCurrent(r: Range) {
+  const win = winOf(r);
+  if (canPaint(win)) {
+    win.CSS.highlights.set("find-cur", new win.Highlight(r));
+    return;
+  }
+  const input = document.activeElement;
+  const sel = win.getSelection();
+  sel?.removeAllRanges(); sel?.addRange(r);
+  if (input instanceof HTMLInputElement && input.closest(".findbar")) input.focus({ preventScroll: true });
+}

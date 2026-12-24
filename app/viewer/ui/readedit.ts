@@ -7,7 +7,7 @@ import { DocxEdit, type Chg, type Kind, type Pos, type Rec } from "../edit/docx"
 import type { Fmt } from "../edit/docxpara";
 import { h } from "./dom";
 import { iconBtn } from "./icon";
-import type { Replacer } from "./find";
+import { markCurrent, type Replacer } from "./find";
 import type { Ctx } from "./view";
 
 const NOEDIT = "Diesen Absatz kannst du hier nicht bearbeiten.";
@@ -393,12 +393,13 @@ export function editing(o: Host) {
     bB.setAttribute("aria-pressed", String(on("b"))); bI.setAttribute("aria-pressed", String(on("i"))); bU.setAttribute("aria-pressed", String(on("u")));
   }
   const syncBar = () => { bar.hidden = !(col.contains(document.activeElement) || barWrap.contains(document.activeElement) || !tcAll.hidden); };
-  document.addEventListener("selectionchange", () => {
+  function selectionChanged() {
     if (!col.contains(getSelection()?.anchorNode ?? null)) return;
     const s = getSel();
     if (pending && (!s || s.a.id !== pending.id || s.a.off !== pending.off)) pending = null;
     updateBar();
-  });
+  }
+  document.addEventListener("selectionchange", selectionChanged);
   col.addEventListener("focusin", syncBar);
   barWrap.addEventListener("focusin", syncBar);
   col.addEventListener("focusout", () => setTimeout(syncBar, 0));
@@ -441,9 +442,7 @@ export function editing(o: Host) {
     cur = (cur + dir + n) % n;
     const r = rangeOf(matches[cur]);
     if (r) {
-      const s = getSelection(); s?.removeAllRanges(); s?.addRange(r);
-      const H = (CSS as any).highlights, Hl = (globalThis as any).Highlight;
-      if (H && Hl) H.set("find-cur", new Hl(r));
+      markCurrent(r);
       (r.startContainer.parentElement ?? col).scrollIntoView({ block: "center", inline: "nearest" });
     }
     return `${cur + 1} / ${n}`;
@@ -530,6 +529,6 @@ export function editing(o: Host) {
       };
     },
     restoreSel(s: Sel) { setSel(s); col.focus({ preventScroll: true }); setSel(s); },
-    destroy() { clearTimeout(outlineT); clearFind(); },
+    destroy() { document.removeEventListener("selectionchange", selectionChanged); clearTimeout(outlineT); clearFind(); },
   };
 }

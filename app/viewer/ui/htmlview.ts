@@ -9,11 +9,10 @@ import type { Entry } from "./entries";
 import type { Ctx, View } from "./view";
 
 function rendered(e: Entry): View {
-  const scroller = h("div", { class: "htmlview", tabindex: 0 }), root = h("div", null, scroller), frames: HTMLIFrameElement[] = [];
+  const scroller = h("div", { class: "htmlview", tabindex: 0 }), root = h("div", { class: "htmlwrap" }, scroller), frames: HTMLIFrameElement[] = [];
   let destroyed = false, stop = () => {};
   const finder = new DomFinder(() => frames.map(f => f.contentDocument?.body).filter((b): b is HTMLElement => !!b));
   const bar = findBar(q => finder.run(q), d => finder.step(d), () => { finder.clear(); scroller.focus({ preventScroll: true }); });
-  scroller.style.cssText = "position:absolute;inset:0";
   root.append(bar.el);
   // the whole text is needed before it can be drawn
   const whole = new Promise<void>(r => { const look = () => { if (e.done || e.err) { e.subs.delete(look); r(); } }; e.subs.add(look); look(); });

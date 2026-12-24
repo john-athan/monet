@@ -37,11 +37,30 @@ class Groups {
 
 function scaffold(extraClass = "") {
   const scroller = h("div", { class: "reading", tabindex: 0 });
-  const col = h("article", { class: "rcol " + extraClass });
+  const col = h("div", { class: "rcol " + extraClass });
   scroller.append(col);
   const side = h("nav", { class: "outline", "aria-label": "Gliederung" });
   const root = h("div", { class: "readwrap" }, side, scroller);
   const finder = new DomFinder(col);
+  function outline(headings: { target: HTMLElement; level: number; text: string }[]) {
+    side.replaceChildren(h("div", { class: "outline-title" }, "Gliederung"));
+    for (const { target, level, text } of headings) {
+      const button = h("button", { type: "button", class: "ol", style: `--lv:${Math.max(0, level - 1)}`,
+        onclick: () => {
+          side.querySelector("[aria-current]")?.removeAttribute("aria-current");
+          button.setAttribute("aria-current", "location");
+          target.scrollIntoView({ block: "start" });
+          scroller.focus({ preventScroll: true });
+        },
+      }, text);
+      side.append(button);
+    }
+    root.classList.toggle("has-outline", headings.length > 0);
+  }
+  function outlineFromDom() {
+    const hs = [...col.querySelectorAll<HTMLElement>("h1:not(.title),h2,h3,h4,h5,h6")].filter(x => !x.closest("td") && x.textContent?.trim());
+    outline(hs.map(target => ({ target, level: +target.tagName[1], text: target.textContent!.trim().slice(0, 200) })));
+  }
   // a view that edits swaps these for its own finder (matches across runs) and gives the bar a replacer
   const impl = { run: (q: string) => finder.run(q), step: (d: 1 | -1) => finder.step(d), clear: () => finder.clear(), replacer: (): Replacer | null => null };
   const bar = findBar(q => impl.run(q), d => impl.step(d), () => { impl.clear(); scroller.focus(); }, () => impl.replacer());
@@ -52,7 +71,7 @@ function scaffold(extraClass = "") {
     if (cmd === "pagedown" || cmd === "pageup") { scroller.scrollBy(0, (cmd === "pagedown" ? 1 : -1) * scroller.clientHeight * 0.9); return false; }
     return false;
   };
-  return { root, scroller, col, side, key, bar, impl };
+  return { root, scroller, col, outline, outlineFromDom, key, bar, impl, dispose: () => finder.clear() };
 }
 
 /* ---------- docx ---------- */
@@ -102,7 +121,7 @@ export function blockEl(b: Block, imgs: (img: HTMLImageElement, id: string) => v
 }
 
 export function docxView(e: Entry, ctx?: Ctx): View {
-  const { root, scroller, col, side, key, bar, impl } = scaffold();
+  const { root, scroller, col, outline, outlineFromDom, key, bar, impl, dispose } = scaffold();
   const groups = new Groups(col), els: HTMLElement[] = [], urls: string[] = [];
   let rendered = 0, outlineN = -1, destroyed = false, queued = false, armed: ReturnType<typeof editing> | null = null, arming = false;
   let wanted = ctx?.keep as Keep | undefined;
@@ -117,13 +136,6 @@ export function docxView(e: Entry, ctx?: Ctx): View {
   const lazy = (img: HTMLImageElement, id: string) => { img.dataset.id = id; io.observe(img); };
   let firstDone!: () => void;
   const ready = new Promise<void>(r => (firstDone = r));
-
-  /** the outline from the headings on the page (after edits) */
-  function outlineFromDom() {
-    const hs = [...col.querySelectorAll<HTMLElement>("h1:not(.title),h2,h3,h4,h5,h6")].filter(x => !x.closest("td") && x.textContent?.trim());
-    side.replaceChildren(...hs.map(x => h("button", { type: "button", class: "ol", style: `--lv:${Math.max(0, +x.tagName[1] - 1)}`, onclick: () => { x.scrollIntoView({ block: "start" }); scroller.focus({ preventScroll: true }); } }, (x.textContent ?? "").trim().slice(0, 200))));
-    root.classList.toggle("has-outline", hs.length > 0);
-  }
 
   /** Comes back to where the view was before a save: the paragraph at the top, and the caret. */
   function applyKeep() {
@@ -161,8 +173,7 @@ export function docxView(e: Entry, ctx?: Ctx): View {
     }
     if (d.outline.length !== outlineN && !armed) {
       outlineN = d.outline.length;
-      side.replaceChildren(...d.outline.map(o => h("button", { type: "button", class: "ol", style: `--lv:${Math.max(0, o.level - 1)}`, onclick: () => { els[o.block]?.scrollIntoView({ block: "start" }); scroller.focus({ preventScroll: true }); } }, o.text)));
-      root.classList.toggle("has-outline", outlineN > 0);
+      outline(d.outline.map(o => ({ target: els[o.block], level: o.level, text: o.text })));
     }
     applyKeep();
     if (e.done && d.done && d.env && !arming && !armed) void arm(d);
@@ -203,7 +214,7 @@ export function docxView(e: Entry, ctx?: Ctx): View {
     paste: t => armed?.paste(t) ?? false,
     cut: () => armed?.cut() ?? null,
     keep: () => (armed ? armed.keep() : { top: null, scroll: scroller.scrollTop, sel: null, focus: false } as Keep),
-    destroy() { destroyed = true; armed?.destroy(); e.subs.delete(onProgress); io.disconnect(); urls.forEach(u => URL.revokeObjectURL(u)); },
+    destroy() { destroyed = true; dispose(); armed?.destroy(); e.subs.delete(onProgress); io.disconnect(); urls.forEach(u => URL.revokeObjectURL(u)); },
   };
   return v;
 }
@@ -238,7 +249,7 @@ function mdEl(b: MdBlock): HTMLElement {
 }
 
 export function markdownView(e: Entry): View {
-  const { root, scroller, col, key } = scaffold("md");
+  const { root, scroller, col, outlineFromDom, key, dispose } = scaffold("md");
   let destroyed = false, lastN = 0;
   let firstDone!: () => void;
   const ready = new Promise<void>(r => (firstDone = r));
@@ -259,12 +270,13 @@ export function markdownView(e: Entry): View {
         h("thead", null, h("tr", null, ...seg.head.map((x, c) => cell("th", x, seg.align[c])))),
         h("tbody", null, ...seg.rows.map(r => h("tr", null, ...seg.head.map((_, c) => cell("td", r[c] ?? "", seg.align[c]))))))));
     }
+    if (t.done) outlineFromDom();
     firstDone();
   }
   e.subs.add(render);
   e.ready.then(render);
   return {
     el: root, ready, key, focus: () => scroller.focus({ preventScroll: true }),
-    destroy() { destroyed = true; e.subs.delete(render); },
+    destroy() { destroyed = true; dispose(); e.subs.delete(render); },
   };
 }

@@ -164,8 +164,9 @@ export function buildCopy(sources: Source[]): Uint8Array {
   const nums = [...objs.keys()].sort((a, b) => a - b);
   for (const n of nums) { at.set(n, out.length); writeIndirect(n, 0, objs.get(n)!, out); }
   const size = nums[nums.length - 1] + 1, xr = out.length;
-  out.put(`xref\n0 ${size}\n0000000000 65535 f \n`);
-  for (let n = 1; n < size; n++) out.put(at.has(n) ? `${String(at.get(n)).padStart(10, "0")} 00000 n \n` : "0000000000 00000 f \n");
+  out.put(`xref\n0 ${size}\n`);
+  out.xref(null, 65535);
+  for (let n = 1; n < size; n++) out.xref(at.get(n) ?? null);
   out.put(`trailer\n<</Size ${size}/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF\n`);
   return out.done();
 }

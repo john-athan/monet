@@ -233,6 +233,10 @@ export class Out {
   private parts: Uint8Array[] = [];
   length = 0;
   put(s: string) { this.bytes(enc.encode(s)); }
+  /** Both classic writers use 20-byte rows. With a single LF the space after n or f is significant. */
+  xref(offset: number | null, generation = 0) {
+    this.put(String(offset ?? 0).padStart(10, "0") + " " + String(generation).padStart(5, "0") + (offset == null ? " f" : " n") + String.fromCharCode(32, 10));
+  }
   bytes(b: Uint8Array) { this.parts.push(b); this.length += b.length; }
   done(): Uint8Array {
     const r = new Uint8Array(this.length); let p = 0;

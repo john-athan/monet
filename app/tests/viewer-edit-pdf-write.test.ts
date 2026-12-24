@@ -3,12 +3,20 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PdfDoc } from "../viewer/edit/pdf/reader";
-import { Name, Ref, Stream, deflate, isDict, isName, textOf, type PObj } from "../viewer/edit/pdf/objects";
+import { Name, Out, Ref, Stream, deflate, isDict, isName, textOf, type PObj } from "../viewer/edit/pdf/objects";
 import { buildUpdate, newState, type EditState } from "../viewer/edit/pdf/edits";
 import { buildCopy, pagesLabel } from "../viewer/edit/pdf/copy";
 import { decodePng } from "../viewer/edit/pdf/png";
 import type { Annot } from "../viewer/edit/pdf/annots";
 import { classic, cat, formPdf, latin, streamFile, threePages } from "./viewer-edit-pdf-fixtures";
+
+test("classic xref entries occupy exactly 20 bytes, including the space before LF", () => {
+  const out = new Out();
+  out.xref(null, 65535);
+  out.xref(7);
+  expect(out.length).toBe(40);
+  expect(new TextDecoder().decode(out.done())).toBe("0000000000 65535 f \n0000000007 00000 n \n");
+});
 
 async function save(bytes: Uint8Array, edit: (st: EditState, doc: PdfDoc) => void): Promise<{ out: Uint8Array; doc: PdfDoc }> {
   const doc = await PdfDoc.open(bytes), st = newState(doc);

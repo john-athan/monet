@@ -1,6 +1,7 @@
 // A zip read from its directory at the end; an entry is inflated only when asked, in ranged reads of 1 MiB.
 import type { Bytes, Zip, ZipEntry } from "../types";
 import { readRange } from "./util";
+import { localBytes } from "../../shared/bytes";
 
 const STEP = 1 << 20;
 const u64 = (dv: DataView, o: number) => Number(dv.getBigUint64(o, true));
@@ -68,7 +69,7 @@ async function open(src: Bytes): Promise<Zip | null> {
     if (!en || (en.method !== 0 && en.method !== 8)) return null;
     if (en.size === 0 && en.csize <= 2) return new ReadableStream({ start(c) { c.close(); } });
     let pos = -1, end = 0;
-    const raw = new ReadableStream<Uint8Array>({
+    const raw = new ReadableStream<Uint8Array<ArrayBuffer>>({
       async pull(c) {
         if (pos < 0) { // the local header says how long its own name and extra field are
           const h = await src.read(en.off, 30);
@@ -81,7 +82,7 @@ async function open(src: Bytes): Promise<Zip | null> {
         const b = await src.read(pos, Math.min(STEP, end - pos));
         if (!b.length) throw new Error("zip: short read in " + name);
         pos += b.length;
-        c.enqueue(b);
+        c.enqueue(localBytes(b));
       },
     }, { highWaterMark: 0 });
     return en.method === 0 ? raw : raw.pipeThrough(new DecompressionStream("deflate-raw"));

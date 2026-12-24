@@ -1,9 +1,9 @@
 // Turns shared/styles.ts into what each client reads:
 //   styleCss()                    the token blocks at the top of the web stylesheet (build.ts prepends them)
 //   bun tools/styles.ts           writes the native copies: android/.../ui/Styles.kt, mac/Sources/Panel/Styles.swift,
-//                                 and the three marks as PNGs for both apps (rendered with rsvg-convert)
+//                                 the three marks as PNGs (rendered with rsvg-convert) and the small paintings for both apps
 // tests/styles.test.ts compares the committed native copies with nativeKotlin() and nativeSwift().
-import { writeFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { STYLES, THEME_KEYS, LIGHTS, tokens } from "../shared/styles";
 import type { Light, Theme } from "../shared/types";
@@ -68,11 +68,11 @@ export function nativeKotlin(): string {
   L.push("/** The colours of one style in one light. */");
   L.push(`data class Palette(\n${keys.map(k => `    val ${camel(k)}: Color,`).join("\n")}\n    val dark: Boolean,\n)`, "");
   L.push("/** Everything a client needs to wear a style. [mark] is the style's sign, rendered from the web SVG. */");
-  L.push("class Style(\n    val key: String, val brand: String,\n    val underline: Underline, val card: CardShape, val sun: SunMark,\n    val italic: Boolean, val tracking: Float, val mark: Int,\n    private val palettes: Map<Light, Palette>,\n) {\n    fun palette(l: Light): Palette = palettes.getValue(l)\n}", "");
+  L.push("class Style(\n    val key: String, val brand: String,\n    val underline: Underline, val card: CardShape, val sun: SunMark,\n    val italic: Boolean, val tracking: Float, val mark: Int, val painting: Int,\n    private val palettes: Map<Light, Palette>,\n) {\n    fun palette(l: Light): Palette = palettes.getValue(l)\n}", "");
   L.push("object Styles {");
   for (const t of THEME_KEYS) {
     const s = STYLES[t], tq = s.technique;
-    L.push(`    val ${t} = Style("${t}", "${s.brand}", Underline.${cap(tq.underline)}, CardShape.${cap(tq.card)}, SunMark.${cap(tq.sun)}, ${s.type.headings === "italic"}, ${s.type.tracking}f, R.drawable.mark_${t}, mapOf(`);
+    L.push(`    val ${t} = Style("${t}", "${s.brand}", Underline.${cap(tq.underline)}, CardShape.${cap(tq.card)}, SunMark.${cap(tq.sun)}, ${s.type.headings === "italic"}, ${s.type.tracking}f, R.drawable.mark_${t}, R.drawable.painting_${t}, mapOf(`);
     for (const l of LIGHTS) L.push(`        Light.${cap(l)} to Palette(${keys.map(k => `Color(${hex(nativeColour(t, l, k))})`).join(", ")}, ${tokens(t, l).scheme === "dark"}),`);
     L.push("    ))");
   }
@@ -90,13 +90,13 @@ export function nativeSwift(): string {
   L.push("/// The colours of one style in one light.");
   L.push(`struct Palette: Equatable {\n    var ${keys.map(camel).join(", ")}: Color\n    var dark: Bool\n}`, "");
   L.push("/// Everything a client needs to wear a style. `mark` names the PNG in Contents/Resources, rendered from the web SVG.");
-  L.push("struct Style: Equatable {\n    let key: String, brand: String\n    let underline: Underline, card: CardShape, sun: SunMark\n    let italic: Bool, tracking: CGFloat\n    /// font families to try in order for headings\n    let fonts: [String]\n    let mark: String\n    let palettes: [Light: Palette]\n    func palette(_ l: Light) -> Palette { palettes[l]! }\n}", "");
+  L.push("struct Style: Equatable {\n    let key: String, brand: String\n    let underline: Underline, card: CardShape, sun: SunMark\n    let italic: Bool, tracking: CGFloat\n    /// font families to try in order for headings\n    let fonts: [String]\n    let mark: String, painting: String\n    let palettes: [Light: Palette]\n    func palette(_ l: Light) -> Palette { palettes[l]! }\n}", "");
   L.push("private func rgba(_ v: UInt32) -> Color {");
   L.push("    Color(.sRGB, red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255, opacity: Double((v >> 24) & 255) / 255)");
   L.push("}", "", "enum Styles {");
   for (const t of THEME_KEYS) {
     const s = STYLES[t], tq = s.technique;
-    L.push(`    static let ${t} = Style(key: "${t}", brand: "${s.brand}", underline: .${tq.underline}, card: .${tq.card}, sun: .${tq.sun}, italic: ${s.type.headings === "italic"}, tracking: ${s.type.tracking}, fonts: ${JSON.stringify(s.type.native)}, mark: "mark-${t}", palettes: [`);
+    L.push(`    static let ${t} = Style(key: "${t}", brand: "${s.brand}", underline: .${tq.underline}, card: .${tq.card}, sun: .${tq.sun}, italic: ${s.type.headings === "italic"}, tracking: ${s.type.tracking}, fonts: ${JSON.stringify(s.type.native)}, mark: "mark-${t}", painting: "painting-${t}", palettes: [`);
     for (const l of LIGHTS) L.push(`        .${l}: Palette(${keys.map(k => `${camel(k)}: rgba(${hex(nativeColour(t, l, k))})`).join(", ")}, dark: ${tokens(t, l).scheme === "dark"}),`);
     L.push("    ])");
   }
@@ -107,10 +107,16 @@ export function nativeSwift(): string {
   return L.join("\n");
 }
 
+const drawable = join(ROOT, "android/app/src/main/res/drawable-nodpi"), res = join(ROOT, "mac/Resources");
+export const paintings = THEME_KEYS.map(t => ({
+  source: join(import.meta.dir, `../client/art/${t}-small.webp`),
+  copies: [join(drawable, `painting_${t}.webp`), join(res, `painting-${t}.webp`)],
+}));
+
 if (import.meta.main) {
   writeFileSync(KOTLIN_PATH, nativeKotlin());
   writeFileSync(SWIFT_PATH, nativeSwift());
-  const icons = join(import.meta.dir, "../client/icons"), drawable = join(ROOT, "android/app/src/main/res/drawable-nodpi"), res = join(ROOT, "mac/Resources");
+  const icons = join(import.meta.dir, "../client/icons");
   mkdirSync(drawable, { recursive: true }); mkdirSync(res, { recursive: true });
   for (const t of THEME_KEYS) {
     // 144 px: the 48 dp header mark at 3x on a phone, the 34 pt panel mark at 4x on the Mac
@@ -119,5 +125,6 @@ if (import.meta.main) {
       if (r.exitCode !== 0) throw new Error(`rsvg-convert ${t}: ${r.stderr}`);
     }
   }
-  console.log("wrote", KOTLIN_PATH, SWIFT_PATH, "and the marks");
+  for (const { source, copies } of paintings) for (const target of copies) copyFileSync(source, target);
+  console.log("wrote", KOTLIN_PATH, SWIFT_PATH, "and the marks and paintings");
 }

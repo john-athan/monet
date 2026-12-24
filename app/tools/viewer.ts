@@ -13,7 +13,7 @@ export const VIEWER_PATHS = [join(ROOT, "mac/Resources/viewer.html"), join(ROOT,
 
 /** The minified bundle, before inlining. */
 export async function bundleViewer(): Promise<string> {
-  const r = await Bun.build({ entrypoints: [join(APP, "viewer/main.ts")], minify: true, target: "browser", format: "esm", sourcemap: "none", write: false });
+  const r = await Bun.build({ entrypoints: [join(APP, "viewer/main.ts")], minify: true, target: "browser", format: "esm", sourcemap: "none" });
   if (!r.success) throw new Error("viewer build failed:\n" + r.logs.map(String).join("\n"));
   return r.outputs[0].text();
 }

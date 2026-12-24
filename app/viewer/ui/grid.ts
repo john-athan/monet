@@ -29,13 +29,13 @@ function lum(hex: string): number {
 }
 
 export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
-  const scroller = h("div", { class: "scroller", tabindex: 0, "aria-label": "Tabelle" });
+  const scroller = h("div", { class: "scroller", tabindex: 0, role: "region", "aria-label": "Tabelle" });
   const sizer = h("div", { class: "sizer" });
   const canvas = h("canvas", { class: "gridcanvas" });
   sizer.append(canvas);
   scroller.append(sizer);
   const wrap = h("div", { class: "gridwrap" }, scroller);
-  const tabBar = h("div", { class: "tabs", role: "tablist", hidden: !tabs });
+  const tabBar = h("div", { class: "tabs", role: "group", "aria-label": "Tabellenblätter", hidden: !tabs });
   const root = h("div", { class: "sheetview" }, wrap, tabBar);
   const g = canvas.getContext("2d")!;
 
@@ -285,7 +285,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
     if (!e.wb) return;
     e.wb.sheets.forEach((s, i) => {
       if (s.hidden) return;
-      tabBar.append(h("button", { type: "button", role: "tab", class: "tab", "aria-selected": String(i === e.sheetIdx), onclick: async () => {
+      tabBar.append(h("button", { type: "button", class: "tab", "aria-pressed": String(i === e.sheetIdx), onclick: async () => {
         if (i === e.sheetIdx) return;
         sel = null; await e.loadSheet(i); drawTabs(); scroller.focus();
       } }, s.name));
@@ -293,7 +293,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
   }
   const tabsSignature = () => book ? book.sheets.map(s => s.name + (s === curSlot ? "*" : "") + (s.hidden ? "h" : "")).join("\u0000") : "";
   function tabButton(slot: BookSheet, pos: number): HTMLElement {
-    const b = h("button", { type: "button", role: "tab", class: "tab", "data-pos": String(pos), "aria-selected": String(slot === curSlot) }, slot.name);
+    const b = h("button", { type: "button", class: "tab", "data-pos": String(pos), "aria-pressed": String(slot === curSlot) }, slot.name);
     b.addEventListener("click", () => { if (suppressClick) { suppressClick = false; return; } void switchTo(slot); scroller.focus({ preventScroll: true }); });
     b.addEventListener("contextmenu", ev => { if (!editable()) return; ev.preventDefault(); tabMenu(slot, ev.clientX, ev.clientY); });
     b.addEventListener("dblclick", () => renameInline(slot));
@@ -741,7 +741,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
     d => findFrom(d, false),
     () => { query = ""; draw(); scroller.focus(); },
     () => replacer());
-  wrap.append(bar.el);
+  root.prepend(bar.el);
 
   function key(cmd: Cmd, shift: boolean): boolean {
     if (cmd === "find") { bar.open(); return true; }

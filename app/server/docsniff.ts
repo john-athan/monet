@@ -2,6 +2,7 @@
 // The bytes decide the family, the name only picks within it; what is none of them is kept as kind 'other'.
 // Also the text helpers the sheets need: decoding, CSV, the grid caps, the cover drawn as SVG and the zip entry reader.
 import type { DocKind } from "../shared/types";
+import { localBytes } from "../shared/bytes";
 import { looksMail } from "../viewer/read/eml";
 
 export type DocType = { format: string; kind: DocKind; mime: string; /** kind 'other' only: no NUL in the first 64 KiB and valid UTF-8 */ isText?: boolean };
@@ -99,7 +100,7 @@ export function zipRead(src: DocSource, z: ZipEntry, max = 64 << 20): Uint8Array
   const raw = src.read(at, z.csize);
   if (raw.length !== z.csize) return null;
   if (z.method === 0) return raw;
-  try { const out = Bun.inflateSync(raw); return out.length === z.size ? out : null; } catch { return null; }
+  try { const out = Bun.inflateSync(localBytes(raw)); return out.length === z.size ? out : null; } catch { return null; }
 }
 
 /** Audio by its first bytes; the name only picks within the family. M4A/M4B/M4P are audio although the video rule takes every ftyp. */

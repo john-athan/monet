@@ -8,17 +8,17 @@ import type { Ctx, View } from "./view";
 
 export function markdownEditView(e: Entry, ctx: Ctx): View {
   const kept = ctx.keep as { md?: boolean } | undefined;
-  let cur: View = kept && kept.md === false ? textView(e, ctx) : markdownView(e);
-  const isText = () => cur !== rendered;
-  const rendered = cur;
+  let source = kept?.md === false;
+  let cur: View = source ? textView(e, ctx) : markdownView(e);
   const root = h("div", { class: "mdedit" }, cur.el);
   function toText(then: (t: View) => void) {
-    if (isText()) { then(cur); return; }
+    if (source) { then(cur); return; }
     const t = textView(e, { ...ctx, keep: undefined });
-    rendered.destroy();
+    cur.destroy();
+    source = true;
     cur = t;
     root.replaceChildren(t.el);
-    void t.ready.then(() => setTimeout(() => then(t), 0)); // the editor arms once the line format is read
+    void t.ready.then(() => setTimeout(() => { if (root.isConnected) then(t); }, 0)); // the editor arms once the line format is read
   }
   const v: View = {
     el: root,
@@ -27,17 +27,17 @@ export function markdownEditView(e: Entry, ctx: Ctx): View {
     focus: () => cur.focus?.(),
     copyText: () => cur.copyText?.() ?? null,
     key(cmd, shift) {
-      if (!isText() && (cmd === "enter" || cmd === "f2")) { toText(t => t.key?.("f2", false)); return true; }
+      if (!source && (cmd === "enter" || cmd === "f2")) { toText(t => t.key?.("f2", false)); return true; }
       return cur.key?.(cmd, shift) ?? false;
     },
     typed(ch) {
-      if (isText()) return cur.typed?.(ch) ?? false;
+      if (source) return cur.typed?.(ch) ?? false;
       toText(t => t.typed?.(ch));
       return true;
     },
-    keep: () => ({ ...(cur.keep?.() as object ?? {}), md: !isText() }),
+    keep: () => ({ ...(cur.keep?.() as object ?? {}), md: !source }),
     destroy() { cur.destroy(); },
   };
-  root.addEventListener("dblclick", () => { if (!isText()) toText(t => t.key?.("f2", false)); });
+  root.addEventListener("dblclick", e => { if (!source && (e.target as HTMLElement).closest(".rcol")) toText(t => t.key?.("f2", false)); });
   return v;
 }

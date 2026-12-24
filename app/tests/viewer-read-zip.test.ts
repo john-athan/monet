@@ -4,6 +4,20 @@ import { randomBytes } from "node:crypto";
 import { bytesOf, zipWrite } from "../tools/viewer-fixtures";
 import { kindOf } from "../viewer/read/kind";
 import { openZip } from "../viewer/read/zip";
+import { localBytes } from "../shared/bytes";
+
+test("byte ranges passed to document APIs preserve offsets and only copy shared buffers", () => {
+  const bytes = Uint8Array.of(0, 7, 8, 0);
+  const local = localBytes(bytes.subarray(1, 3));
+  expect(local.buffer).toBe(bytes.buffer);
+  expect([...local]).toEqual([7, 8]);
+  const shared = new Uint8Array(new SharedArrayBuffer(4));
+  shared.set(bytes);
+  const copied = localBytes(shared.subarray(1, 3));
+  shared.fill(0);
+  expect(copied.buffer).toBeInstanceOf(ArrayBuffer);
+  expect([...copied]).toEqual([7, 8]);
+});
 
 const dec = new TextDecoder();
 

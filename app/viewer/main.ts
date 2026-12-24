@@ -5,7 +5,7 @@ import { act, blockCache, fileBytes, getRow, params, platform, writeFile } from 
 import { copyName } from "./edit/editor";
 import { blankFile, freshName, type BlankFormat } from "./edit/blank";
 import { h, errorBox } from "./ui/dom";
-import { iconBtn } from "./ui/icon";
+import { icon, iconBtn } from "./ui/icon";
 import { Entries, DOC_KINDS } from "./ui/entries";
 import { gridView } from "./ui/grid";
 import { mapKey, type Cmd } from "./ui/keys";
@@ -51,11 +51,13 @@ const closeBtn = iconBtn("x", "Schließen", () => closeWindow(), "x");
 function closeWindow() { guard(() => { void act("close", { i: row.items[idx]?.i ?? 0, force: 1 }); }); }
 const bar = h("header", { class: "bar" }, h("div", { class: "id" }, fname, count, folder), stat, acts, closeBtn);
 const content = h("div", { class: "content" });
-const prev = h("button", { type: "button", class: "edge prev", title: "Vorherige Datei", "aria-label": "Vorherige Datei", onclick: () => step(-1) }, "‹");
-const next = h("button", { type: "button", class: "edge next", title: "Nächste Datei", "aria-label": "Nächste Datei", onclick: () => step(1) }, "›");
-const stage = h("main", { class: "stage" }, content, prev, next);
+const prev = h("button", { type: "button", class: "edge prev", title: "Vorherige Datei", "aria-label": "Vorherige Datei", onclick: () => step(-1) }, icon("chevron", 20));
+const next = h("button", { type: "button", class: "edge next", title: "Nächste Datei", "aria-label": "Nächste Datei", onclick: () => step(1) }, icon("chevron", 20));
+const stage = h("main", { class: "stage" }, content);
 const strip = makeStrip([], i => goto(i));
-const app = h("div", { class: "shell" }, bar, stage, strip.el);
+const film = h("footer", { class: "film", hidden: true }, prev, strip.el, next);
+const app = h("div", { class: "shell" }, bar, stage, film);
+const more = moreMenu();
 if (isMac) app.classList.add("mac");
 document.body.append(app);
 
@@ -70,9 +72,11 @@ function renderBar() {
   folder.textContent = row.folder ?? "";
   stat.textContent = status;
   const many = row.items.length > 1;
-  prev.hidden = !many || idx === 0; next.hidden = !many || idx === row.items.length - 1;
-  strip.el.hidden = !many;
+  film.hidden = !many;
+  prev.disabled = idx === 0; next.disabled = idx === row.items.length - 1;
+  more.close();
   acts.replaceChildren();
+  bar.classList.toggle("asking", !!prompt);
   if (prompt) {
     const p = prompt;
     acts.append(h("span", { class: "ask" }, p.text));
@@ -88,25 +92,49 @@ function renderBar() {
   if (macLike) acts.append(iconBtn("ordner-suche", "Im Finder zeigen", () => { void act("reveal", { i: it.i }); }));
   if (row.canWiden) acts.append(iconBtn("ordner", "Ganzen Ordner zeigen", () => { void act("widen", { i: it.i }); }));
   if (many) acts.append(iconBtn("fotos", "Lichttisch", toggleTisch));
-  if (it) acts.append(moreMenu());
+  if (it) acts.append(more.el);
 }
 function ask(p: Prompt | null) { prompt = p; renderBar(); }
 const cancelPrompt = () => { const p = prompt; if (!p) return; p.buttons[p.buttons.length - 1].on(); };
 
 /** The bar's "…": the file actions, and saving a copy. */
-function moreMenu(): HTMLElement {
-  const it = row.items[idx];
-  const item = (label: string, on: () => void) => h("button", { type: "button", role: "menuitem", onclick: () => { menu.hidden = true; on(); } }, label);
-  const menu = h("div", { class: "menu", role: "menu", hidden: true },
+function moreMenu() {
+  const item = (label: string, on: () => void) => h("button", { type: "button", role: "menuitem", tabindex: -1, onclick: () => { close(); on(); } }, label);
+  const menu = h("div", { class: "menu", role: "menu", "aria-label": "Dateiaktionen", hidden: true },
     item("Neu", () => guard(askNew)),
     item("Kopie sichern", () => { void save(true); }),
     item("Umbenennen", () => guard(rename)),
     item("Duplizieren", () => guard(duplicate)),
     item("In den Papierkorb", () => guard(trash)));
-  void it;
-  const b = iconBtn("mehr", "Mehr", () => { menu.hidden = !menu.hidden; }, "", { "aria-haspopup": "menu" });
-  addEventListener("pointerdown", e => { if (!b.parentElement?.contains(e.target as Node)) menu.hidden = true; }, { capture: true });
-  return h("span", { class: "morewrap" }, b, menu);
+  const choices = Array.from(menu.querySelectorAll("button"));
+  const b = iconBtn("mehr", "Mehr", () => menu.hidden ? open() : close(), "", { "aria-haspopup": "menu", "aria-expanded": "false" });
+  const el = h("span", { class: "morewrap" }, b, menu);
+  function open(at = 0) {
+    menu.hidden = false;
+    b.setAttribute("aria-expanded", "true");
+    choices[at].focus({ preventScroll: true });
+  }
+  function close(restore = false) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    b.setAttribute("aria-expanded", "false");
+    if (restore) b.focus({ preventScroll: true });
+  }
+  el.addEventListener("keydown", e => {
+    const n = choices.length, i = choices.indexOf(e.target as HTMLButtonElement);
+    if (e.key === "ArrowDown") open((i + 1) % n);
+    else if (e.key === "ArrowUp") open(i < 0 ? n - 1 : (i + n - 1) % n);
+    else if (menu.hidden) return;
+    else if (e.key === "Escape") close(true);
+    else if (e.key === "Home") open();
+    else if (e.key === "End") open(n - 1);
+    else { if (e.key === "Tab") close(true); e.stopPropagation(); return; }
+    e.stopPropagation(); e.preventDefault();
+  });
+  const outside = (e: Event) => { if (!menu.hidden && !el.contains(e.target as Node)) close(); };
+  addEventListener("pointerdown", outside, { capture: true });
+  addEventListener("focusin", outside);
+  return { el, close, isOpen: () => !menu.hidden };
 }
 let flashT: ReturnType<typeof setTimeout> | undefined;
 /** A message in the bar; it goes away by itself after 5 s (the upload answers, pressing U shows them again). */
@@ -366,6 +394,7 @@ function toggleTisch() {
 
 /* ---------- keys ---------- */
 function handle(cmd: Cmd, shift: boolean): boolean {
+  if (more.isOpen() && cmd === "escape") { more.close(true); return true; }
   if (tisch) {
     if (cmd === "lichttisch" || cmd === "escape") { closeTisch(true); return true; }
     if (cmd === "left" || cmd === "right" || cmd === "up" || cmd === "down" || cmd === "enter" || cmd === "pageup" || cmd === "pagedown" || cmd === "home" || cmd === "end") { tisch.key(cmd); return true; }
@@ -390,7 +419,9 @@ function handle(cmd: Cmd, shift: boolean): boolean {
   }
 }
 addEventListener("keydown", e => {
+  if (e.defaultPrevented || e.isComposing) return;
   const t = e.target as HTMLElement;
+  if (t.closest?.(".findbar") && e.key !== "Escape" && !(e.key === "f" && (e.ctrlKey || e.metaKey))) return;
   const inField = t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || !!t?.isContentEditable;
   // a printable key goes to the view first: a sheet starts editing the cell, a document types
   if (!inField && !prompt && !tisch && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== " " && view?.typed?.(e.key)) { e.preventDefault(); return; }

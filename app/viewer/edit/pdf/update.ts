@@ -81,7 +81,7 @@ export class Update {
         out.put(`${keys[i]} ${j - i + 1}\n`);
         for (let k = i; k <= j; k++) {
           const e = entries.get(keys[k])!;
-          out.put(`${String(e.t === 1 ? e.a : 0).padStart(10, "0")} ${String(e.b).padStart(5, "0")} ${e.t === 1 ? "n" : "f"} \n`);
+          out.xref(e.t === 1 ? e.a : null, e.b);
         }
         i = j + 1;
       }

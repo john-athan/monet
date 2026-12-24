@@ -3,6 +3,7 @@
 import type { Block, Bytes, Doc, Run, Zip } from "../types";
 import { Reporter, Slicer, XmlScanner, attr, decodeEntities, scanAll, throwIfAborted, unreadable, type XmlHandler } from "./util";
 import { openZip } from "./zip";
+import { localBytes } from "../../shared/bytes";
 
 export type PStyle = Extract<Block, { t: "p" }>["style"];
 type Align = NonNullable<Extract<Block, { t: "p" }>["align"]>;
@@ -335,7 +336,7 @@ export async function openDocx(src: Bytes, onProgress?: (d: Doc) => void, signal
     async image(id) {
       const b = await z.bytes(id);
       if (!b) return null;
-      return new Blob([b], { type: MIME[id.slice(id.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream" });
+      return new Blob([localBytes(b)], { type: MIME[id.slice(id.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream" });
     },
   };
   doc.env = {

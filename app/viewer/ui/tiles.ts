@@ -33,7 +33,7 @@ export function makeStrip(items: FileRef[], go: (idx: number) => void): Strip {
       let t = live.get(i);
       if (!t) {
         const it = list[i];
-        t = h("button", { type: "button", class: "stile", style: `left:${i * TILE}px`, title: it.name, "aria-label": it.name, onclick: () => go(i) }, thumb(it, 56));
+        t = h("button", { type: "button", class: "stile", style: `left:${i * TILE + 3}px`, title: it.name, "aria-label": it.name, onclick: () => go(i) }, thumb(it, 56));
         live.set(i, t); sizer.append(t);
       }
       t.classList.toggle("on", i === cur);
@@ -79,7 +79,7 @@ export function makeTisch(items: FileRef[], cur: number, open: (idx: number) => 
     sel = i; update();
   }
   const sizer = h("div", { class: "tsizer" });
-  const el = h("div", { class: "tisch", tabindex: 0, role: "grid", "aria-label": "Lichttisch" }, bar, sizer);
+  const el = h("div", { class: "tisch", tabindex: 0, role: "group", "aria-label": "Lichttisch" }, bar, sizer);
   const live = new Map<number, HTMLElement>();
   const cols = () => tischCols(el.clientWidth);
   function render() {
@@ -94,7 +94,7 @@ export function makeTisch(items: FileRef[], cur: number, open: (idx: number) => 
       let t = live.get(i);
       if (!t) {
         const it = items[i];
-        t = h("button", { type: "button", class: "ttile", tabindex: -1, "aria-pressed": "false", onclick: (e: MouseEvent) => { if (e.metaKey || e.shiftKey || e.ctrlKey) toggle(i); else open(i); } },
+        t = h("button", { type: "button", class: "ttile", title: it.name, tabindex: -1, "aria-pressed": "false", onclick: (e: MouseEvent) => { if (e.metaKey || e.shiftKey || e.ctrlKey) toggle(i); else open(i); } },
           thumb(it, CELL_W, true), h("span", { class: "tname" }, it.name), h("span", { class: "tnum", "aria-hidden": "true" }));
         live.set(i, t); sizer.append(t);
       }
