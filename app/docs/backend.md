@@ -82,7 +82,8 @@ Every response carries the spec's CSP (plus `base-uri 'none'; form-action 'self'
 | `GET /api/timeline?favorite=1&album=<id>` | favourites and album pages without a new endpoint |
 | `GET /api/trash`, `POST /api/items/:id/restore` | the soft delete needs a way back |
 | `GET /api/albums/:id`, `DELETE /api/albums/:id` | an album page |
-| `POST /api/export/ack {ids}` | the Mac confirms a second copy; read back in `ItemDetail.backup.secondCopyAt` and `/api/status.secondCopy {n,last}` |
+| `POST /api/export/ack {ids}` | legacy claims in `ItemDetail.backup.secondCopyAt` and `/api/status.secondCopy {n,last}` |
+| `POST /api/export/checks`, `/api/replicas/*` | [Per-device verification, restore points and private backups](replicas.md) |
 | `/api/index/:id` accepts `vision-ocr` for OCR-only posts | the Mac's OCR does not come from the image model |
 | `/media/:id/s|m` for devices with `index` or `upload` | thumbnails for the Mac panel and the Android queue |
 | scope `export` for Mac devices | the Mac needs originals; Android must not get them |

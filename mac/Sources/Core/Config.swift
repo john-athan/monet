@@ -28,6 +28,8 @@ struct Config: Codable, Equatable {
     var paused = false
     var archivePath: String?
     var archiveLast: Date?
+    var mediaArchive: Bool?
+    var privateSources: [PrivateSource]?
     /// The owner's style as the server last said it, so the panel wears it from the first frame.
     var theme: String?
 
@@ -37,10 +39,18 @@ struct Config: Codable, Equatable {
         return (try? dec.decode(Config.self, from: d)) ?? Config()
     }
 
-    func save(to url: URL) {
+    /// Upload and download permissions belong to one account, even when the
+    /// replacement server has the same URL or reuses its numeric device id.
+    func disconnected() -> Config { Config(serverURL:serverURL, paused:paused) }
+
+    @discardableResult
+    func save(to url: URL) -> Bool {
         let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601; enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let d = try? enc.encode(self) else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? d.write(to: url, options: .atomic)
+        do {
+            let d = try enc.encode(self)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try d.write(to: url, options: .atomic)
+            return true
+        } catch { return false }
     }
 }

@@ -22,6 +22,8 @@ import dev.kaleve.monet.core.Light
 import dev.kaleve.monet.core.lightFor
 import dev.kaleve.monet.ui.Model
 import dev.kaleve.monet.ui.Root
+import dev.kaleve.monet.ui.OfflineRecovery
+import dev.kaleve.monet.ui.PhotoReviewDialog
 import dev.kaleve.monet.work.BackupState
 import dev.kaleve.monet.work.Scheduler
 import kotlinx.coroutines.delay
@@ -32,6 +34,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val recovery = intent.action == "dev.kaleve.monet.RESTORE"
+        if (recovery) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val model = Model(applicationContext)
         // Debug builds only: `--es light mittag` pins the light for screenshots.
         val forced = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
@@ -52,6 +56,10 @@ class MainActivity : ComponentActivity() {
             val view = LocalView.current
             SideEffect { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !p.dark; WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !p.dark }
 
+            if (recovery) {
+                OfflineRecovery(model,p)
+                return@setContent
+            }
             val progress by BackupState.running.collectAsState()
             val unauthorized by BackupState.unauthorized.collectAsState()
             if (unauthorized) model.paired = false
@@ -77,18 +85,30 @@ class MainActivity : ComponentActivity() {
                 if (r.resultCode == RESULT_OK) scope.launch { model.finishFree(freeIds) }
             }
 
-            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { model.refresh(); model.checkServer() } }
-            LaunchedEffect(model.paired, model.hasAccess) { if (model.paired && !model.hasAccess) askPerms() }
+            // PairScreen leaves composition immediately on success. Its coroutine cannot finish
+            // loading the folders. Refresh and probe the new connection from the activity.
+            var resumes by remember { mutableIntStateOf(0) }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
+            LaunchedEffect(model.paired, resumes) {
+                if (resumes > 0 && model.paired) model.checkServer()
+            }
+            LaunchedEffect(model.paired, model.hasAccess) {
+                if (model.paired && !model.hasAccess && !model.settings.pairedAgain) askPerms()
+            }
             // The numbers move while a run is going and once more when it ends.
-            LaunchedEffect(progress == null, progress?.done?.div(10)) { model.refresh() }
+            LaunchedEffect(model.paired, resumes, model.folderRevision, progress == null, progress?.done?.div(10)) { model.refresh() }
 
+            LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { model.cancelReview() }
             Root(model, p, askPerms) { m ->
-                m.freeing = true
-                scope.launch {
-                    val req = m.prepareFree()
-                    if (req == null) { m.freeing = false } else {
+                if (m.progress == null) m.checkPhotos(scope) else m.cancelReview()
+            }
+            model.review?.takeIf { model.paired }?.let { check ->
+                PhotoReviewDialog(model,p,check) { all ->
+                    model.checkPhotos(scope,check,all) { req ->
+                        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@checkPhotos
                         freeIds = req.ids
                         deleter.launch(IntentSenderRequest.Builder(req.request.intentSender).build())
+                        model.freeing = true
                     }
                 }
             }

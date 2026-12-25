@@ -4,23 +4,27 @@
 # Photos library are not touched; the token lives in a temp home.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-TESTDATA="${MONET_TESTDATA:?set MONET_TESTDATA to a folder of test photos (jpg, png, heic)}"
 WORK="$(mktemp -d)"
-BIN="$PWD/build/Monet.app/Contents/MacOS/monet"
-[ -x "$BIN" ] || tools/build-app.sh
+cleanup() {
+  if [ -n "${SRV:-}" ]; then kill "$SRV" 2>/dev/null || true; wait "$SRV" || true; fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+# shellcheck source=./fixtures.sh
+. Tests/fixtures.sh
+prepare_test_data "$WORK"
 bun Tests/real_server.ts > "$WORK/srv.json" 2>"$WORK/srv.err" & SRV=$!
-trap 'kill $SRV 2>/dev/null || true; sleep 0.5; rm -rf "$WORK"' EXIT
-for i in $(seq 1 100); do [ -s "$WORK/srv.json" ] && break; sleep 0.2; done
+for _ in {1..100}; do [ -s "$WORK/srv.json" ] && break; sleep 0.2; done
 BASE=$(python3 -c "import json;print(json.load(open('$WORK/srv.json'))['origin'])")
 CODE=$(python3 -c "import json;print(json.load(open('$WORK/srv.json'))['code'])")
 SDIR=$(python3 -c "import json;print(json.load(open('$WORK/srv.json'))['dir'])")
 DB="$SDIR/monet.db"
-EXPECT=$(find "$TESTDATA" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.heic' \) ! -name '.*' | wc -l | tr -d ' ')
 
 # 40 MiB JPEG (a real photo plus zero padding): three chunks. The first 16 MiB go up by hand so the agent's
 # request at offset 0 is answered 409 with the server's size and it has to resume.
 mkdir -p "$WORK/big"
-cat "$TESTDATA/20201101_133230.jpg" > "$WORK/big/big.jpg"
+# Keep this independent of the names and formats in an optional sample folder.
+vips black "$WORK/big/big.jpg" 128 96
 head -c 41943040 /dev/zero >> "$WORK/big/big.jpg"
 TOTAL=$(stat -f %z "$WORK/big/big.jpg")
 BIGSHA=$(shasum -a 256 "$WORK/big/big.jpg" | cut -d' ' -f1)
@@ -51,16 +55,13 @@ echo "== second copy"
 mkdir -p "$WORK/archive"
 A1=$("$BIN" archive --home "$HOME1" --server "$BASE" --dir "$WORK/archive"); echo "$A1"
 A2=$("$BIN" archive --home "$HOME1" --server "$BASE" --dir "$WORK/archive"); echo "$A2"
-N=$(find "$WORK/archive" -type f ! -path '*/.monet-tmp/*' | wc -l | tr -d ' ')
-ACK=$(sqlite3 "$DB" "select count(*) from item where second_copy_at is not null")
-echo "archive files=$N acked on server=$ACK"
-python3 -c "
-import json; a=json.loads('''$A1'''); b=json.loads('''$A2''')
-assert a['copied']==$EXPECT+1 and a['failed']==0, a
-assert b['copied']==0 and b['skipped']==0, b
-assert $N==$EXPECT+1 and $ACK==$EXPECT+1"
-BAD=0; for f in $(find "$WORK/archive" -type f); do [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" = "$(basename "${f%.*}")" ] || BAD=1; done
-[ $BAD = 0 ] && echo "archive hashes verified"
+check_media_archive "$WORK/archive" "$((EXPECT+1))" "$A1" "$A2"
+ACK=$(sqlite3 "$DB" "SELECT count(DISTINCT i.id) FROM archive_check c
+  JOIN item i ON i.id=c.item_id AND i.sha256=c.sha256
+  JOIN auth_device d ON d.id=c.device_id AND d.account_id=i.owner_id
+  WHERE d.kind='mac' AND d.revoked_at IS NULL AND c.verified_at>0")
+echo "server confirmations=$ACK"
+[ "$ACK" -eq "$((EXPECT+1))" ]
 echo "== device session cookie"
 curl -s -D - -o /dev/null -X POST -H "Authorization: Bearer $TOKEN" "$BASE/api/devices/session" | grep -i "^set-cookie" | sed 's/=[^;]*;/=<redacted>;/'
 echo "real integration ok"

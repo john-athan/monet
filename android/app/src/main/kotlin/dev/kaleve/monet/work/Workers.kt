@@ -16,22 +16,24 @@ class BackupWorker(private val ctx: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result = oneAtATime.withLock { backup() }
 
     private suspend fun backup(): Result {
-        val token = TokenVault(ctx).load() ?: return Result.success()
         if (!Media.hasAccess(ctx)) return Result.success()
         val settings = Settings(ctx)
-        val engine = Engine(ctx.contentResolver, settings, SqlHashStore(ctx), Api(settings.server, token))
+        val connection = settings.connection() ?: return Result.success()
+        val engine = Engine(ctx.contentResolver, settings, SqlHashStore(ctx,connection.generation), connection.api)
+        fun stopped() = isStopped || settings.generation != connection.generation
         var lastNotify = 0L
         var posting: java.util.concurrent.Future<*>? = null
         try { setForeground(Notifications.info(ctx, 0, 0)) } catch (_: Exception) { /* not allowed from background: carry on without */ }
         val outcome = try {
             engine.run(progress = { d, t, part ->
+                if (stopped()) return@run
                 BackupState.running.value = BackupState.Progress(d, t)
                 val now = System.currentTimeMillis()
                 if (now - lastNotify > 1500) {
                     lastNotify = now
                     try { posting = setForegroundAsync(Notifications.info(ctx, d, t, part)) } catch (_: Exception) {}
                 }
-            }, stopped = { isStopped })
+            }, stopped = ::stopped)
         } finally {
             BackupState.running.value = null
             // setForegroundAsync only queues the update. One that lands after WorkManager has already taken the
@@ -40,9 +42,15 @@ class BackupWorker(private val ctx: Context, params: WorkerParameters) : Corouti
             Notifications.clear(ctx)
         }
         return when (outcome) {
-            Outcome.Done -> Result.success()
-            Outcome.Retry -> if (isStopped) Result.success() else Result.retry()
-            Outcome.Unauthorized -> { TokenVault(ctx).clear(); BackupState.unauthorized.value = true; Result.failure() }
+            Outcome.Done -> {
+                settings.whileCurrent(connection.generation) { settings.lastBackupAt = System.currentTimeMillis() }
+                Result.success()
+            }
+            Outcome.Retry -> if (stopped()) Result.success() else Result.retry()
+            Outcome.Unauthorized -> {
+                BackupState.rejected(settings,connection)
+                Result.failure()
+            }
         }
     }
 
@@ -76,6 +84,7 @@ object Scheduler {
 
     /** Safety net every 6 hours, plus the MediaStore watcher. The watcher depends on no switch. */
     private fun schedule(ctx: Context, periodic: ExistingPeriodicWorkPolicy) {
+        ReplicaWorker.schedule(ctx, periodic)
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("periodic", periodic,
             PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setConstraints(constraints(Settings(ctx))).build())
         watch(ctx, ExistingWorkPolicy.KEEP)

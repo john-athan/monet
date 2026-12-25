@@ -38,6 +38,13 @@ test("Babelfisch is bearer-only and confined to the paired library, including su
     await Bun.write(srv.dir+"/data/t/aa/"+sha+"-m.webp","preview");
     const images=await result({action:"photos",person:"nora",format:"jpg",from:"2026-06-01",through:"2026-08-31"});
     expect(images.items.length).toBe(1);
+    for (const id of [1,2]) db.query("INSERT INTO item_fts(rowid,place) VALUES(?,'Venedig')").run(id);
+    for (const query of ["venice","Venedig"]) {
+      const byCity=await result({action:"photos",query});
+      expect(byCity.items.map((row:any)=>row.href)).toEqual(["/foto/1"]);
+      expect(byCity.items[0]).not.toHaveProperty("lat");
+      expect(byCity.items[0]).not.toHaveProperty("lon");
+    }
     expect(images.speech).toBe("I found 1 photo.");
     const german=await result({action:"photos",language:"de"});
     expect(german.speech).toBe("Ich habe ein Foto gefunden.");

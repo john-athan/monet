@@ -34,7 +34,10 @@ async function upDoc(bytes: Uint8Array | string, name: string, extra = "", token
 async function done(id: number): Promise<any> {
   for (let i = 0; i < 900; i++) {
     const d = await j(await srv.fetch(`/api/docs/${id}`, { cookie }));
-    if (d.state !== "pending") return d;
+    // The render finishes just before the asynchronous date pass. Mail uses
+    // the sent date, so don't assert against the interim upload fallback.
+    if (d.state !== "pending" && (d.state !== "ok" || !["msg","eml"].includes(d.format) ||
+      srv.db().query("SELECT 1 FROM doc WHERE id=? AND taken_at IS NOT NULL").get(id))) return d;
     await Bun.sleep(200);
   }
   throw new Error("still pending");

@@ -37,5 +37,15 @@ func runStateStoreTests() {
         }
         let again = try! StateStore(path: path)
         Check.equal(again.lookup(key: "p:XYZ")?.sha, "cc", "survives a restart")
+        try! again.retire()
+        let next = try! StateStore(path: path)
+        next.put(key: "new", source: "photos", size: 1, mtime: 2, sha: "cc")
+        again.markUploaded(sha: "cc", itemId: 55)
+        again.put(key: "stale", source: "photos", size: 2, mtime: 3, sha: "dd")
+        again.setMeta("cursor","old")
+        Check.isNil(next.lookup(key: "p:XYZ"), "pairing clears upload cache")
+        Check.that(next.lookup(key: "new")?.uploaded == false, "late acknowledgement belongs to the old pairing")
+        Check.isNil(next.lookup(key:"stale"), "retired scanner cannot write again")
+        Check.isNil(next.meta("cursor"), "retired archive cannot change the new cursor")
     }
 }

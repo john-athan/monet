@@ -18,9 +18,35 @@ class HashStoreTest {
         assertEquals(100L, s.get(1, 10, 5)!!.uploadedAt); assertTrue(s.get(1, 10, 5)!!.onServer)
     }
 
-    @Test fun cameraAndScreenshotsAreOnByDefault() {
+    @Test fun existingInstallationsKeepTheirOriginalCameraAndScreenshotDefaults() {
         assertTrue(onByDefault("Camera")); assertTrue(onByDefault("Screenshots"))
         for (b in listOf("WhatsApp Images", "Download", "Pictures", "")) assertFalse(b, onByDefault(b))
+    }
+
+    @Test fun newPairingRespectsExplicitChoiceAndCleanupSkipsDisabledFolders() {
+        val selected = setOf("Camera")
+        assertTrue(onByDefault("Camera", false, selected))
+        assertFalse(onByDefault("Screenshots", false, selected))
+        assertFalse(onByDefault("Camera", false, emptySet()))
+        assertFalse(onByDefault("Camera", true, selected))
+        val s = MemoryHashStore()
+        for (i in 1L..2L) s.put(Seen(i, 10, 5, "a$i", true, 1, false))
+        val files = listOf(local(1), local(2, bucket = 9))
+        assertEquals(listOf(1L), confirmed(files, s, setOf(1L)).map { it.first.id })
+        assertTrue(confirmed(files, s, emptySet()).isEmpty())
+    }
+
+    @Test fun pairingAgainNeedsFreshFolderConsentEvenForANewCameraBucket() {
+        for (b in listOf("Camera", "Screenshots", "Pictures")) assertFalse(b, onByDefault(b, pairedAgain = true))
+    }
+
+    @Test fun anEnabledPhotoFolderCanStillBeDisabledAfterRemovingItsLastOriginal() {
+        val saved = mapOf(1L to "Camera", 3L to "Pictures")
+        val empty = photoFolders(emptyList(), saved) { id, _ -> id == 1L }
+        assertEquals(listOf(Folder(1, "Camera", 0, 0, true)), empty)
+        val back = listOf(local(1), local(2).copy(video = true))
+        assertEquals(listOf(Folder(1, "Camera", 1, 1, false)), photoFolders(back, saved) { _, _ -> false })
+        assertTrue(photoFolders(emptyList(), emptyMap()) { _, _ -> true }.isEmpty())
     }
 
     @Test fun pendingIsEnabledFoldersNotYetOnServer() {
@@ -38,7 +64,7 @@ class HashStoreTest {
     @Test fun confirmedOnlyWhenStoreMatchesCurrentRow() {
         val s = MemoryHashStore()
         s.put(Seen(1, 10, 5, "aa", true, 1, false)); s.put(Seen(2, 10, 5, "bb", false, 0, false)); s.put(Seen(3, 10, 5, "cc", true, 1, false))
-        val c = confirmed(listOf(local(1), local(2), local(3, size = 99)), s)
+        val c = confirmed(listOf(local(1), local(2), local(3, size = 99)), s, setOf(1L))
         assertEquals(listOf(1L), c.map { it.first.id }); assertEquals("aa", c[0].second.sha256)
     }
 

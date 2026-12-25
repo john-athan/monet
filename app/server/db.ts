@@ -212,6 +212,42 @@ export const MIGRATIONS: (string | { foreignKeysOff: string })[] = [
   // loudness over time.
   `ALTER TABLE doc ADD COLUMN recorded INTEGER NOT NULL DEFAULT 0;
    CREATE INDEX doc_recorded ON doc(owner_id, modified_at) WHERE recorded = 1;`,
+  `CREATE TABLE archive_check (
+     item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+     device_id INTEGER NOT NULL REFERENCES auth_device(id) ON DELETE CASCADE,
+     sha256 TEXT NOT NULL, verified_at INTEGER NOT NULL, PRIMARY KEY (item_id, device_id)) STRICT;
+   CREATE INDEX archive_device ON archive_check(device_id, verified_at);`,
+  `CREATE TABLE replica_grant (
+     device_id INTEGER NOT NULL REFERENCES auth_device(id) ON DELETE CASCADE,
+     selection TEXT NOT NULL, granted_at INTEGER NOT NULL, verified_at INTEGER, digest TEXT,
+     PRIMARY KEY (device_id, selection)) STRICT;`,
+  `ALTER TABLE replica_grant ADD COLUMN pending TEXT;
+   CREATE TABLE replica_space (owner_id INTEGER PRIMARY KEY REFERENCES owner(id) ON DELETE CASCADE, name TEXT UNIQUE NOT NULL) STRICT;
+   CREATE TABLE replica_point (
+     digest TEXT PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+     selection TEXT NOT NULL, label TEXT NOT NULL, created_at INTEGER NOT NULL, bytes INTEGER NOT NULL,
+     files INTEGER NOT NULL, pool TEXT NOT NULL) STRICT;
+   CREATE INDEX replica_latest ON replica_point(owner_id,selection,created_at);
+   CREATE TABLE replica_object (digest TEXT NOT NULL REFERENCES replica_point(digest) ON DELETE CASCADE, sha TEXT NOT NULL,
+     PRIMARY KEY(digest,sha)) STRICT, WITHOUT ROWID;
+   -- A deleted row's numeric id can later be reused. A grant must not follow it.
+   ${["item","doc","folder","album"].map(t => `CREATE TRIGGER revoke_replica_${t} AFTER DELETE ON ${t} BEGIN
+     DELETE FROM replica_grant WHERE selection = '${t}:' || OLD.id; END;`).join("\n")}`,
+  `CREATE TABLE replica_head (
+     owner_id INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+     selection TEXT NOT NULL, digest TEXT NOT NULL REFERENCES replica_point(digest) ON DELETE CASCADE,
+     PRIMARY KEY (owner_id,selection)) STRICT;`,
+  `CREATE TABLE original_check (
+    owner_id INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+    path TEXT NOT NULL, sha TEXT NOT NULL, checked_at INTEGER NOT NULL, ok INTEGER NOT NULL,
+    PRIMARY KEY (owner_id,path)) STRICT, WITHOUT ROWID;`,
+  `ALTER TABLE replica_grant ADD COLUMN failed_at INTEGER;`,
+  // Keep the audit proportional to distinct private blocks, even when many versions share them.
+  `CREATE TABLE private_block (
+     owner_id INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+     pool TEXT NOT NULL, sha TEXT NOT NULL, PRIMARY KEY(owner_id,pool,sha)) STRICT, WITHOUT ROWID;
+   INSERT OR IGNORE INTO private_block(owner_id,pool,sha)
+     SELECT p.owner_id,p.pool,o.sha FROM replica_point p JOIN replica_object o ON o.digest=p.digest WHERE p.pool!='library';`,
 ];
 
 const version = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;

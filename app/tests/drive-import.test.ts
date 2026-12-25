@@ -96,4 +96,18 @@ suite("import-drive", () => {
     expect(out).toContain("the server lacks 0 of them");
     expect(out).toContain("done: 0 new, 0 replaced a smaller copy, 4 known, 0 failed");
   });
+  test("keep-existing imports a larger original alongside the small copy and retains the album", async () => {
+    const seedPath = join(dir, "seeds/keep-both.jpg");
+    const newPath = join(dir, "My Drive/Pictures/2019 Vietnam/keep-both.jpg");
+    await image(seedPath, 160, 120, 20, 42);
+    await image(newPath, 160, 120, 95, 42);
+    const small = await seed(seedPath,"keep-both.jpg");
+    const { out, code } = await run("--keep-existing");
+    expect(code,out).toBe(0);
+    expect(out).toContain("1 new, 0 replaced");
+    expect(srv.db().query("SELECT deleted_at FROM item WHERE id = ?").get(small)).toEqual({deleted_at:null});
+    expect(srv.db().query("SELECT id FROM item WHERE orig_name='keep-both.jpg' AND deleted_at IS NULL").all()).toHaveLength(2);
+    expect(srv.db().query("SELECT a.name FROM album a JOIN album_item ai ON a.id=ai.album_id JOIN item i ON i.id=ai.item_id WHERE i.orig_name='keep-both.jpg'").all())
+      .toEqual([{name:"2019 Vietnam"}]);
+  });
 });

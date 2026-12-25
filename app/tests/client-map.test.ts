@@ -235,3 +235,11 @@ describe("labels", () => {
     expect(M.nearestPlace([], 0.5, 0.5)).toBeNull();
   });
 });
+
+test("photo handoff is a bounded coordinate pair with a fixed label", () => {
+  expect(M.photoPoint(45.431,12.328)).toEqual({coords:"45.431000, 12.328000",href:"geo:0,0?q=45.431000,12.328000(Monet)"});
+  expect(M.photoPoint(0,-0.00000004)?.href).toContain("0.000000");
+  for (const [lat,lon] of [[null,12],[44,null],[NaN,1],[1,Infinity],[95,0],[1,-183]]) {
+    expect(M.photoPoint(lat,lon)).toBeNull();
+  }
+});

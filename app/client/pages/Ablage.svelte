@@ -103,6 +103,7 @@
   {#if data}
     {#if !app.wide}<button type="button" class="secondary" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} /></button>{/if}
     {#if mine}
+      {#if id != null}<Link href="/geraete?sichern=folder:{id}" class="secondary" title="Ordner auf Geräten sichern" aria-label="Ordner auf Geräten sichern"><Icon name="laptop" size={20} />{#if app.wide}Sichern{/if}</Link>{/if}
       {#if data.folders.length || data.docs.length || items.length}
         <button type="button" class="secondary" aria-label={picking ? "Fertig" : "Auswählen"} aria-pressed={picking} title={picking ? "Fertig" : "Auswählen"} onclick={() => { creating = false; picking ? end() : (picking = true); }}>
           <Icon name={picking ? "check" : "auswahl"} size={19} />{#if app.wide}{picking ? "Fertig" : "Auswählen"}{/if}

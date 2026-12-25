@@ -264,3 +264,10 @@ export function lift(hex: string, min = 0.35): string {
   const f = min / v, h = (x: number) => Math.min(255, Math.round(x * f * 255)).toString(16).padStart(2, "0");
   return `#${h(r)}${h(g)}${h(b)}`;
 }
+
+// Android geo: links use latitude first. A neutral label keeps the file name out of other apps.
+export function photoPoint(lat: number | null, lon: number | null) {
+  if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const a = Number(lat.toFixed(6)).toFixed(6), b = Number(lon.toFixed(6)).toFixed(6);
+  return { coords: a + ", " + b, href: "geo:0,0?q=" + a + "," + b + "(Monet)" };
+}

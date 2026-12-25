@@ -33,6 +33,14 @@ func runIoTests() {
         Check.equal(Config.load(from: url), c, "config round trip")
         Check.that(!Config.load(from: url).photosEnabled, "Photos is off by default")
         Check.equal(Config().serverURL, "", "no default server: pairing names it")
+        c.serverURL = "https://my-home.test"; c.deviceId = "old"; c.photosEnabled = true; c.paused = true
+        c.archivePath = "/disk"; c.mediaArchive = true; c.theme = "ernst"
+        c.privateSources = [PrivateSource(path:"/x/Privat")]
+        let fresh = c.disconnected()
+        Check.equal(fresh, Config(serverURL:c.serverURL,paused:true), "unpair keeps the address and pause but no sources or account data")
+        Check.that(fresh.save(to:url), "a disconnected pairing is persisted")
+        Check.equal(Config.load(from:url),fresh,"folder switches stay off after restart")
+        Check.that(!fresh.save(to:dir),"a failed write must block the next credential")
         let t = FileTokenStore(url: dir.appendingPathComponent("token"))
         Check.that(t.save("secret"), "file token saved"); Check.equal(t.load(), "secret", "file token loaded")
         t.delete(); Check.isNil(t.load(), "file token deleted")

@@ -8,10 +8,61 @@ import Foundation
 func runCLI(_ argv: [String]) -> Int32? {
     if argv.first == "view" { return runViewCLI(Array(argv.dropFirst())) }
     if argv.first == "defaults" { return runDefaultsCLI(Array(argv.dropFirst())) }
-    guard let cmd = argv.first, cmd == "sync" || cmd == "archive" else { return nil }
+    let offline = ["snapshots","verify","restore","entries"]
+    guard let cmd = argv.first, offline.contains(cmd) || ["sync","archive","inspect"].contains(cmd) else { return nil }
     var opts: [String: [String]] = [:]
     var i = 1
     while i + 1 < argv.count, argv[i].hasPrefix("--") { opts[argv[i], default: []].append(argv[i + 1]); i += 2 }
+    if cmd == "inspect" {
+        do {
+            guard let path = opts["--private"]?.first else { throw CocoaError(.fileNoSuchFile) }
+            let dir = opts["--dir"]?.first.map { URL(fileURLWithPath:$0) }
+            let result = try PrivateSource(path:path).inspect(archive:dir,media:opts["--folder"] ?? [])
+            print(String(decoding:try JSONEncoder().encode(result),as:UTF8.self))
+            return 0
+        } catch {
+            FileHandle.standardError.write(Data("inspect --private PATH [--dir ARCHIVE] [--folder MEDIA]\n".utf8))
+            return 1
+        }
+    }
+    if offline.contains(cmd) {
+        do {
+            var allowed = ["--dir"]
+            if cmd != "snapshots" { allowed.append("--point") }
+            if cmd == "verify" || cmd == "restore" { allowed.append("--only") }
+            if cmd == "restore" { allowed.append("--to") }
+            guard i == argv.count, opts.allSatisfy({ allowed.contains($0.key) && $0.value.count == 1 }),
+                  let dir = opts["--dir"]?.first, !dir.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+            let root = URL(fileURLWithPath: dir)
+            let (points,unreadable) = try ReplicaVault.inventory(root)
+            if unreadable > 0 {
+                FileHandle.standardError.write(Data("Verzeichnisse nicht lesbar: \(unreadable)\n".utf8))
+            }
+            if cmd == "snapshots" {
+                print(String(decoding: try JSONEncoder().encode(points), as: UTF8.self))
+                return 0
+            }
+            guard let point = points.first(where: { $0.digest == opts["--point"]?.first }) else { throw CocoaError(.fileNoSuchFile) }
+            let only = opts["--only"]?.first
+            if cmd == "entries" {
+                let rows = try ReplicaVault.contents(root:root,point:point)
+                print(String(decoding:try JSONEncoder().encode(rows),as:UTF8.self))
+            } else if cmd == "verify" {
+                let result = try ReplicaVault.verify(root:root,point:point,only:only)
+                print(String(decoding:try JSONEncoder().encode(result),as:UTF8.self))
+                if result.failed > 0 { return 1 }
+            } else {
+                guard let path = opts["--to"]?.first, !path.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+                let n = try ReplicaVault.restore(root: root, point: point, destination: URL(fileURLWithPath: path), only:only)
+                print("{\"restored\":\(n)}")
+            }
+            return 0
+        } catch {
+            let help = "snapshots --dir ARCHIVE | entries|verify|restore --dir ARCHIVE --point HASH [--only EXACT_PATH] [--to NEW_FOLDER]"
+            FileHandle.standardError.write(Data("\(help)\n\(error.localizedDescription)\n".utf8))
+            return 1
+        }
+    }
     guard let home = opts["--home"]?.first, let server = opts["--server"]?.first, let base = ServerURL.normalize(server) else {
         FileHandle.standardError.write(Data("usage: monet sync|archive --home DIR --server URL ...\n".utf8)); return 2
     }
@@ -51,8 +102,15 @@ func runCLI(_ argv: [String]) -> Int32? {
                        "failed": tot.failed, "ocrPosted": posted]
             } else {
                 guard let dir = opts["--dir"]?.first else { throw CocoaError(.userCancelled) }
-                let r = try await ArchiveCopier.run(api: api, store: store, root: URL(fileURLWithPath: dir), gate: gate)
-                out = ["copied": r.copied, "skipped": r.skipped, "failed": r.failed]
+                var published = 0
+                if let path = opts["--private"]?.first {
+                    guard let key = opts["--id"]?.first else { throw CocoaError(.fileReadInvalidFileName) }
+                    _ = try await PrivateSource(path: path, id: key).publish(api: api, archive: URL(fileURLWithPath:dir), gate: gate)
+                    published = 1
+                }
+                let r = try await ArchiveCopier.run(api: api, store: store, root: URL(fileURLWithPath: dir), gate: gate,
+                    adopt: opts["--adopt"]?.first == "yes", mediaArchive: opts["--photos"]?.first != "no")
+                out = ["copied": r.copied, "skipped": r.skipped, "failed": r.failed, "snapshots": r.snapshots, "published": published]
             }
             let d = try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
             print(String(data: d, encoding: .utf8)!)

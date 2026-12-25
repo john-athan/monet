@@ -14,12 +14,35 @@ enum PutResult: Equatable {
 
 struct ExportEntry: Codable, Equatable { let id: Int; let sha256: String; let ext: String; let bytes: Int64?; let takenAt: Int64? }
 
+/// A paired origin is explicit. Never repeat an upload, private index or
+/// pairing request at a redirect target, even if the bearer header is stripped.
+private final class FixedEndpoint: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 /// The HTTP side of the contract in docs/spec.md. The bearer token is only ever put in an
 /// Authorization header; no error, log line or description contains it.
 final class Api: @unchecked Sendable {
     let base: URL
     private let token: String?
-    let session: URLSession
+    private let session: URLSession
+    private let lock = NSLock()
+    private var retired = false
+
+    func retire() {
+        lock.lock(); retired = true; lock.unlock()
+        session.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
+    }
+
+    private func checkActive() throws {
+        lock.lock(); defer { lock.unlock() }
+        guard !retired else { throw CancellationError() }
+        try Task.checkCancellation()
+    }
 
     init(base: URL, token: String?) {
         self.base = base
@@ -31,8 +54,9 @@ final class Api: @unchecked Sendable {
         c.timeoutIntervalForRequest = 300
         c.timeoutIntervalForResource = 24 * 3600
         c.httpMaximumConnectionsPerHost = 4
-        session = URLSession(configuration: c)
+        session = URLSession(configuration: c, delegate: FixedEndpoint(), delegateQueue: nil)
     }
+    deinit { session.finishTasksAndInvalidate() }
 
     private func url(_ path: String, _ query: [URLQueryItem] = []) -> URL {
         var c = URLComponents(url: base, resolvingAgainstBaseURL: false)!
@@ -53,7 +77,9 @@ final class Api: @unchecked Sendable {
     }
 
     func send(_ r: URLRequest, body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
+        try checkActive()
         let (d, resp) = body == nil ? try await session.data(for: r) : try await session.upload(for: r, from: body!)
+        try checkActive()
         guard let h = resp as? HTTPURLResponse else { throw ApiError(status: 0, message: "no response") }
         return (d, h)
     }
@@ -159,13 +185,11 @@ final class Api: @unchecked Sendable {
         try check(d, h)
     }
 
-    /// Tells the server these items are on the second copy (sets secondCopyAt).
-    func exportAck(ids: [Int]) async {
-        guard !ids.isEmpty else { return }
-        for start in stride(from: 0, to: ids.count, by: 5000) {
-            let part = Array(ids[start..<min(start + 5000, ids.count)])
-            _ = try? await send(request("POST", "/api/export/ack", json: ["ids": part]))
-        }
+    func archiveChecks(_ items: [(ExportEntry, Bool)]) async throws {
+        guard !items.isEmpty else { return }
+        let rows: [[String: Any]] = items.map { ["id": $0.0.id, "sha256": $0.0.sha256, "ok": $0.1] }
+        let (data, response) = try await send(request("POST", "/api/export/checks", json: ["checks": rows]))
+        try check(data, response)
     }
 
     /// A small picture for the panel. The server lets a device token read only "l" (and "o"), so when
@@ -184,6 +208,7 @@ final class Api: @unchecked Sendable {
 
     /// Streams /media/:id/o to a temporary file and returns its URL (the caller moves or deletes it).
     func downloadOriginal(id: Int) async throws -> URL {
+        try checkActive()
         let (tmp, resp) = try await session.download(for: request("GET", "/media/\(id)/o"))
         guard let h = resp as? HTTPURLResponse, (200..<300).contains(h.statusCode) else {
             try? FileManager.default.removeItem(at: tmp)
@@ -207,6 +232,7 @@ final class Api: @unchecked Sendable {
 
     /// Streams /media/doc/:id/play (an audio file) to a temporary file and returns its URL.
     func downloadDocAudio(id: Int) async throws -> URL {
+        try checkActive()
         let (tmp, resp) = try await session.download(for: request("GET", "/media/doc/\(id)/play"))
         guard let h = resp as? HTTPURLResponse, (200..<300).contains(h.statusCode) else {
             try? FileManager.default.removeItem(at: tmp)
@@ -218,6 +244,6 @@ final class Api: @unchecked Sendable {
     func exportList(after: Int) async throws -> [ExportEntry] {
         let (d, h) = try await send(request("GET", "/api/export/list", query: [URLQueryItem(name: "after", value: "\(after)")]))
         try check(d, h)
-        return (try? JSONDecoder().decode([ExportEntry].self, from: d)) ?? []
+        return try JSONDecoder().decode([ExportEntry].self, from: d)
     }
 }

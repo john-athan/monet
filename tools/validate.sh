@@ -21,6 +21,12 @@ for part in $parts; do
       if [ "$(uname)" = Darwin ]; then
         step "mac: make test"
         check make -C mac test
+        if command -v bun >/dev/null && command -v vips >/dev/null; then
+          step "mac: verify replicas and disaster recovery with Monet"
+          check bash mac/Tests/replicas.sh
+        else
+          step "mac: cross-device tests need Bun and vips"
+        fi
       else
         step "mac: skipped, it needs macOS"
       fi ;;

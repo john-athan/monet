@@ -26,6 +26,7 @@
 <PageHead back="/alben" parent="Alle Alben" title={a?.name ?? "Album"} room="--atelier" sub={a ? count(a.items.length, "Foto", "Fotos") : ""}>
   {#if a && viewing() == null}
     <div class="acts">
+      <Link href="/geraete?sichern=album:{id}" class="secondary" title="Album auf Geräten sichern" aria-label="Album auf Geräten sichern"><Icon name="laptop" size={20} /></Link>
       {#if asking}<button type="button" class="secondary" onclick={() => (asking = false)}>Behalten</button><button type="button" class="primary danger" disabled={busy} onclick={remove}>Wirklich löschen</button>
       {:else}<button type="button" class="secondary ic" aria-label="Album löschen" title="Album löschen" onclick={() => (asking = true)}><Icon name="papierkorb" size={20} sw={1.9} /></button>{/if}
     </div>

@@ -5,7 +5,14 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Added
+- Choose which Macs and Android phones should keep a copy of the library, a file, an album or a folder. Check the last confirmed copy on each device.
+- Keep personal files and folders outside the household library. Back up changes as separate versions and restore a file, a folder or a complete copy without the server.
+- Review a Google Photos or Drive export offline and compare the plan with a restored library. An empty Monet server can be rebuilt from a complete library export.
+- Android 0.7 adds a storage budget, an offline recovery shortcut and a check for verified copies before freeing camera storage. New installations leave screenshots off.
+
 ### Fixed
+- The Mac checks originals on disk again, including missing files, same-size corruption and changed archive disks. A new pairing clears the previous upload selections.
 - The library window of the Mac app can record audio. macOS asks once for the microphone, and closing the window during a recording asks first. Where a window or a browser has no microphone, the page now says so instead of showing no button.
 
 ## [0.7.0] - 2026-12-25

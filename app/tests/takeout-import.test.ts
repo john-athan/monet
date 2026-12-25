@@ -46,6 +46,14 @@ suite("import-takeout", () => {
     const r = await srv.fetch(`/api/upload/${sha}?offset=0&total=${bytes.length}&name=b.jpg&source=web`, { method: "PUT", cookie, body: bytes });
     expect(r.status).toBe(200);
   });
+  test("a dry run compares hashes without applying sidecars to known photos or uploading media", async () => {
+    const { out, code } = await run("--session", cookie, "--dry-run");
+    expect(code).toBe(0);
+    expect(out).toContain("the server lacks 1 files");
+    const db = srv.db();
+    expect(db.query("SELECT orig_name,lat FROM item").all()).toEqual([{ orig_name:"b.jpg", lat:null }]);
+    expect(db.query("SELECT * FROM album").all()).toEqual([]);
+  });
   test("a run sends a.jpg once, skips ._a.jpg and the trash, dates both and files them into the album", async () => {
     const { out, code } = await run("--session", cookie);
     expect(code).toBe(0);

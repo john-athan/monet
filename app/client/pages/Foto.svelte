@@ -18,6 +18,7 @@
   import { groundFor } from "../lib/light";
   import { ground, groundOf } from "../lib/ground";
   import Zoom from "../components/Zoom.svelte";
+  import { photoPoint } from "../lib/map";
   let { id }: { id: number } = $props();
 
   let d = $state<ItemDetail | null>(null), error = $state("");
@@ -27,6 +28,8 @@
   let strip = $state<number[]>([]);
   let fav = $state(false), savingFav = $state(false), retry = $state(0);
   const expanded = $derived(!view.focus);
+  const mapFirst = $derived(new URLSearchParams(app.query).get("karte") === "1");
+  const point = $derived(d && photoPoint(d.exif.lat, d.exif.lon));
   const toggleDetails = () => { view.focus = !view.focus; };
 
   $effect(() => {
@@ -93,7 +96,8 @@
   const SIZE_NAME: Record<Size, string> = { gross: "groß", mittel: "mittel", klein: "klein" };
   const stored = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
   const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
-  let size = $state<Size>((["gross", "mittel", "klein"] as const).find(s => s === stored("monet-sheet")) ?? "mittel");
+  let size = $state<Size>(new URLSearchParams(app.query).get("karte") === "1" ? "gross" :
+    (["gross", "mittel", "klein"] as const).find(s => s === stored("monet-sheet")) ?? "mittel");
   let vh = $state(innerHeight), vw = $state(innerWidth);
   $effect(() => { const r = () => { vh = innerHeight; vw = innerWidth; }; addEventListener("resize", r); return () => removeEventListener("resize", r); });
   const snaps = $derived<Record<Size, number>>({
@@ -186,8 +190,8 @@
     const e = d.exif, f = (n: number) => String(n).replace(".", ",");
     return [e.camera, e.exposure ? `${e.exposure} s` : "", e.fnumber ? `f/${f(e.fnumber)}` : "", e.iso ? `ISO ${e.iso}` : "", e.focal ? `${f(e.focal)} mm` : ""].filter(Boolean).join(", ");
   });
-  const origin = $derived(d ? ({ takeout: "Aus Google Fotos übernommen", android: "Vom Telefon hochgeladen", mac: "Vom Mac hochgeladen", web: "Im Browser hochgeladen" } as const)[d.source] : "");
-  const backed = $derived(d ? (d.backup.secondCopyAt ? "Auf deinem Server und am Mac" : "Auf deinem Server") : "");
+  const origin = $derived(d ? ({ takeout: "Aus Google Fotos übernommen", android: "Vom Telefon hochgeladen", mac: "Vom Mac hochgeladen", web: "Im Browser hochgeladen", restore: "Aus einer Sicherung wiederhergestellt" } as const)[d.source] : "");
+  const backed = $derived(d ? (d.backup.verifiedAt ? "Kopie am Mac geprüft am " + new Date(d.backup.verifiedAt).toLocaleDateString("de-DE") : "Keine aktuell geprüfte Kopie am Mac") : "");
   const alt = $derived(d ? `${d.kind === "video" ? "Video" : "Foto"} vom ${fullDate(d.takenAt, d.tzMin)}${d.place ? ", " + d.place.name : ""}` : "Foto");
   // the picture's own proportions, known from the grid before the details arrive, so it can open out of its tile
   const ratio = $derived(d && d.w > 0 && d.h > 0 ? d.w / d.h : seen.get(id)?.r ?? 0);
@@ -204,6 +208,16 @@
 
 {#snippet info()}
   {#if d}
+    {#if mapFirst}
+      <div class="map-choice">
+        {#if point}
+          <a href={point.href} rel="noreferrer"><Icon name="ort" size={18} />In Imhof oder einer Karten-App öffnen</a>
+          <span class="tnum">{point.coords}</span>
+        {:else}
+          <span>Dieses Foto hat keinen gespeicherten Standort.</span>
+        {/if}
+      </div>
+    {/if}
     <div class="t">
       <p class="day tnum">{fullDate(d.takenAt, d.tzMin).split(",")[0]} · {clock(d.takenAt, d.tzMin)} Uhr{d.kind === "video" && d.durationMs ? " · " + duration(d.durationMs) : ""}</p>
       <h1>{shortDate(d.takenAt, d.tzMin)}</h1>
@@ -244,7 +258,11 @@
       {#if exif}<dt>Kamera</dt><dd>{exif}</dd>{/if}
       <dt>Datei</dt><dd>{d.origName ? d.origName + ", " : ""}{bytes(d.bytes)}</dd>
       {#if d.kind === "photo" && d.w && d.h}<dt>Original</dt><dd>{d.w.toLocaleString("de-DE")} × {d.h.toLocaleString("de-DE")} Pixel, {(d.mime.split("/")[1] ?? "").toUpperCase()}{hdr ? ", HDR" : ""}</dd>{/if}
-      <dt>Gesichert</dt><dd class="ok"><Icon name="check" size={15} sw={2.4} />{backed}</dd>
+      {#if point && !mapFirst}
+        <dt>Standort</dt><dd><a href={point.href} rel="noreferrer">In Imhof oder einer Karten-App öffnen</a></dd>
+      {/if}
+      <dt>Gesichert</dt><dd class:ok={!!d.backup.verifiedAt}>{#if d.backup.verifiedAt}<Icon name="check" size={15} sw={2.4} />{/if}{backed}</dd>
+      {#if mine}<dt>Kopien</dt><dd><a href="/geraete?sichern=item:{id}">Auf Geräten sichern</a></dd>{/if}
       <dt>Herkunft</dt><dd>{origin}</dd>
     </dl>
   {:else if error}
@@ -369,6 +387,9 @@
   .day { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .075em; text-transform: uppercase; }
   .t :global(.location) { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; font-weight: 560; color: var(--water); }
   .t :global(.location:hover) { text-decoration: underline; text-underline-offset: 3px; }
+  .map-choice { display: grid; gap: 4px; padding: 8px 0; color: var(--muted); font-size: 14px; }
+  .map-choice a { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 16px; font-weight: 600; color: var(--water); }
+  .map-choice span { user-select: text; }
   .faces { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 20px; border-top: 1px solid var(--hairline); }
   .faces :global(.face), .face { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 70px; overflow-wrap: anywhere; text-align: center; border: 0; background: transparent; padding: 0; font-size: 13px; font-weight: 600; text-align: center; }
   .ring { position: relative; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; display: block; }

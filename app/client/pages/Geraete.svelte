@@ -12,6 +12,7 @@
   import SettingsHeader from "../components/SettingsHeader.svelte";
   import Sheet from "../components/Sheet.svelte";
   import ImportSheet from "../components/ImportSheet.svelte";
+  import ReplicaSettings from "../components/ReplicaSettings.svelte";
 
   let devices = $state<DeviceOut[]>([]), sessions = $state<AccountSession[]>([]), creds = $state<AccountPasskey[]>([]);
   let importing = $state(false), asking = $state<string | null>(null), pair = $state<AccountPairing | null>(null), now = $state(Date.now());
@@ -33,10 +34,8 @@
   const mac = $derived(live.find(d => d.kind === "mac"));
   const chain = $derived([
     { name: "Telefon und Mac", icon: "telefon", holds: "Laden neue Fotos hoch, sobald sie entstehen.", state: !s ? "" : s.lastUpload ? `Zuletzt ${ago(s.lastUpload)}` : "Noch nichts hochgeladen", c: "--atelier" },
-    // the originals live on the server's own disk since the switch to the larger server (no Storage Box); the host
-    // backs the whole server up every night and keeps seven, which is the only nightly backup there is
-    { name: "Dein Server", icon: "ablage", holds: s ? `Alle Originale, unverändert, dazu Vorschaubilder und Suche. ${num(s.items)} Fotos und Videos, ${bytes(s.bytes)}.` : "Alle Originale, unverändert, dazu Vorschaubilder und Suche.", state: "Hetzner sichert den Server jede Nacht, die letzten sieben Stände bleiben", c: "--water" },
-    { name: "Festplatte am Mac", icon: "laptop", holds: "Zweite Kopie der Originale, an einem anderen Ort.", state: !s || loading || loadError ? "" : s.secondCopy?.last ? `Zuletzt ${ago(s.secondCopy.last)}, ${num(s.secondCopy.n)} Dateien` : mac ? "Noch keine Kopie gemacht" : "Noch kein Mac verbunden", c: "--esszimmer" },
+    { name: "Dein Server", icon: "ablage", holds: "Hier liegen die Originale.", state: s ? `${num(s.items + s.videos)} Fotos und Videos, ${bytes(s.bytes)}` : "", c: "--water" },
+    { name: "Festplatte am Mac", icon: "laptop", holds: "Fotos und Videos, deren Kopie in den letzten 30 Tagen geprüft wurde.", state: !s || loading || loadError ? "" : s.verifiedCopy?.last ? `${num(s.verifiedCopy.n)} von ${num(s.items + s.videos)} geprüft, zuletzt ${ago(s.verifiedCopy.last)}` : mac ? "Noch keine aktuelle Prüfung" : "Noch kein Mac verbunden", c: "--esszimmer" },
   ]);
   const stages = $derived(s ? [
     { name: "Vorschaubilder", ...s.stages.thumbs }, { name: "Bildinhalt für die Suche", ...s.stages.clip }, { name: "Gesichter", ...s.stages.faces },
@@ -108,6 +107,7 @@
   </section>
   <div class="cols">
       <section aria-label="Geräte" class="col">
+        <ReplicaSettings {devices} />
         <div class="hh"><h2 class="h">Geräte</h2><button type="button" class="primary connect" aria-label="Gerät verbinden" title="Gerät verbinden" disabled={pairingBusy} onclick={e => newPair(false, e.currentTarget)}><Icon name="plus" size={18} sw={1.9} />Verbinden</button></div>
         <div class="list">
           {#each live as d (d.id)}

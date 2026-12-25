@@ -33,12 +33,14 @@ class Engine(
         catch (_: UnsupportedOperationException) { cr.openFileDescriptor(Media.uriOf(l), "r") }
 
     /** Streaming SHA-256; null when the bytes read do not match the size MediaStore reported. */
-    internal fun hash(l: Local): String? {
+    internal fun hash(l: Local, requireOriginal: Boolean = false, check: () -> Unit = {}): String? {
         val md = MessageDigest.getInstance("SHA-256")
         var n = 0L
-        (openOriginal(l) ?: return null).use { s ->
+        val input = if (requireOriginal) cr.openInputStream(android.provider.MediaStore.setRequireOriginal(Media.uriOf(l)))
+            else openOriginal(l)
+        (input ?: return null).use { s ->
             val buf = ByteArray(1 shl 20)
-            while (true) { val r = s.read(buf); if (r < 0) break; md.update(buf, 0, r); n += r }
+            while (true) { check(); val r = s.read(buf); if (r < 0) break; md.update(buf, 0, r); n += r }
         }
         if (n != l.size) return null
         return md.digest().joinToString("") { "%02x".format(it) }
@@ -47,8 +49,14 @@ class Engine(
     /** The server or the file said no to this one file: skip it, the rest of the run goes on. */
     private class Refused(reason: String) : IOException(reason)
 
+    private fun selected(l: Local) = settings.folderOn(l.bucketId,l.bucket)
+
     private fun upload(l: Local, sha: String, onPart: (Float) -> Unit, stopped: () -> Boolean) {
         val total = l.size
+        fun checkSelection() {
+            if (stopped()) throw IOException("stopped")
+            if (!selected(l)) throw Refused("folder disabled")
+        }
         var offset = 0L
         var stalls = 0
         var drops = 0
@@ -56,15 +64,17 @@ class Engine(
         (fd ?: throw Refused("cannot open")).use { pfd ->
             FileInputStream(pfd.fileDescriptor).use { fin ->
                 while (true) {
-                    if (stopped()) throw IOException("stopped")
+                    checkSelection()
                     val c = nextChunk(offset, total) ?: return
                     fin.channel.position(c.offset)
                     var sent = 0L
                     val r = try {
-                        api.putChunk(sha, c.offset, total, l.name, l.modified, c.length, fin) { n ->
+                        api.putChunk(sha, c.offset, total, l.name, l.modified, c.length, fin, ::checkSelection) { n ->
                             sent += n; onPart((c.offset + sent).toFloat() / total)
                         }.also { if (it.status >= 500 && it.status != 507) throw IOException("status ${it.status}") }  // tunnel or server hiccup; 507 (disk full) skips this file until the next run
                     } catch (e: Unauthorized) {
+                        throw e
+                    } catch (e: Refused) {
                         throw e
                     } catch (e: IOException) {
                         // a dropped or stalled connection: wait a little and send this chunk again. The server
@@ -102,19 +112,26 @@ class Engine(
                     if (stopped()) return Outcome.Retry
                     val hashed = ArrayList<Pair<Local, String>>()
                     for (l in batch) {
+                        if (stopped()) return Outcome.Retry
+                        if (!selected(l)) continue
                         val known = store.get(l.id, l.size, l.modified)
                         if (known != null) { hashed += l to known.sha256; continue }
-                        val sha = try { hash(l) } catch (_: IOException) { null } catch (_: SecurityException) { null }
+                        val sha = try {
+                            hash(l) { if (stopped() || !selected(l)) throw IOException("stopped") }
+                        } catch (_: IOException) { null } catch (_: SecurityException) { null }
                         if (sha == null) { done++; continue }  // vanished or still being written: next round
                         store.put(Seen(l.id, l.size, l.modified, sha, false, 0, l.video))
                         hashed += l to sha
                         progress(done, todo.size, 0f)
                     }
+                    hashed.removeAll { !selected(it.first) }
                     if (hashed.isEmpty()) continue
+                    if (stopped()) return Outcome.Retry
                     val missing = api.check(hashed.map { it.second }.distinct())
                     val now = System.currentTimeMillis()
                     for ((l, sha) in hashed) {
                         if (stopped()) return Outcome.Retry
+                        if (!selected(l)) continue
                         if (sha !in missing) {
                             store.markOnServer(l.id, now)
                         } else {
@@ -132,7 +149,6 @@ class Engine(
                 }
             }
             if (refused.isNotEmpty()) return Outcome.Retry
-            settings.lastBackupAt = System.currentTimeMillis()
             return Outcome.Done
         } catch (_: Unauthorized) {
             return Outcome.Unauthorized

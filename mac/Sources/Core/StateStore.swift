@@ -11,6 +11,7 @@ final class StateStore: @unchecked Sendable {
 
     private var db: OpaquePointer?
     private let lock = NSLock()
+    private var retired = false
     private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     /// `path` may be ":memory:".
@@ -44,6 +45,7 @@ final class StateStore: @unchecked Sendable {
     /// Runs one statement with bound values; `row` is called per result row.
     private func run(_ sql: String, _ args: [Any?], row: ((OpaquePointer) -> Void)? = nil) {
         lock.lock(); defer { lock.unlock() }
+        guard !retired else { return }
         var st: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let s = st else { return }
         defer { sqlite3_finalize(s) }
@@ -105,7 +107,6 @@ final class StateStore: @unchecked Sendable {
 
     func remove(source: String) { run("DELETE FROM file WHERE source=?1", [source]) }
     func remove(key: String) { run("DELETE FROM file WHERE key=?1", [key]) }
-    func removeAllFiles() { run("DELETE FROM file", []); run("DELETE FROM meta", []) }
 
     /// (known files, uploaded files) of one source.
     func counts(source: String) -> (total: Int, uploaded: Int) {
@@ -127,9 +128,17 @@ final class StateStore: @unchecked Sendable {
 }
 
 extension StateStore {
-    /// Forget everything (after unpairing: the server's idea of what it holds no longer applies).
-    func reset() {
-        remove(source: "photos")
-        removeAllFiles()
+    /// Once the pairing ends, ignore even late completion callbacks from its
+    /// scanner, uploads and archive task. A new pairing opens a new connection.
+    func retire() throws {
+        lock.lock(); defer { lock.unlock() }
+        guard !retired else { return }
+        retired = true
+        do {
+            try exec("BEGIN IMMEDIATE; DELETE FROM file; DELETE FROM meta; COMMIT;")
+        } catch {
+            try? exec("ROLLBACK;")
+            throw error
+        }
     }
 }

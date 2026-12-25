@@ -13,9 +13,9 @@ import { fail, HttpError, J } from "./util";
 import type { Principal } from "./auth";
 import { recordingType } from "./recording";
 import type { UploadDone } from "../shared/types";
+import { LIBRARY_FILE_MAX as TOTAL_MAX } from "../shared/bytes";
 
 export const CHUNK_MAX = 32 * 1024 * 1024;
-const TOTAL_MAX = 8 * 1024 ** 3;
 const SHA = /^[0-9a-f]{64}$/;
 const busy = new Set<string>(); // one writer per file at a time
 

@@ -170,7 +170,12 @@ GET  /api/pulse -> {mark}   another mark after every change to the library; an o
 GET  /api/export/list?after=  (for the Mac's second copy) -> [{id, sha256, ext, bytes, takenAt}]
 POST /api/export/ack {ids:[...]}  (device or session) sets item.second_copy_at = now for those ids; read back by
      ItemDetail.backup.secondCopyAt and /api/status secondCopy {n, last}
+POST /api/export/checks {checks:[{id,sha256,ok}]} (Mac) or {reset:true} to withdraw a disk
 ```
+
+Only `backup.verifiedAt` and `/api/status.verifiedCopy` report recent Mac media checks. Keep the two legacy fields
+for older clients. See [device backups and recovery](../app/docs/replicas.md) for private sources, grants, snapshots,
+offline recovery and the browser-only server integrity report. Private sources are outside the household.
 
 `ItemSummary = {id, kind, w, h, color, takenAt, durationMs?, burst?:{count}, favorite}`.
 `ItemDetail` adds: exif fields, place {name, admin1, country}, faces [{id, x,y,w,h, personId, name}],

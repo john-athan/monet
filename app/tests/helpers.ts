@@ -29,7 +29,14 @@ export async function startServer(env: Record<string, string> = {}): Promise<Srv
     return {
       origin, dir, env: full,
       cli: async (...args) => { const p = Bun.spawn(["bun", join(ROOT, "server/main.ts"), ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe", env: full }); const out = await new Response(p.stdout).text(); await p.exited; return out; },
-      db: () => (dbh ??= new Database(join(dir, "monet.db"))),
+      db: () => {
+        if (!dbh) {
+          dbh = new Database(join(dir, "monet.db"));
+          // The server's background indexing also writes this database.
+          dbh.exec("PRAGMA busy_timeout = 5000");
+        }
+        return dbh;
+      },
       stop: async () => { proc.kill(); await proc.exited; dbh?.close(); rmSync(dir, { recursive: true, force: true }); },
       fetch: (path, init = {}) => {
         const { token, cookie, json, origin: o, ...rest } = init;

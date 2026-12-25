@@ -5,6 +5,7 @@ import { existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
 import { accounts, can, clientIp, ORIGIN, sameOrigin, type Principal } from "./auth";
 import { db } from "./db";
+import { auditBatch, auditHealth } from "./replicaAudit";
 import * as docs from "./docs";
 import type { DocPatch } from "../shared/types";
 import * as edit from "./edit";
@@ -12,7 +13,9 @@ import * as versions from "./versions";
 import * as notes from "./notes";
 import { notesTo, resolve, suggest } from "./refs";
 import * as folders from "./folders";
-import { ackExport, exportList, pulse, status } from "./status";
+import * as replicas from "./replicas";
+import * as privateReplica from "./privateReplica";
+import { ackExport, archiveChecks, exportList, pulse, status } from "./status";
 import { applySidecar, DATA, supersede, ORIGINALS, placeVideos, sweep, thumbPath } from "./ingest";
 import * as lib from "./library";
 import * as stack from "./stack";
@@ -455,7 +458,35 @@ route("POST", "/api/index/(\\d+)", async c => {
 });
 
 /* ---------- status and export ---------- */
+route("GET", "/api/replicas/plans", c => J(replicas.plans(need(c.p))));
+route("POST", "/api/replicas/recoverable", async c =>
+  J(await replicas.recoverable(need(c.p), (await body(c.req,8192)).hashes, c.req.signal),200,{"cache-control":"private, no-store"}));
+route("PUT", "/api/replicas/block/([a-f0-9]{64})", async c => J(await privateReplica.uploadBlock(need(c.p), c.m[1], c.req)));
+route("POST", "/api/replicas/need", async c => J(await privateReplica.needBlocks(need(c.p), (await body(c.req)).hashes)));
+route("POST", "/api/replicas/publish", async c => J(await privateReplica.publish(need(c.p), await body(c.req, 16 << 20))));
+route("POST", "/api/replicas/prepare", async c => J(await replicas.prepare(need(c.p), (await body(c.req)).selection)));
+route("GET", "/api/replicas/index/([a-f0-9]{64})", c => fileResponse(c.req, replicas.replicaPath(need(c.p), c.m[1]), "application/json", `"${c.m[1]}"`, "no-store"));
+route("GET", "/api/replicas/data/([a-f0-9]{64})/([a-f0-9]{64})", c => fileResponse(c.req, replicas.replicaPath(need(c.p), c.m[1], c.m[2]), "application/octet-stream", `"${c.m[2]}"`, "no-store"));
+route("POST", "/api/replicas/verified", async c => J(replicas.verified(need(c.p), await body(c.req))));
+route("GET", "/api/replicas/grants", c => J(replicas.grants(browser(c.p).owner)));
+route("GET", "/api/replicas/history", c => J(replicas.history(browser(c.p).owner, c.url.searchParams.get("selection") ?? "", Number(c.url.searchParams.get("offset") ?? 0))));
+route("GET", "/api/replicas/health", c => J(auditHealth(browser(c.p).owner)));
+route("GET", "/api/replicas/preview", c => J(replicas.preview(browser(c.p).owner, Number(c.url.searchParams.get("device")), c.url.searchParams.get("selection") ?? "")));
+route("GET", "/api/replicas/options", c => J(replicas.options(browser(c.p).owner, c.url.searchParams.get("kind") ?? "", c.url.searchParams.get("q") ?? "")));
+route("POST", "/api/replicas/grants", async c => J(replicas.grant(browser(c.p).owner, await body(c.req))));
 route("GET", "/api/status", c => J(status(need(c.p).owner)));
+route("POST", "/api/export/checks", async c => {
+  const p = scope(c.p, "export");
+  if (!p.deviceId || !p.viaBearer) throw new HttpError(403, "Nur für ein verbundenes Gerät.");
+  const b = await body(c.req);
+  if (b.reset === true) {
+    db.transaction(() => {
+      db.query("DELETE FROM archive_check WHERE device_id=?").run(p.deviceId!);
+      db.query("UPDATE replica_grant SET verified_at=NULL,digest=NULL,pending=NULL,failed_at=NULL WHERE device_id=?").run(p.deviceId!);
+    })();
+  } else archiveChecks(p.owner, p.deviceId, b.checks);
+  return J({ ok: true });
+});
 route("GET", "/api/pulse", c => J(pulse(need(c.p).owner)));
 route("GET", "/api/export/list", c => J(exportList(scope(c.p, "export").owner, Number(c.url.searchParams.get("after") ?? 0) || 0, Number(c.url.searchParams.get("limit") ?? 500) || 500)));
 route("POST", "/api/export/ack", async c => { const p = need(c.p); ackExport(p.owner, ((await body(c.req)).ids ?? []).map(Number).filter(Number.isInteger)); return J({ ok: true }); });
@@ -528,4 +559,5 @@ if (import.meta.main) {
   zoom.evict(); setInterval(() => zoom.evict(), 6 * 3600_000).unref();
   const parts = () => { const k = evictParts(); if (k) console.log(`uploads: removed ${k} unfinished uploads untouched for a day`); };
   parts(); setInterval(parts, 6 * 3600_000).unref();
+  setInterval(() => void auditBatch().catch(() => console.error("Could not check the original files.")), 60_000).unref();
 }

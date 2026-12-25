@@ -107,7 +107,9 @@ final class LibraryWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKU
 
     /// The Mac was disconnected or paired anew: the session ends on the server and here.
     func forget() {
-        let api = engine.libraryApi, store = store
+        // The transfer session is already retired. Logout needs just the
+        // previous origin and its own window cookie.
+        let api = engine.libraryApi.map { Api(base:$0.base,token:nil) }, store = store
         close()
         Task {
             for c in await store.httpCookieStore.allCookies() where c.name.hasPrefix("__Host-") { await api?.endWindow(c) }

@@ -7,6 +7,15 @@ import { pageLines } from "./doctext";
 import { thumbPath } from "./ingest";
 import { SHOWN } from "./library";
 import { HttpError } from "./util";
+import { GERMAN_NAMES } from "./names";
+
+// Place names in the index follow Monet's display language. Match either
+// spelling without expanding the text or filename search for other fields.
+const placeAliases = new Map<string,string>();
+for (const [en,de] of Object.entries(GERMAN_NAMES)) {
+  placeAliases.set(en.toLowerCase(),de);
+  placeAliases.set(de.toLowerCase(),en);
+}
 
 type Input = Record<string, unknown>;
 interface Hit {
@@ -51,7 +60,9 @@ function matches(owner:number, b:Input, photos:boolean) {
     add("EXISTS (SELECT 1 FROM face f WHERE f.item_id=i.id AND f.person_id=?)",found[0].id);
   }
   if (words) {
-    const m=docs.ftsMatch(words);
+    const raw=docs.ftsMatch(words);
+    const alias=photos ? docs.ftsMatch(placeAliases.get(words.toLowerCase()) ?? "") : null;
+    const m=raw && alias ? `(${raw}) OR place : (${alias})` : raw;
     const fts=photos?"item_fts":"doc_fts";
     const text=photos?"i.orig_name":"i.title || ' ' || coalesce(i.orig_name,'')";
     add(`(instr(lower(${text}),lower(?))>0${m? " OR i.id IN (SELECT rowid FROM "+fts+" WHERE "+fts+" MATCH ?)":""})`,words,...(m?[m]:[]));

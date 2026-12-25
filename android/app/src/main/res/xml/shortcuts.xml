@@ -12,4 +12,14 @@
             android:targetPackage="dev.kaleve.monet"
             android:targetClass="dev.kaleve.monet.MainActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="wiederherstellen"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/restore_shortcut">
+        <intent
+            android:action="dev.kaleve.monet.RESTORE"
+            android:targetPackage="dev.kaleve.monet"
+            android:targetClass="dev.kaleve.monet.MainActivity" />
+    </shortcut>
 </shortcuts>

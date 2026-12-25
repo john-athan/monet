@@ -55,8 +55,9 @@ earlier versions, and a photo tells you which notes it is in.
 ## Phones and Macs
 
 The apps for Android and the Mac carry new photos home by themselves and open the library in a window of their own. The
-Mac also keeps a second copy of every original, and the server knows which ones it has. A Google Takeout export imports with its dates and places
-intact.
+Mac can also archive the original photos. [Backups and recovery](app/docs/replicas.md) covers choosing devices, keeping
+private folders separate, and restoring files with the server offline. [Moving photos and files from Google](app/docs/migration.md)
+shows how to review a local export, retain available dates and places, and verify a restore against the export.
 
 ## Open anything, upload nothing
 

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Monet</string>
+    <string name="restore_shortcut">Wiederherstellen</string>
     <string name="mark_desc">Zeichen von %1$s</string>
     <string name="channel_name">Sicherung</string>
     <string name="notif_title">Monet sichert Fotos</string>
@@ -9,7 +10,7 @@
     <string name="verbunden">Mit deinem Server verbunden</string>
     <string name="nicht_erreichbar">Server nicht erreichbar</string>
 
-    <string name="alles_gesichert">Alles gesichert</string>
+    <string name="alles_gesichert">Keine offenen Uploads</string>
     <string name="sichert_von_titel">Sichert %1$s von %2$s</string>
     <plurals name="noch_offen">
         <item quantity="one">Noch %1$s offen</item>
@@ -60,7 +61,7 @@
     <string name="ordner_titel">Gesicherte Ordner</string>
     <string name="kamera">Kamera</string>
     <string name="keine_ordner">Auf diesem Telefon liegen noch keine Fotos.</string>
-    <string name="nicht_gesichert">, nicht gesichert</string>
+    <string name="nicht_gesichert">, Sicherung aus</string>
     <plurals name="n_fotos">
         <item quantity="one">%1$s Foto</item>
         <item quantity="other">%1$s Fotos</item>
@@ -79,15 +80,17 @@
 
     <string name="platz_freigeben">Platz freigeben</string>
     <plurals name="frei_text">
-        <item quantity="one">%1$s ist auf deinem Server sicher. Auf diesem Telefon belegt es %2$s.</item>
-        <item quantity="other">%1$s sind auf deinem Server sicher. Auf diesem Telefon belegen sie %2$s.</item>
+        <item quantity="one">%1$s zur Prüfung · %2$s auf diesem Telefon.</item>
+        <item quantity="other">%1$s zur Prüfung · %2$s auf diesem Telefon.</item>
     </plurals>
-    <string name="frei_leer">Sobald Fotos auf deinem Server liegen, kannst du hier Platz freigeben.</string>
-    <string name="frei_nichts">Dein Server hat gerade nichts bestätigt, das du löschen könntest.</string>
-    <string name="frei_offline">Dein Server ist nicht erreichbar. Gelöscht wird nur, was er bestätigt.</string>
+    <string name="frei_leer">In den gewählten Ordnern gibt es gerade keine Fotos zum Prüfen.</string>
+    <string name="frei_nichts">Keine übereinstimmenden Originale gefunden. Prüfe den Zugriff auf die Fotos und die Sicherung auf dem Server.</string>
+    <string name="frei_offline">Die Prüfung war nicht möglich. Alle Dateien bleiben auf diesem Telefon.</string>
+    <string name="frei_alt">Aktualisiere Monet auf deinem Server, um die Originale vor dem Löschen zu prüfen.</string>
+    <string name="frei_erneut">Prüfe die Fotos erneut, bevor du Platz freigibst.</string>
 
     <string name="zugriff_titel">Monet braucht Zugriff auf deine Fotos</string>
-    <string name="zugriff_text">Ohne Zugriff kann Monet nichts sichern. Der Ort der Aufnahme bleibt in der Datei erhalten.</string>
+    <string name="zugriff_text">Für automatische Foto-Uploads braucht Monet Zugriff auf deine Fotos und Videos. Private Dateien und lokale Kopien funktionieren auch ohne diesen Zugriff.</string>
     <string name="zugriff_knopf">Zugriff erlauben</string>
     <string name="sicherung_kurz">Sicherung</string>
     <string name="sicherung_lang">Sicherung einstellen</string>

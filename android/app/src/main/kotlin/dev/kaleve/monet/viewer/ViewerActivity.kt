@@ -19,7 +19,6 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
-import dev.kaleve.device.TokenVault
 import dev.kaleve.device.WebApp
 import dev.kaleve.monet.R
 import dev.kaleve.monet.data.Settings
@@ -229,11 +228,11 @@ class ViewerActivity : ComponentActivity() {
         override fun upload(i: Int): Act {
             val item = library.row().items.getOrNull(i) ?: return Act.no(Router.MSG_UNREADABLE)
             val settings = Settings(this@ViewerActivity)
-            return when (val r = Uploader(TokenVault(this@ViewerActivity), settings, files).upload(item)) {
+            return when (val r = Uploader(settings, files).upload(item)) {
                 Uploaded.NotPaired -> Act.no(getString(R.string.viewer_nicht_verbunden))
                 Uploaded.Failed -> Act.no(getString(R.string.viewer_upload_fehler))
                 is Uploaded.Done -> {
-                    val url = settings.server.trimEnd('/') + r.path
+                    val url = r.url
                     runOnUiThread { if (!isDestroyed) webApp.open(Uri.parse(url)) {} }
                     Act.ok("url" to url)
                 }

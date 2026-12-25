@@ -36,6 +36,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/_test/reset-ocr":
             STATE["ocr"].clear(); return self.send_json({"ok": True})
         if not self.authed(): return
+        if u.path == "/api/replicas/plans": return self.send_json({"selections": [], "publish": False})
         if u.path == "/api/index/pending":
             out = []
             for it in STATE["items"].values():
@@ -63,6 +64,8 @@ class H(BaseHTTPRequestHandler):
             STATE["token"] = secrets.token_hex(32); STATE["code_used"] = True
             return self.send_json({"token": STATE["token"], "deviceId": 1})
         if not self.authed(): return
+        if u.path == "/api/export/checks":
+            return self.send_json({"ok": True})
         if u.path == "/api/upload/check":
             hs = json.loads(b)["hashes"]
             have = {i["sha"] for i in STATE["items"].values()}
@@ -100,4 +103,7 @@ class H(BaseHTTPRequestHandler):
             item = next(i for i in STATE["items"].values() if i["sha"] == sha)
         self.send_json({"item": {"id": item["id"], "kind": item["kind"]}, "duplicate": dup})
 
-ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
+with ThreadingHTTPServer(("127.0.0.1", PORT), H) as server:
+    with open(os.path.join(DATA, "port"), "w") as file:
+        file.write(str(server.server_port))
+    server.serve_forever()

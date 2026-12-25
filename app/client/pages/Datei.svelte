@@ -226,6 +226,7 @@
         </dd>
         {#if d.rec && mine}<dt>Aufnahme</dt><dd><button type="button" class="link" onclick={() => record(false)}>Aus den Aufnahmen nehmen</button></dd>{/if}
         {#if d.origName}<dt>Originalname</dt><dd>{d.origName}</dd>{/if}
+        {#if mine}<dt>Kopien</dt><dd class="path"><Link href="/geraete?sichern=doc:{id}">Auf Geräten sichern</Link></dd>{/if}
       </dl>
       <Versions {id} count={d.versions} {mine} onrestored={() => { invalidateTimelines(); return load(true); }} />
       <NoteStrip notes={d.notes} />

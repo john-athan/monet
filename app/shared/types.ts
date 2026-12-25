@@ -5,7 +5,7 @@ import type { NoteLine } from "./note";
 
 export type ItemKind = "photo" | "video";
 export type TakenSrc = "exif" | "name" | "sidecar" | "mtime" | "upload";
-export type Source = "web" | "android" | "mac" | "takeout";
+export type Source = "web" | "android" | "mac" | "takeout" | "restore";
 
 export interface ItemSummary {
   id: number; kind: ItemKind; w: number; h: number;
@@ -37,7 +37,7 @@ export interface ItemDetail extends Omit<ItemSummary, "burst" | "owner"> {
   ocr: string | null;
   /** what is said in a video, once the Mac has transcribed it (docs/together.md) */
   transcript: Transcript | null;
-  backup: { original: true; secondCopyAt: number | null };
+  backup: { original: true; secondCopyAt: number | null; verifiedAt?: number | null };
   deletedAt: number | null;
 }
 
@@ -100,6 +100,7 @@ export interface Status {
   theme: Theme;
   /** originals the Mac confirmed as copied (POST /api/export/ack): how many, and when the last one was */
   secondCopy: { n: number; last: number | null };
+  verifiedCopy?: { n: number; last: number | null };
   /** files in the library, and how many of them are still being rendered */
   docs: { n: number; pending: number };
 }

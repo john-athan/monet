@@ -35,8 +35,9 @@ class MemoryHashStore : HashStore {
     override fun remove(ids: Collection<Long>) { ids.forEach { rows.remove(it) } }
 }
 
-/** What the phone's owner made on it: photos and screenshots. Folders other apps fill (chats, downloads) wait for the switch. */
-fun onByDefault(bucket: String): Boolean = bucket == "Camera" || bucket == "Screenshots"
+/** An absent choice is a legacy installation. Pairing again always starts with no sources. */
+fun onByDefault(bucket: String, pairedAgain: Boolean = false, choices: Set<String>? = null): Boolean =
+    !pairedAgain && (bucket == "Camera" || bucket == "Screenshots") && (choices == null || bucket in choices)
 
 /** One row of MediaStore as the scanner reads it. */
 data class Local(
@@ -44,10 +45,30 @@ data class Local(
     val bucketId: Long, val bucket: String, val name: String, val takenMs: Long,
 )
 
+data class Folder(val id: Long, val name: String, val photos: Int, val videos: Int, val on: Boolean)
+
+/** MediaStore stops listing a bucket when the final photo is removed.
+ * The owner must still be able to stop future uploads from that folder. */
+fun photoFolders(locals: List<Local>, saved: Map<Long, String>, enabled: (Long, String) -> Boolean): List<Folder> {
+    val buckets = locals.groupBy { it.bucketId }
+    val list = buckets.mapTo(mutableListOf()) { (id, items) ->
+        val name = items.first().bucket
+        val videos = items.count { it.video }
+        Folder(id, name, items.size - videos, videos, enabled(id, name))
+    }
+    for ((id, name) in saved) {
+        if (id !in buckets && enabled(id, name)) list.add(Folder(id, name, 0, 0, true))
+    }
+    return list.sortedWith(compareByDescending<Folder> { it.name == "Camera" }
+        .thenByDescending { it.photos + it.videos }.thenBy { it.name })
+}
+
 /** Rows in enabled folders that the server does not have confirmed yet. */
 fun pending(locals: List<Local>, enabled: Set<Long>, store: HashStore): List<Local> =
     locals.filter { it.bucketId in enabled && store.get(it.id, it.size, it.modified)?.onServer != true }
 
 /** Rows whose current state the store has confirmed on the server: candidates for freeing space. */
-fun confirmed(locals: List<Local>, store: HashStore): List<Pair<Local, Seen>> =
-    locals.mapNotNull { l -> store.get(l.id, l.size, l.modified)?.takeIf { it.onServer }?.let { l to it } }
+fun confirmed(locals: List<Local>, store: HashStore, enabled: Set<Long>): List<Pair<Local, Seen>> =
+    locals.mapNotNull { l ->
+        if (l.bucketId !in enabled) null else store.get(l.id, l.size, l.modified)?.takeIf { it.onServer }?.let { l to it }
+    }

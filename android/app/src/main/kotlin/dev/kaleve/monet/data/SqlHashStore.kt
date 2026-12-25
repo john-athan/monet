@@ -8,7 +8,8 @@ import dev.kaleve.monet.core.HashStore
 import dev.kaleve.monet.core.Seen
 
 /** A tiny SQLite table: MediaStore id + size + date_modified -> sha256. */
-class SqlHashStore(context: Context) : HashStore {
+class SqlHashStore(context: Context, private val generation: Long = Settings(context).generation) : HashStore {
+    private val settings = Settings(context)
     private val helper = object : SQLiteOpenHelper(context, "hashes.db", null, 1) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE seen(id INTEGER PRIMARY KEY, size INTEGER NOT NULL, modified INTEGER NOT NULL, " +
@@ -31,12 +32,16 @@ class SqlHashStore(context: Context) : HashStore {
             put("id", seen.id); put("size", seen.size); put("modified", seen.modified); put("sha", seen.sha256)
             put("on_server", if (seen.onServer) 1 else 0); put("uploaded_at", seen.uploadedAt); put("video", if (seen.video) 1 else 0)
         }
-        helper.writableDatabase.insertWithOnConflict("seen", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        settings.whileCurrent(generation) {
+            helper.writableDatabase.insertWithOnConflict("seen", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        }
     }
 
     @Synchronized override fun markOnServer(id: Long, atMillis: Long) {
-        helper.writableDatabase.execSQL(
-            "UPDATE seen SET on_server=1, uploaded_at=CASE WHEN uploaded_at=0 THEN ? ELSE uploaded_at END WHERE id=?", arrayOf(atMillis, id))
+        settings.whileCurrent(generation) {
+            helper.writableDatabase.execSQL(
+                "UPDATE seen SET on_server=1, uploaded_at=CASE WHEN uploaded_at=0 THEN ? ELSE uploaded_at END WHERE id=?", arrayOf(atMillis, id))
+        }
     }
 
     @Synchronized override fun all(): List<Seen> =
@@ -45,8 +50,15 @@ class SqlHashStore(context: Context) : HashStore {
         }
 
     @Synchronized override fun remove(ids: Collection<Long>) {
-        val db = helper.writableDatabase
-        db.beginTransaction()
-        try { ids.forEach { db.delete("seen", "id=?", arrayOf("$it")) }; db.setTransactionSuccessful() } finally { db.endTransaction() }
+        if (ids.isEmpty()) return
+        settings.whileCurrent(generation) {
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try { ids.forEach { db.delete("seen", "id=?", arrayOf("$it")) }; db.setTransactionSuccessful() } finally { db.endTransaction() }
+        }
+    }
+
+    internal fun reset() {
+        helper.use { it.writableDatabase.delete("seen", null, null) }
     }
 }

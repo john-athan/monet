@@ -3,6 +3,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { db } from "./db";
+import { verifiedAt } from "./status";
 import { dayTitle, daySign, monthPalette } from "./calc";
 import { COLS_DOC_SUMMARY, DOC_TOP, ftsMatch, purgeDocs, summary as docSummary, transcriptRow } from "./docs";
 import { ORIGINALS, rankBurst, thumbPath } from "./ingest";
@@ -134,7 +135,7 @@ export function detail(owner: number, id: number): Omit<ItemDetail, "notes"> | n
     place: r.p_name ? { name: r.p_name, admin1: r.p_admin1, country: countryName(r.p_country) } : null,
     faces, burst: burst.length > 1 ? burst : [],
     labels: db.query("SELECT label, score FROM item_label WHERE item_id = ? ORDER BY score DESC").all(id) as { label: string; score: number }[],
-    ocr: r.ocr_text, transcript: transcriptRow("item", id), backup: { original: true, secondCopyAt: r.second_copy_at }, deletedAt: r.deleted_at,
+    ocr: r.ocr_text, transcript: transcriptRow("item", id), backup: { original: true, secondCopyAt: r.second_copy_at, verifiedAt: verifiedAt(owner, id) }, deletedAt: r.deleted_at,
   };
 }
 

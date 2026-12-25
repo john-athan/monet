@@ -52,6 +52,8 @@ final class Engine: ObservableObject {
     private var photosDenied = false
     private var photosCount = 0
     private var archiveBusy = false
+    private var archiveTask: Task<Void, Never>?
+    private(set) var archiveError: String?
     private var archiveCount = 0
     private var nextArchiveAt = Date.distantFuture
 
@@ -110,7 +112,12 @@ final class Engine: ObservableObject {
         api = a; libraryApi = a
         updatePause()
         let gate = RunGate { [pauseBox] in pauseBox.value }
-        pipeline = Pipeline(api: a, store: st, gate: gate) { [weak self] e in Task { @MainActor in self?.handle(e) } }
+        pipeline = Pipeline(api: a, store: st, gate: gate) { [weak self] e in
+            Task { @MainActor in
+                guard let self, self.api === a else { return }
+                self.handle(e)
+            }
+        }
         rewatch()
         if config.photosEnabled && PhotosSource.allowed { photos.startObserving(); photosCount = PhotosSource.assetCount() }
         startOcrLoop(api: a, store: st, gate: gate)
@@ -124,13 +131,18 @@ final class Engine: ObservableObject {
     }
 
     private func stopServices() {
+        archiveTask?.cancel(); archiveTask = nil; archiveBusy = false; archiveError = nil
         ocrTask?.cancel(); ocrTask = nil
         speechTask?.cancel(); speechTask = nil
         syncRunner?.cancel(); syncRunner = nil
+        syncDirty = false
         watcher?.stop(); watcher = nil
         photos.stopObserving()
         indexer.stop()
+        api?.retire()
         pipeline = nil; api = nil
+        upQueued = 0; upDone = 0; upName = nil; scanning = []; syncFailed = false
+        thumbs = [:]; thumbLoading = []; darkroom = nil; photosCount = 0; photosDenied = false
     }
 
     private func heartbeat() {
@@ -140,7 +152,8 @@ final class Engine: ObservableObject {
         let before = pauseBox.value
         updatePause()
         if before != nil && pauseBox.value == nil { requestSync(); kickWorkers() }
-        if Date() >= nextArchiveAt && !archiveBusy, let root = config.archivePath, ArchiveCopier.isAvailable(root: URL(fileURLWithPath: root)) {
+        if Date() >= nextArchiveAt && !archiveBusy,
+           config.privateSources?.isEmpty == false || config.archivePath.map({ ArchiveCopier.isAvailable(root: URL(fileURLWithPath:$0)) }) == true {
             archiveNow()
         }
         rebuild()
@@ -154,7 +167,7 @@ final class Engine: ObservableObject {
         Task { [weak self] in
             guard let o = try? await a.status() else { return }
             await MainActor.run {
-                guard let self, let t = o["theme"] as? String else { return }
+                guard let self, self.api === a, let t = o["theme"] as? String else { return }
                 if t != self.config.theme { self.config.theme = t; self.save() }
                 let s = Styles.of(t)
                 if s != self.style { self.style = s }
@@ -167,17 +180,36 @@ final class Engine: ObservableObject {
     // MARK: Pairing
 
     func pair(server: String, code: String) async -> Bool {
+        guard !isPaired else { return false }
         guard let url = ServerURL.normalize(server) else { pairingError = "Die Adresse ist ungültig."; return false }
         guard let c = PairingCode.normalize(code) else { pairingError = "Der Code hat 8 Zeichen."; return false }
         let name = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
         do {
             let r = try await Api(base: url, token: nil).claim(code: c, name: name)
-            guard tokens.save(r.token) else { pairingError = "Der Schlüsselbund hat den Token nicht angenommen."; return false }
+            guard !isPaired else { return false }
             stopServices()
             onUnpaired()
-            config.serverURL = url.absoluteString
-            config.deviceId = r.deviceId.isEmpty ? "mac" : r.deviceId
-            save()
+            // A missing Keychain entry can also bring us here, without an
+            // explicit disconnect. Keep a crash between writes unpaired.
+            config = config.disconnected()
+            guard config.save(to:configURL) else { pairingError = "Die Einstellungen konnten nicht gespeichert werden."; return false }
+            do {
+                try StateStore(path:Paths.home.appendingPathComponent("state.sqlite").path).retire()
+            } catch {
+                pairingError = "Die bisherigen Uploads konnten nicht zurückgesetzt werden."
+                return false
+            }
+            guard tokens.save(r.token) else { pairingError = "Der Schlüsselbund hat den Token nicht angenommen."; return false }
+            var next = config
+            next.serverURL = url.absoluteString
+            next.deviceId = r.deviceId.isEmpty ? "mac" : r.deviceId
+            guard next.save(to:configURL) else {
+                tokens.delete()
+                pairingError = "Die Verbindung konnte nicht gespeichert werden."
+                return false
+            }
+            config = next
+            style = Styles.of(config.theme)
             pairingError = nil
             isPaired = true
             startServices()
@@ -194,12 +226,13 @@ final class Engine: ObservableObject {
     func unpair() {
         stopServices()
         onUnpaired()
-        store?.reset(); store = nil
+        try? store?.retire(); store = nil
         tokens.delete()
         isPaired = false
-        config.deviceId = nil
+        config = config.disconnected()
+        style = Styles.of(config.theme)
         save()
-        thumbs = [:]; darkroom = nil
+        libraryApi = nil
         rebuild()
     }
 
@@ -224,10 +257,12 @@ final class Engine: ObservableObject {
 
     /// The permission dialog appears here and nowhere else.
     func setPhotos(_ on: Bool) async {
+        guard let current = api else { return }
         if !on {
             config.photosEnabled = false; save(); photos.stopObserving(); photosDenied = false; rebuild(); return
         }
         let ok = PhotosSource.allowed ? true : await PhotosSource.requestAccess()
+        guard current === api else { return }
         photosDenied = !ok
         config.photosEnabled = ok; save()
         if ok { photos.startObserving(); photosCount = PhotosSource.assetCount(); requestSync() }
@@ -252,7 +287,7 @@ final class Engine: ObservableObject {
                 self.syncDirty = false
                 await self.runAll()
             }
-            self?.syncRunner = nil
+            if !Task.isCancelled { self?.syncRunner = nil }
         }
     }
 
@@ -261,11 +296,13 @@ final class Engine: ObservableObject {
         var failed = 0
         for f in config.folders where f.enabled {
             let r = await p.syncFolder(f.path)
+            guard api === p.api, !Task.isCancelled else { return }
             failed += r.failed
             rebuild()
         }
         if config.photosEnabled && PhotosSource.allowed {
             let r = await photos.sync(pipeline: p)
+            guard api === p.api, !Task.isCancelled else { return }
             failed += r.failed
             photosCount = PhotosSource.assetCount()
         }
@@ -336,7 +373,7 @@ final class Engine: ObservableObject {
             Task { [weak self] in
                 let d = try? await a.thumbnail(id: it.id)
                 await MainActor.run {
-                    guard let self else { return }
+                    guard let self, self.api === a else { return }
                     self.thumbLoading.remove(it.id)
                     if let d, let img = NSImage(data: d) { self.thumbs[it.id] = img; self.rebuild() }
                 }
@@ -349,25 +386,58 @@ final class Engine: ObservableObject {
     // MARK: Archive
 
     private func scheduleArchive() {
-        nextArchiveAt = config.archivePath == nil ? .distantFuture : NightlySchedule.next(after: Date())
+        nextArchiveAt = config.archivePath == nil && config.privateSources?.isEmpty != false ? .distantFuture : NightlySchedule.next(after: Date())
     }
 
-    func chooseArchive(_ path: String?) {
+    func chooseArchive(_ path: String?, mediaArchive: Bool = true) {
+        guard !archiveBusy else { return }
+        config.mediaArchive = mediaArchive
         config.archivePath = path; config.archiveLast = nil; save(); scheduleArchive(); rebuild()
+        if path != nil { archiveNow(adopt:true) }
     }
 
-    func archiveNow() {
-        guard !archiveBusy, let a = api, let st = store, let root = config.archivePath else { return }
-        archiveBusy = true; archiveCount = 0; rebuild()
+    func addPrivate(_ path: String) {
+        var sources = config.privateSources ?? []
+        guard !sources.contains(where: { $0.path == path }) else { return }
+        sources.append(PrivateSource(path:path))
+        config.privateSources = sources
+        save(); scheduleArchive(); archiveNow()
+    }
+
+    func removePrivate(_ id: String) {
+        config.privateSources?.removeAll { $0.id == id }
+        archiveTask?.cancel(); archiveTask = nil
+        archiveBusy = false; archiveError = nil
+        save(); scheduleArchive(); rebuild()
+    }
+
+    func archiveNow(adopt: Bool = false) {
+        guard !archiveBusy, let a = api, let st = store else { return }
+        let url = config.archivePath.map { URL(fileURLWithPath:$0) }
+        let media = config.mediaArchive ?? true
+        archiveBusy = true; archiveCount = 0; archiveError = nil; rebuild()
         let gate = RunGate { [pauseBox] in pauseBox.value }
-        Task { [weak self] in
-            let url = URL(fileURLWithPath: root)
-            let r = try? await ArchiveCopier.run(api: a, store: st, root: url, gate: gate) { n in
-                Task { @MainActor in self?.archiveCount = n; self?.rebuild() }
+        let sources = config.privateSources ?? []
+        archiveTask = Task { [weak self] in
+            var failure: String?
+            for source in sources {
+                if Task.isCancelled { return }
+                do { _ = try await source.publish(api: a, archive: url, gate: gate) }
+                catch { failure = (error as? ApiError)?.message ?? "Privater Ordner nicht vollständig gesichert" }
             }
-            guard let self else { return }
-            self.archiveBusy = false
-            if let r, r.failed == 0 { self.config.archiveLast = Date(); self.save(); self.scheduleArchive() }
+            guard !Task.isCancelled else { return }
+            if let url { do {
+                let result = try await ArchiveCopier.run(api: a, store: st, root: url, gate: gate, adopt:adopt, mediaArchive:media) { n in
+                    Task { @MainActor in
+                        guard let self, self.api === a else { return }
+                        self.archiveCount = n; self.rebuild()
+                    }
+                }
+                if result.failed > 0 { failure = "\(result.failed) Dateien nicht gesichert" }
+            } catch { failure = (error as? ApiError)?.message ?? "Sicherung unvollständig" } }
+            guard let self, !Task.isCancelled else { return }
+            self.archiveBusy = false; self.archiveTask = nil; self.archiveError = failure
+            if failure == nil { self.config.archiveLast = Date(); self.save(); self.scheduleArchive() }
             else { self.nextArchiveAt = Date().addingTimeInterval(600) }
             self.rebuild()
         }
@@ -382,7 +452,7 @@ final class Engine: ObservableObject {
     private func rebuild() {
         let paired = isPaired
         let up: (Int, Int)? = upQueued > 0 ? (upDone, upQueued) : nil
-        let header = PanelText.header(paired: paired, pause: pauseBox.value, uploading: up, offline: syncFailed)
+        let header = PanelText.header(paired: paired, pause: pauseBox.value, uploading: up, offline: syncFailed || archiveError != nil)
         let card = PanelText.card(darkroom: darkroom, uploading: up.map { ($0.0, $0.1, upName) })
         var thumbRow: [PanelModel.Thumb] = []
         if darkroom?.busy == true, let items = darkroom?.items {
@@ -412,8 +482,13 @@ final class Engine: ObservableObject {
             arch.name = ArchiveCopier.displayName(root: root)
             if archiveBusy { arch.subtitle = archiveCount > 0 ? "kopiert \(Phrase.count(archiveCount)) Dateien" : "wird geprüft" }
             else if !ArchiveCopier.isAvailable(root: root) { arch.subtitle = "Datenträger nicht angeschlossen" }
+            else if let archiveError { arch.subtitle = archiveError }
             else if let d = config.archiveLast { arch.subtitle = "zuletzt \(Phrase.lastCopy(d))" }
             else { arch.subtitle = "noch nicht kopiert" }
+        } else if config.privateSources?.isEmpty == false {
+            if archiveBusy { arch.subtitle = "Private Sicherung läuft" }
+            else if let archiveError { arch.subtitle = archiveError }
+            else if let d = config.archiveLast { arch.subtitle = "Privat gesichert \(Phrase.lastCopy(d))" }
         }
         model = PanelModel(header: header, card: .init(title: card.title, thumbs: thumbRow, label: card.label, progress: card.progress),
                            sources: rows, archive: arch, paused: config.paused)
