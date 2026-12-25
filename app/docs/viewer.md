@@ -56,7 +56,7 @@ Actions:
 | `shown` | the page now shows file `i` (each navigation): the window title follows it | same, for the task label |
 | `original` | the system Quick Look panel for file `i` (Space) | `{ok:false}` |
 | `close` | closes the window | finishes the activity |
-| `upload` | uploads file `i` into the owner's library (photos become photos, the rest goes to the Ablage), answers `{ok, url}` and opens `url` in the browser | same, opens `url` in the web app (TWA) |
+| `upload` | uploads file `i` into the owner's library (photos become photos, the rest goes to the Ablage), answers `{ok, url}` and opens `url` in the library window (`monet view`: in the browser) | same, opens `url` in the web app (TWA) |
 | `preview` | `&top=&bottom=` in CSS px: shows file `i` in a QLPreviewView laid over the page between those insets; `i=-1` hides it | `{ok:false}` |
 | `edit` | opens file `i` in the first other app that can open it (Excel, Word, Preview) | hands file `i` to another app (chooser) |
 | `reveal` | shows file `i` in the Finder | `{ok:false}` |

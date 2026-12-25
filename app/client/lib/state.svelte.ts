@@ -48,6 +48,8 @@ export async function loadSession() {
 
 /** Opened by a setup or invite link (/setup#token): the page stays, even for a browser where someone is signed in. */
 export const setupLink = location.pathname === "/setup" && location.hash.length > 1;
+/** The library window of the Mac app (mac/Sources/App/LibraryWindow.swift). The app analyses photos by itself. */
+export const inMacApp = / MonetMac\//.test(navigator.userAgent);
 
 // ---- the household: whose library is on screen. Another person's library lives under /bei/<id>/..., so every page,
 // link and the back button work there unchanged; the API learns it from the X-Monet-Of header (lib/api.ts).
@@ -87,7 +89,7 @@ export const viewing = (): number | null => { const o = split(app.path).of; retu
 export const local = () => split(app.path).rest;
 export const member = (id: number | null): Member | undefined => house.members.find(m => m.id === (id ?? house.me));
 /** Pages that belong to you whoever's library you were in: your settings, your devices, the household. */
-const OWN = /^\/(geraete|haushalt|login|setup)(\/|$)/;
+const OWN = /^\/(geraete|haushalt|login|setup|fenster)(\/|$)/;
 /** A library path in the library `of` (default: the one on screen). Paths that already name a library stay. */
 export function within(path: string, of: number | null = viewing()): string {
   if (!path.startsWith("/") || PREFIX.test(path) || OWN.test(path) || of == null || of === house.me) return path;

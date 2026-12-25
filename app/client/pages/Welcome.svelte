@@ -1,19 +1,21 @@
 <script lang="ts">
-  // /setup and /login: one button each. A link (/setup#token) first says whose passkey it makes and what happens to
-  // the old ones; errors in plain German.
+  // /setup, /login and /fenster: one button each. A link (/setup#token) first says whose passkey it makes and what
+  // happens to the old ones; /fenster#token names the Mac that asks for a window. Errors in plain German.
   import { untrack } from "svelte";
-  import type { AccountLinkPreview } from "../../shared/accounts";
+  import type { AccountLinkPreview, AccountWindow } from "../../shared/accounts";
   import { app, go, member, theme } from "../lib/state.svelte";
-  import { deviceLabel, login, passkeyMessage, passkeysSupported, previewLink, register, takeLinkToken } from "../lib/passkeys";
+  import { approveWindow, deviceLabel, login, passkeyMessage, passkeysSupported, previewLink, previewWindow, register, takeLinkToken } from "../lib/passkeys";
   import { themeOf } from "../lib/theme";
   import Painting from "../components/Painting.svelte";
   import Wordmark from "../components/Wordmark.svelte";
   import LightPicker from "../components/LightPicker.svelte";
-  let { mode }: { mode: "setup" | "login" } = $props();
+  let { mode }: { mode: "setup" | "login" | "window" } = $props();
   let busy = $state(false), error = $state(""), link = $state<AccountLinkPreview | null>(null), gone = $state("");
+  let win = $state<AccountWindow | null>(null), approved = $state(false);
   // the token lives in the fragment, which no server and no log ever sees; take it and clear the address bar
-  const token = untrack(() => mode === "setup" ? takeLinkToken() : "");
-  if (token) previewLink(token).then(l => (link = l), e => (gone = e.message));
+  const token = untrack(() => mode === "login" ? "" : takeLinkToken());
+  if (token && mode === "window") previewWindow(token).then(w => (win = w), e => (gone = e.message));
+  else if (token) previewLink(token).then(l => (link = l), e => (gone = e.message));
   async function enter() { await login(); app.loggedIn = true; app.setupOpen = false; go("/", true); }
   // a link opened where someone is signed in: the new passkey signs this browser in as the person it was made for
   const switching = app.loggedIn;
@@ -28,6 +30,7 @@
     busy = true; error = "";
     try {
       if (mode === "setup") { await register(deviceLabel(), token); location.replace("/"); }
+      else if (mode === "window") { await approveWindow(token); approved = true; busy = false; }
       else await enter();
     } catch (e: any) { error = passkeyMessage(e, "de"); busy = false; }
   }
@@ -49,9 +52,20 @@
     <div class="lighting"><LightPicker /></div>
     <div class="entry">
       <h1><Wordmark /></h1>
-      {#if mode !== "setup"}<p class="lead">Ein Fotoalbum, wie ein Maler es bauen würde.</p>{/if}
+      {#if mode === "login"}<p class="lead">Ein Fotoalbum, wie ein Maler es bauen würde.</p>{/if}
       {#if !passkeysSupported()}
         <p>Dieser Browser kann keine Passkeys. Öffne Monet in einem aktuellen Safari, Chrome oder Firefox.</p>
+      {:else if mode === "window" && approved}
+        <p class="lead" role="status">Freigegeben.</p>
+        <p>Monet auf „{win?.device}“ zeigt jetzt deine Mediathek. Diesen Tab kannst du schließen.</p>
+      {:else if mode === "window" && (gone || !token)}
+        <p role="alert">{gone || "Hier gibt es gerade nichts freizugeben. Öffne Monet auf dem Mac, dann kommst du mit dem richtigen Link hierher."}</p>
+      {:else if mode === "window" && win}
+        <p class="lead">Die Mediathek von {win.name} auf „{win.device}“ zeigen?</p>
+        <p>Monet auf diesem Mac bleibt danach angemeldet. Unter „Geräte“ kannst du es jederzeit wieder abmelden.</p>
+        {@render passkey("Mit Passkey freigeben")}
+      {:else if mode === "window"}
+        <p role="status">Einen Moment …</p>
       {:else if mode === "setup" && !token}
         <p>Zum Einrichten brauchst du den Link vom ersten Serverstart oder eine Einladung aus dem Haushalt. Öffne den vollständigen Link mit allem hinter dem #.</p>
       {:else if mode === "setup" && gone}

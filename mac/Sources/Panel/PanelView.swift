@@ -206,7 +206,7 @@ struct PanelView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button(action: actions.openMonet) {
-                Label("Monet öffnen", systemImage: "arrow.up.right").fontWeight(.semibold)
+                Label("Monet öffnen", systemImage: "photo.on.rectangle").fontWeight(.semibold)
                     .foregroundStyle(palette.onInk)
                     .frame(maxWidth: .infinity).frame(height: 38)
                     .box(style, palette, fill: palette.ink, pill: true, inner: false)

@@ -39,8 +39,8 @@ struct KeychainTokenStore: TokenStore {
     func delete() { SecItemDelete(base as CFDictionary) }
 }
 
-/// Test only: used by the headless `sync` command with an explicit --home, so a test run
-/// never touches the login keychain.
+/// Test only: used by the headless `sync` command with an explicit --home and by an app started with MONET_HOME, so a
+/// test run never touches the login keychain.
 struct FileTokenStore: TokenStore {
     let url: URL
     func load() -> String? { try? String(contentsOf: url, encoding: .utf8) }

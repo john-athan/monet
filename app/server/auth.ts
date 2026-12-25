@@ -14,6 +14,8 @@ const DEVICES = { android: "upload,index", mac: "upload,index,export", babelfisc
 export const accounts = createAccounts({
   db, table: "owner", app: "Monet", origin: ORIGIN, cookie: "__Host-monet", lang: "de",
   setupToken: process.env.MONET_SETUP_TOKEN || null, devices: DEVICES, explicitDeviceKinds: ["babelfisch"],
+  // the Mac app shows the library in a window of its own, once its owner approved it here with their passkey
+  windows: { kinds: ["mac"], path: "/fenster" },
   // a new person brings their style along from the invite (web form or `monet invite <name> --theme ernst`)
   onCreate: (id, input) => { if (THEMES.includes(input.theme as Theme)) db.query("UPDATE owner SET theme = ? WHERE id = ?").run(input.theme as string, id); },
   // photos someone else dropped into a library before its owner joined, albums, named people: never deleted with the account

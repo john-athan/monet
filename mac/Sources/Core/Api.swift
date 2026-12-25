@@ -52,7 +52,7 @@ final class Api: @unchecked Sendable {
         return r
     }
 
-    private func send(_ r: URLRequest, body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
+    func send(_ r: URLRequest, body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
         let (d, resp) = body == nil ? try await session.data(for: r) : try await session.upload(for: r, from: body!)
         guard let h = resp as? HTTPURLResponse else { throw ApiError(status: 0, message: "no response") }
         return (d, h)
@@ -60,7 +60,7 @@ final class Api: @unchecked Sendable {
 
     private func jsonObject(_ d: Data) -> [String: Any]? { (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] }
 
-    private func check(_ d: Data, _ h: HTTPURLResponse) throws {
+    func check(_ d: Data, _ h: HTTPURLResponse) throws {
         guard (200..<300).contains(h.statusCode) else {
             let m = (jsonObject(d)?["error"] as? String) ?? String(data: d.prefix(200), encoding: .utf8) ?? ""
             throw ApiError(status: h.statusCode, message: m)
@@ -81,6 +81,10 @@ final class Api: @unchecked Sendable {
     func deviceSession() async throws -> HTTPCookie {
         let (d, h) = try await send(request("POST", "/api/devices/session"))
         try check(d, h)
+        return try cookie(from: h)
+    }
+
+    func cookie(from h: HTTPURLResponse) throws -> HTTPCookie {
         var fields: [String: String] = [:]
         for (k, v) in h.allHeaderFields { if let k = k as? String, let v = v as? String { fields[k] = v } }
         guard let c = HTTPCookie.cookies(withResponseHeaderFields: fields, for: base).first else {

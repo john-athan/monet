@@ -54,8 +54,8 @@ earlier versions, and a photo tells you which notes it is in.
 
 ## Phones and Macs
 
-The Android app and the Mac menu bar agent do one thing: carry new photos home. The Mac also keeps a second copy of
-every original, and the server knows which ones it has. A Google Takeout export imports with its dates and places
+The apps for Android and the Mac carry new photos home by themselves and open the library in a window of their own. The
+Mac also keeps a second copy of every original, and the server knows which ones it has. A Google Takeout export imports with its dates and places
 intact.
 
 ## Open anything, upload nothing

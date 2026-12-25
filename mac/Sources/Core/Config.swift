@@ -1,6 +1,8 @@
 import Foundation
 
 enum Paths {
+    /// A second Monet beside the real one, for a test: its own folder, and its token in a file there.
+    static var isTest: Bool { !(ProcessInfo.processInfo.environment["MONET_HOME"] ?? "").isEmpty }
     /// Application Support/Monet, or $MONET_HOME (tests).
     static var home: URL {
         if let h = ProcessInfo.processInfo.environment["MONET_HOME"], !h.isEmpty { return URL(fileURLWithPath: h) }

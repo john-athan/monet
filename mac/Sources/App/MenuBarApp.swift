@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Status item, popover, pairing window and the right-click menu. Left click opens the panel
-/// (or the pairing window while the Mac is not paired), right click opens the settings menu.
+/// Status item, popover, pairing window, library window and the right-click menu. Left click opens the panel
+/// (or the pairing window while the Mac is not paired), right click opens the settings menu. Started or clicked in the
+/// Dock, in Spotlight or in the Finder, Monet shows the library.
 @MainActor
 final class MenuBarApp: NSObject, NSApplicationDelegate {
     private let engine = Engine()
@@ -12,7 +13,10 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     private var pairingWindow: NSWindow?
     // The upload is the only viewer action that needs the server, so it is the one that wakes the engine.
     private lazy var viewer = ViewerHost(env: .init(style: { [engine] in engine.style.key },
-                                                    api: { [weak self] in self?.wake(); return self?.engine.viewerApi }))
+                                                    api: { [weak self] in self?.wake(); return self?.engine.viewerApi },
+                                                    openLibrary: { [weak self] in self?.openLibrary($0) },
+                                                    othersOpen: { [weak self] in self?.library.isOpen == true }))
+    private lazy var library = LibraryWindow(engine: engine)
     /// Launched only to open files: the engine (and with it the Keychain, whose prompt comes once after every
     /// upgrade of a self-signed app) waits until the menu bar icon or an upload needs it.
     private var dormant = false
@@ -22,6 +26,9 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
         // false when macOS started the app to open documents (double click, "Öffnen mit"), not by itself
         dormant = (note.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool) == false
+        // the login item starts the backup, nobody asked for a window
+        let e = NSAppleEventManager.shared().currentAppleEvent
+        let atLogin = e?.eventID == AEEventID(kAEOpenApplication) && e?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         if !dormant { engine.start() }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = StatusIcon.image()
@@ -36,7 +43,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         a.addFolder = { [weak self] in self?.pickFolder() }
         a.copyNow = { [engine] in engine.archiveNow() }
         a.chooseArchive = { [weak self] in self?.pickArchive() }
-        a.openMonet = { [engine] in engine.openMonet() }
+        a.openMonet = { [weak self] in self?.popover.performClose(nil); self?.openLibrary() }
         a.togglePause = { [engine] in engine.togglePause() }
         let host = NSHostingController(rootView: PanelHost(engine: engine, actions: a))
         host.sizingOptions = []
@@ -51,7 +58,20 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         waitingURLs = []
         // Started only for files and never woken: the last window's close ends it, as if it had not run.
         viewer.onAllClosed = { [weak self] in if self?.dormant == true { NSApp.terminate(nil) } }
-        if !dormant && !engine.isPaired && viewer.windows.isEmpty { showPairing() }
+        library.onClosed = { [weak self] in if self?.viewer.windows.isEmpty == true { NSApp.setActivationPolicy(.accessory) } }
+        engine.onUnpaired = { [weak self] in self?.library.forget() }
+        if !dormant && viewer.windows.isEmpty && (!engine.isPaired || !atLogin) { openLibrary() }
+    }
+
+    /// The Dock icon, Spotlight or the Finder on a Monet that runs already.
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { openLibrary() }
+        return true
+    }
+
+    private func openLibrary(_ url: URL? = nil) {
+        wake()
+        if engine.isPaired { library.open(url) } else { showPairing() }
     }
 
     private func wake() {

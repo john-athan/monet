@@ -85,6 +85,8 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
     var onReady: (() -> Void)?
     var onClose: ((ViewerWindow) -> Void)?
     var onOpen: ((ViewerWindow, URL) -> Void)?
+    var onKey: (() -> Void)?
+    var openLibrary: (URL) -> Void = { NSWorkspace.shared.open($0) }
     private(set) var isReady = false
 
     init(row: ViewerRow, options: Options, api: @escaping () -> Api?) {
@@ -167,7 +169,7 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
             guard let a = api() else { return ["ok": false, "message": "Dieser Mac ist nicht mit Monet verbunden."] }
             do {
                 let url = try await ViewerUpload.run(file: row.items[i], api: a)
-                NSWorkspace.shared.open(url)
+                openLibrary(url)
                 return ["ok": true, "url": url.absoluteString]
             } catch let f as ViewerUpload.Failure {
                 return ["ok": false, "message": f.message]
@@ -289,6 +291,8 @@ final class ViewerWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, View
 
     // MARK: Window and navigation
 
+    func windowDidBecomeKey(_ notification: Notification) { onKey?() }
+
     func windowWillClose(_ notification: Notification) {
         hidePreview()
         handler.cancelAll()
@@ -315,6 +319,10 @@ final class ViewerHost: NSObject {
     struct Environment {
         var style: () -> String
         var api: () -> Api?
+        /// Shows a page of the library (nil: the library as it is); the CLI has no library window and uses the browser.
+        var openLibrary: ((URL?) -> Void)?
+        /// Whether another window of the app is open, which keeps it a regular app.
+        var othersOpen: () -> Bool = { false }
     }
 
     var env: Environment
@@ -354,6 +362,9 @@ final class ViewerHost: NSObject {
         let w = ViewerWindow(row: row, options: o, api: env.api)
         w.onClose = { [weak self] w in self?.closed(w) }
         w.onOpen = { [weak self] w, file in self?.open(attachment: file, from: w) }
+        // each kind of window has its own menu bar, and the key window's is the one shown
+        w.onKey = { [weak self] in if self?.managesApp == true && !o.offscreen { self?.installMenu() } }
+        if let show = env.openLibrary { w.openLibrary = { show($0) } }
         windows.append(w)
         if managesApp && !o.offscreen {
             NSApp.setActivationPolicy(.regular)
@@ -366,7 +377,7 @@ final class ViewerHost: NSObject {
 
     private func closed(_ w: ViewerWindow) {
         windows.removeAll { $0 === w }
-        guard windows.isEmpty else { return }
+        guard windows.isEmpty, !env.othersOpen() else { return }
         if managesApp { NSApp.setActivationPolicy(.accessory) }
         onAllClosed?()
     }
@@ -376,6 +387,7 @@ final class ViewerHost: NSObject {
     @objc private func find() { front?.sendFind() }
     @objc private func save() { front?.sendKey("save") }
     @objc private func saveCopy() { front?.sendKey("savecopy") }
+    @objc private func showLibrary() { env.openLibrary?(nil) }
     @objc private func undo() { front?.sendKey("undo") }
     @objc private func redo() { front?.sendKey("redo") }
 
@@ -412,7 +424,8 @@ final class ViewerHost: NSObject {
                            item("Einsetzen", #selector(NSText.paste(_:)), "v"),
                            item("Alles auswählen", #selector(NSText.selectAll(_:)), "a"),
                            item("Suchen", #selector(find), "f", target: self)])
-        add("Fenster", [item("Minimieren", #selector(NSWindow.performMiniaturize(_:)), "m")])
+        add("Fenster", [item("Minimieren", #selector(NSWindow.performMiniaturize(_:)), "m")]
+            + (env.openLibrary == nil ? [] : [.separator(), item("Mediathek", #selector(showLibrary), "1", target: self)]))
         NSApp.mainMenu = main
     }
 }

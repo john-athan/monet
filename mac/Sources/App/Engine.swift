@@ -60,8 +60,12 @@ final class Engine: ObservableObject {
     var serverURL: URL? { ServerURL.normalize(config.serverURL) }
     /// The viewer's upload goes through this; nil while the Mac is not paired.
     var viewerApi: Api? { isPaired ? api : nil }
+    /// The library window asks for its session with this. Kept through unpair(), so the session can be ended after it.
+    private(set) var libraryApi: Api?
+    /// The library window's session belongs to the pairing: it goes when that goes.
+    var onUnpaired: () -> Void = {}
 
-    init(tokens: TokenStore = KeychainTokenStore()) {
+    init(tokens: TokenStore = Paths.isTest ? FileTokenStore(url: Paths.home.appendingPathComponent("token")) : KeychainTokenStore()) {
         self.tokens = tokens
         configURL = Paths.home.appendingPathComponent("config.json")
         config = Config.load(from: configURL)
@@ -103,7 +107,7 @@ final class Engine: ObservableObject {
               let st = try? StateStore(path: Paths.home.appendingPathComponent("state.sqlite").path) else { return }
         store = st
         let a = Api(base: base, token: token)
-        api = a
+        api = a; libraryApi = a
         updatePause()
         let gate = RunGate { [pauseBox] in pauseBox.value }
         pipeline = Pipeline(api: a, store: st, gate: gate) { [weak self] e in Task { @MainActor in self?.handle(e) } }
@@ -170,6 +174,7 @@ final class Engine: ObservableObject {
             let r = try await Api(base: url, token: nil).claim(code: c, name: name)
             guard tokens.save(r.token) else { pairingError = "Der Schlüsselbund hat den Token nicht angenommen."; return false }
             stopServices()
+            onUnpaired()
             config.serverURL = url.absoluteString
             config.deviceId = r.deviceId.isEmpty ? "mac" : r.deviceId
             save()
@@ -188,6 +193,7 @@ final class Engine: ObservableObject {
 
     func unpair() {
         stopServices()
+        onUnpaired()
         store?.reset(); store = nil
         tokens.delete()
         isPaired = false
@@ -367,11 +373,9 @@ final class Engine: ObservableObject {
         }
     }
 
-    // MARK: Pause, open
+    // MARK: Pause
 
     func togglePause() { config.paused.toggle(); save(); updatePause(); if !config.paused { requestSync(); kickWorkers() }; rebuild() }
-
-    func openMonet() { if let u = serverURL { NSWorkspace.shared.open(u) } }
 
     // MARK: Model
 

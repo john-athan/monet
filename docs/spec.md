@@ -24,7 +24,7 @@ android/    Kotlin + Compose uploader (Gradle wrapper, like ~/sideprojects/noniu
 design/     the design canvas
 ```
 
-The native apps are thin: backup of new photos and folders, a status screen, the local viewer, nothing of the gallery. They wear the
+The native apps are thin: backup of new photos and folders, a status screen, the local viewer, and the library as a window on the web app (Mac: a web view with a session of its own, Android: a Trusted Web Activity), nothing of the gallery in native code. They wear the
 library's style (`theme` in `/api/status`) from copies generated out of shared/styles.ts (`bun tools/styles.ts`
 writes android/.../ui/Styles.kt, mac/Sources/Panel/Styles.swift and the marks as PNGs; tests/styles.test.ts fails
 while a copy is stale). Native code switches on a technique (underline, card, sun), never on a style's name.
@@ -123,7 +123,10 @@ item_fts  FTS5(ocr_text, labels, place, people, orig_name)  -- rebuilt for an it
   someone with photos, albums or named people is never deleted, only their access is taken away.
 - Devices (Mac, Android): a pairing code from the Geräte page becomes a device token. Scopes: Android
   `upload,index`, the Mac also `export`. No delete, no people edits, no account changes. The Mac agent's
-  WebView gets a device session via `POST /api/devices/session` (bearer -> cookie with kind 'device').
+  hidden WebView gets a device session via `POST /api/devices/session` (bearer -> cookie with kind 'device').
+- The Mac app's library window has a browser session: the app asks (`POST /api/devices/window`), its owner approves the
+  one request with their passkey on `/fenster` in a browser, the app picks the cookie up (`mac/Sources/Core/WindowSession.swift`,
+  `mac/Sources/App/LibraryWindow.swift`). Its web view store is not the indexer's: both cookies have the same name.
 - On the server: `monet-invite <name> [--admin] [--theme ernst]`, `monet-reset-passkeys [name]`, `monet-members` (wrappers deploy.sh installs around the binary's subcommands).
 - Headers: strict CSP (`default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval';
   worker-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'`),

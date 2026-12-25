@@ -3,7 +3,7 @@
   import { clearUploads } from "./lib/upload.svelte";
   import { clearActions } from "./lib/actions.svelte";
   import { resetStacks } from "./lib/stacks.svelte";
-  import { app, go, light, local, viewing, theme, house, loadHousehold, rememberTheme, setupLink, loadSession, selectEnd, foreign, view, clearHousehold, closeToast } from "./lib/state.svelte";
+  import { app, go, light, local, viewing, theme, house, loadHousehold, rememberTheme, setupLink, inMacApp, loadSession, selectEnd, foreign, view, clearHousehold, closeToast } from "./lib/state.svelte";
   import { loadLists, loadStatus, status, resetLibrary, invalidateTimelines } from "./lib/stores.svelte";
   import { themeOf } from "./lib/theme";
   import { tokens } from "../shared/styles";
@@ -43,6 +43,7 @@
     let m: RegExpExecArray | null;
     if (p === "/setup") return { name: "setup" };
     if (p === "/login") return { name: "login" };
+    if (p === "/fenster") return { name: "fenster" };
     if (p === "/suche") return { name: "suche" };
     if ((m = /^\/foto\/(\d+)$/.exec(p))) return { name: "foto", id: Number(m[1]) };
     if (p === "/personen") return { name: "personen" };
@@ -71,7 +72,7 @@
     if ((m = /^\/datei\/(\d+)$/.exec(p))) return { name: "datei", id: Number(m[1]) };
     return { name: "fotos" };
   });
-  const TITLES: Record<string, string> = { notizen: "Notizen", notiz: "Notiz", setup: "Einrichten", login: "Anmelden", fotos: "Fotos", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", datei: "Datei" };
+  const TITLES: Record<string, string> = { notizen: "Notizen", notiz: "Notiz", setup: "Einrichten", login: "Anmelden", fenster: "Fenster freigeben", fotos: "Fotos", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", datei: "Datei" };
   $effect(() => { document.title = `${TITLES[route.name]} · ${themeOf(theme()).brand}`; });
   $effect(() => {
     const color = tokens(themeOf(theme()).key, light()).ground;
@@ -110,9 +111,9 @@
     if (app.loggedIn) loadLists();
   });
 
-  // signed out: only /setup and /login exist; signed in: they lead home
+  // signed out: only /setup, /login and /fenster exist; signed in: the first two lead home
   $effect(() => {
-    if (!app.ready || app.indexer) return;
+    if (!app.ready || app.indexer || route.name === "fenster") return;
     if (!app.loggedIn && route.name !== "setup" && route.name !== "login") go("/login", true);
     if (app.loggedIn && (route.name === "login" || (route.name === "setup" && !setupLink))) go("/", true);
   });
@@ -133,7 +134,7 @@
     };
   });
   let dark = false;
-  $effect(() => { if (app.loggedIn && app.wide && !dark) { dark = true; startDarkroom(); } });
+  $effect(() => { if (app.loggedIn && app.wide && !inMacApp && !dark) { dark = true; startDarkroom(); } });
   $effect(() => { if (app.indexer && !dark) { dark = true; startDarkroom({ alwaysOn: true }); } });
   // A new sign-in must never inherit the previous person's cached library or pending actions.
   $effect(() => {
@@ -162,6 +163,8 @@
   </main>
 {:else if app.indexer}
   <p class="boot" role="status">Monet analysiert im Hintergrund.</p>
+{:else if route.name === "fenster"}
+  <Welcome mode="window" />
 {:else if !app.loggedIn || (route.name === "setup" && setupLink)}
   <Welcome mode={route.name === "setup" ? "setup" : "login"} />
 {:else}
