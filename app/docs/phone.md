@@ -20,4 +20,7 @@ the app then tells everything again. Checked with Brave 1.101 on a Flip6.
 timeline has a photo of that second (`client/lib/waiting.ts`). It does not depend on the app, which Android may have ended.
 A photo that leaves the list without a real one (deleted on the phone) goes after 12 seconds.
 
-While the page is open the browser holds on to the app's process. Its ContentObserver therefore sees a new photo at once.
+While the page is open the browser holds on to the app's process. Its ContentObserver therefore sees a new photo at once,
+and Android does not end the process (`am kill` is refused). Should it end all the same, the page keeps what it was told,
+and the next opening starts over. The browser binds the service by the library's own class name: a subclass under another
+name in the manifest gets no channel.
