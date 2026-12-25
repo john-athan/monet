@@ -8,6 +8,8 @@
   import Icon from "./Icon.svelte";
   import Tile from "./Tile.svelte";
   import DocTile from "./DocTile.svelte";
+  import WaitingTile from "./WaitingTile.svelte";
+  import { isWaiting } from "../lib/waiting";
   import type { DocSummary } from "../../shared/types";
   // files stand after the photos of their day (docs/together.md); `open` is the stack fanned out, its files carry `stackOf`
   let { days, wide, onpos, onend, open = null, onstack, onfold }: { days: (TimelineDay & { docs: (DocSummary & { stackOf?: number })[] })[]; wide: boolean; onpos?: (date: string) => void; onend?: () => void;
@@ -88,13 +90,15 @@
         <span class="rule"></span>
         {#if d.items.length}
           {#if wide && d.docs.length}<span class="files tnum">{count(d.docs.length, "Datei", "Dateien")}</span>{/if}
-          {@const picked = sel.on && d.items.every(it => sel.ids.has(it.id))}
+          {@const own = d.items.filter(it => !isWaiting(it))}
+          {@const picked = sel.on && own.length > 0 && own.every(it => sel.ids.has(it.id))}
           {@const n = count(d.items.length, "Foto", "Fotos")}
+          {#if !own.length}<span class="files tnum">{n}</span>{:else}
           <button type="button" class="choose" aria-pressed={picked} title={picked ? "Auswahl für diesen Tag aufheben" : "Alle Fotos dieses Tages auswählen"}
-            aria-label="{n}, {d.title}: {picked ? 'Auswahl aufheben' : 'auswählen'}" onclick={() => choose(d.items, picked)}>
+            aria-label="{n}, {d.title}: {picked ? 'Auswahl aufheben' : 'auswählen'}" onclick={() => choose(own, picked)}>
             {#if wide}<span class="tnum">{n}</span>{/if}
             <span class="tick" class:show={sel.on}>{#if picked}<Icon name="check" size={14} sw={2.5} />{/if}</span>
-          </button>
+          </button>{/if}
         {:else}
           <span class="files tnum">{count(d.docs.length, "Datei", "Dateien")}</span>
         {/if}
@@ -104,7 +108,7 @@
           <div class="row" style="height:{r.h}px">
             {#each r.tiles as t (t.i < d.items.length ? d.items[t.i].id : -d.docs[t.i - d.items.length].id)}
               <div style="width:{t.w}px;height:{r.h}px">
-                {#if t.i < d.items.length}<Tile item={d.items[t.i]} sizes="{Math.round(t.w)}px" first={i === 0} />
+                {#if t.i < d.items.length}{@const it = d.items[t.i]}{#if isWaiting(it)}<WaitingTile item={it} />{:else}<Tile item={it} sizes="{Math.round(t.w)}px" first={i === 0} />{/if}
                 {:else}{@const f = d.docs[t.i - d.items.length]}<DocTile doc={f} stackOf={f.stackOf ?? null} onopen={() => onstack?.(f.id)} onclose={open === f.id ? onfold : undefined} />{/if}
               </div>
             {/each}
@@ -114,7 +118,7 @@
         <div class="grid" style="grid-auto-rows:{L.cell}px">
           {#each d.items as it, k (it.id)}
             {@const cols = span(d, k)}
-            <div style="grid-column:span {cols}"><Tile item={it} square={cols === 2} sizes="{Math.ceil(cols * 100 / 6)}vw" first={i === 0 && k < 6} /></div>
+            <div style="grid-column:span {cols}">{#if isWaiting(it)}<WaitingTile item={it} />{:else}<Tile item={it} square={cols === 2} sizes="{Math.ceil(cols * 100 / 6)}vw" first={i === 0 && k < 6} />{/if}</div>
           {/each}
           {#each d.docs ?? [] as f (-f.id)}<div><DocTile doc={f} square stackOf={f.stackOf ?? null} onopen={() => onstack?.(f.id)} onclose={open === f.id ? onfold : undefined} /></div>{/each}
         </div>

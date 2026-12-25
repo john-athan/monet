@@ -17,10 +17,14 @@
   import ImportSheet from "../components/ImportSheet.svelte";
   import Loading from "../components/Loading.svelte";
   import { arrive, visibleIds } from "../lib/motion";
+  import { merge } from "../lib/waiting";
+  import { phone } from "../lib/phone.svelte";
   import { stacks, openStack, closeStack, followStacks, withStack } from "../lib/stacks.svelte";
 
   // files stand on their days too (docs/together.md); a fanned-out stack shows all its files in place of the pile
   const days = $derived(tl.days.map(d => ({ ...d, items: d.items.filter(i => !gone.has(i.id)), docs: withStack(d.docs ?? []) })).filter(d => d.items.length || d.docs.length));
+  // on the phone, the photos that still wait for their backup stand among them; only in one's own library
+  const shown = $derived(tl.loaded && viewing() == null ? merge(days, phone.items, !!tl.next) : days);
   $effect(followStacks);
   $effect(() => { view.ids = ids(days); });
   let t: Timeline | undefined = $state();
@@ -40,7 +44,7 @@
     return () => { if (band.jump === jumpTo) band.jump = null; removeEventListener("monet-uploaded", fresh); };
   });
 
-  const jumpTo = jumper({ days: () => days, more: () => loadMore(60), next: () => !!tl.next && !tl.error, loading: () => tl.loading, scroll: i => t?.scrollToDay(i) });
+  const jumpTo = jumper({ days: () => shown, more: () => loadMore(60), next: () => !!tl.next && !tl.error, loading: () => tl.loading, scroll: i => t?.scrollToDay(i) });
   const onpos = (date: string) => { band.current = date.slice(0, 7); };
 
   // after two screens down a button leads back to the newest photos
@@ -96,13 +100,13 @@
     </div>
   {/if}
 {/if}
-{#if tl.loaded && !days.length && !tl.error}
+{#if tl.loaded && !shown.length && !tl.error}
   <Empty title="Noch keine Fotos hier" text={app.wide ? "Ziehe Fotos, Videos oder ganze Ordner in dieses Fenster, um deine Bibliothek zu füllen." : "Wähle die ersten Fotos und Videos von diesem Gerät aus."}>
     <button type="button" class="primary" onclick={() => importing = true}><Icon name="cloud" size={20} />Importieren</button>
   </Empty>
 {/if}
 <div class:phone={!app.wide} class:space={showBand}>
-  <Timeline bind:this={t} {days} wide={app.wide} {onpos} onend={() => { if (!tl.error) loadMore(); }} open={stacks.open} onstack={openStack} onfold={closeStack} />
+  <Timeline bind:this={t} days={shown} wide={app.wide} {onpos} onend={() => { if (!tl.error) loadMore(); }} open={stacks.open} onstack={openStack} onfold={closeStack} />
 </div>
 {#if tl.error}
   <div class="error" role="alert">{tl.error}<button type="button" class="secondary" onclick={() => loadMore()}>Erneut versuchen</button></div>

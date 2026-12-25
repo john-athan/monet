@@ -18,7 +18,7 @@ import dev.kaleve.monet.data.Settings
  * shared WebApp (oss-kit android-device).
  */
 class BrowseActivity : Activity() {
-    private val web by lazy { WebApp(this) }
+    private val web by lazy { WebApp(this, OpenPage) { OpenPage.opened(this, Uri.parse(Settings(this).server), it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

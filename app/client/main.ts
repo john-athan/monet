@@ -3,10 +3,12 @@ import App from "./App.svelte";
 import { app, go, installLight, loadSession, theme } from "./lib/state.svelte";
 import { installKeys } from "./lib/keys";
 import { api } from "./lib/api";
+import { listenToApp } from "./lib/phone.svelte";
 
 installLight();
 document.documentElement.dataset.theme = theme();
 installKeys();
+listenToApp();
 mount(App, { target: document.getElementById("app")! });
 
 void loadSession();
