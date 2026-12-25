@@ -4,6 +4,7 @@ import { tick } from "svelte";
 import { api } from "./api";
 import { freshness } from "./fresh";
 import { resetWall } from "./notes.svelte";
+import { resetRecordings } from "./recorder.svelte";
 
 /** Counts library switches. A load that started for the library before carries the old count and drops its answer. */
 let gen = 0;
@@ -162,5 +163,5 @@ export function resetLibrary() {
   band.months = []; band.loaded = false; band.current = ""; band.key = "";
   lists.series = []; lists.albums = []; lists.moments = []; lists.loaded = false; lists.error = ""; lists.momentError = "";
   people.p = null; people.error = "";
-  resetWall();
+  resetWall(); resetRecordings();
 }

@@ -4,7 +4,8 @@
   import { invalidateTimelines } from "../lib/stores.svelte";
   import { untrack } from "svelte";
   import type { DocDetail, DocKind, FindHit, FindOut } from "../../shared/types";
-  import { KINDS, fileSign, deleteDoc, restoreDoc } from "../lib/files.svelte";
+  import { KINDS, fileSign, deleteDoc, patchDoc, restoreDoc } from "../lib/files.svelte";
+  import { RECORDINGS } from "../lib/nav";
   import { api } from "../lib/api";
   import { backOr, go, toast, house, app } from "../lib/state.svelte";
   import { bytes, duration, fullDate, num } from "../lib/format";
@@ -17,6 +18,7 @@
   import TextView from "../components/TextView.svelte";
   import BookReader from "../components/BookReader.svelte";
   import AudioView from "../components/AudioView.svelte";
+  import RecordingView from "../components/RecordingView.svelte";
   import MailView from "../components/MailView.svelte";
   import MoveSheet from "../components/MoveSheet.svelte";
   import NoteStrip from "../components/NoteStrip.svelte";
@@ -29,7 +31,7 @@
   const TEXT = ["txt", "md", "markdown", "tex"];
   const textual = $derived(!!d && d.kind === "doc" && TEXT.includes(d.format));
   const mail = $derived(!!d && d.kind === "doc" && ["eml", "emlx", "msg", "oft"].includes(d.format));
-  const LIST = $derived(d ? (d.kind === "other" && d.folderId != null ? `/ablage/${d.folderId}` : KINDS[d.kind].path) : "/ablage");
+  const LIST = $derived(d ? (d.kind === "other" && d.folderId != null ? `/ablage/${d.folderId}` : d.rec ? RECORDINGS : KINDS[d.kind].path) : "/ablage");
 
   async function load(quiet = false) {
     const my = id;
@@ -41,10 +43,11 @@
   }
   // only the id starts a load: what api() reads on the way (whose library is open) must not load the file again
   $effect(() => { id; untrack(() => { d = null; error = ""; details = false; load(); }); });
-  // while the pages are being made, ask again every 3 s
+  // while the pages are being made, ask again every 3 s; a recording that waits for its text, now and then
+  const pace = $derived(d?.state === "pending" || (d?.state === "ok" && d.rec && !d.rec.peaks.length) ? 3000 : d?.state === "ok" && d.rec?.heard === "wait" ? 20_000 : 0);
   $effect(() => {
-    if (d?.state !== "pending") return;
-    const t = setInterval(() => { if (!document.hidden) load(true); }, 3000);
+    if (!pace) return;
+    const t = setInterval(() => { if (!document.hidden) load(true); }, pace);
     return () => clearInterval(t);
   });
   $effect(() => {
@@ -128,6 +131,16 @@
     } catch (e: any) { deleting = false; toast(e.message); }
   }
 
+  // a voice memo that was imported belongs to the recordings too; its title and its place in the Ablage stay
+  async function record(on: boolean) {
+    const my = id;
+    try {
+      await patchDoc(my, { recorded: on }); invalidateTimelines(); details = false;
+      if (my === id) await load(true);
+      toast(on ? "Zu den Aufnahmen verschoben" : "Aus den Aufnahmen genommen", { ms: 6000, action: { label: "Rückgängig", run: () => void record(!on) } });
+    } catch (e: any) { toast(e.message); }
+  }
+
   // Escape closes the details first, then goes back. In the capture phase, so the app's own key does not go back twice.
   $effect(() => {
     const k = (e: KeyboardEvent) => {
@@ -152,6 +165,7 @@
 {#snippet actions()}
   <a class="ib" href="/media/doc/{id}/o" download aria-label="Herunterladen" title="Herunterladen"><Icon name="herunterladen" size={20} />{#if !app.wide}Herunterladen{/if}</a>
   {#if mine}
+    {#if d?.kind === "audio" && !d.rec && !d.album}<button type="button" class="ib" aria-label="Zu Aufnahmen" title="Zu Aufnahmen" onclick={() => record(true)}><Icon name="mikro" size={20} />{#if !app.wide}Zu Aufnahmen{/if}</button>{/if}
     <button type="button" class="ib" aria-label="In Ordner verschieben" title="In Ordner verschieben" onclick={() => (moving = true)}><Icon name="verschieben" size={20} />{#if !app.wide}Verschieben{/if}</button>
     <button type="button" class="ib" aria-label="Löschen" title="Löschen" disabled={deleting} onclick={remove}><Icon name="papierkorb" size={20} />{#if !app.wide}Löschen{/if}</button>
   {/if}
@@ -159,7 +173,7 @@
 <main class="datei" class:wide={app.wide}>
   <header>
     <button type="button" class="ib" aria-label="Zurück" title="Zurück" onclick={back}><Icon name="back" size={22} sw={2} /></button>
-    <h1 title={d?.title}>{d?.title ?? ""}</h1>
+    <h1 title={d?.title}>{d?.rec ? "Aufnahme" : d?.title ?? ""}</h1>
     {#if d && app.wide}<span class="format">{fileSign(d.format)}</span>{/if}
     <div class="acts">
       {#if d && (textual || mail) && d.state === "ok"}
@@ -210,6 +224,7 @@
         <dd class="path">
           <Link href="/ablage">Ablage</Link>{#each d.path as p (p.id)}<span aria-hidden="true"> / </span><Link href="/ablage/{p.id}">{p.name}</Link>{/each}
         </dd>
+        {#if d.rec && mine}<dt>Aufnahme</dt><dd><button type="button" class="link" onclick={() => record(false)}>Aus den Aufnahmen nehmen</button></dd>{/if}
         {#if d.origName}<dt>Originalname</dt><dd>{d.origName}</dd>{/if}
       </dl>
       <Versions {id} count={d.versions} {mine} onrestored={() => { invalidateTimelines(); return load(true); }} />
@@ -232,6 +247,8 @@
       </div>
     {:else if d.kind === "book"}
       {#key d.id}<BookReader detail={d} />{/key}
+    {:else if d.rec}
+      {#key d.id}<RecordingView detail={d} {mine} mark={wanted()} onchange={() => load(true)} />{/key}
     {:else if d.kind === "audio"}
       <AudioView detail={d} mark={wanted()} />
     {:else if d.kind === "other"}
@@ -281,6 +298,7 @@
   @media (max-width: 390px) { header { gap: 2px; padding-inline: 6px; } .acts { gap: 0; } }
   dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); row-gap: 6px; column-gap: 10px; margin: 0; font-size: 13.5px; }
   dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+  .link { padding: 0; border: 0; background: none; color: var(--water); text-align: left; } .link:hover { text-decoration: underline; }
   .path :global(a) { color: var(--water); } .path :global(a:hover) { text-decoration: underline; }
   .find { position: absolute; z-index: 6; top: calc(66px + env(safe-area-inset-top)); right: 10px; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 8px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); max-width: calc(100% - 20px); }
   .find input { min-width: 0; width: min(260px, 44vw); height: 36px; padding: 0 12px; border: 0; border-radius: var(--control); background: var(--surface-2); font-size: 16px; }

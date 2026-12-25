@@ -18,9 +18,11 @@ export const FILES = [
 ] as const;
 export type FileKey = (typeof FILES)[number]["key"];
 export type SectionKey = (typeof SECTIONS)[number]["key"] | "ablage";
-/** Which of the file pages a path is (the Ablage owns its folders), null for anything else. */
+/** The recordings, a tab of Audio with an address of its own. */
+export const RECORDINGS = "/audio/aufnahmen";
+/** Which of the file pages a path is (the Ablage owns its folders, Audio its recordings), null for anything else. */
 export function fileOf(path: string): FileKey | null {
-  return FILES.find(f => path === f.path || (f.key === "ablage" && path.startsWith("/ablage/")))?.key ?? null;
+  return FILES.find(f => path === f.path || ((f.key === "ablage" || f.key === "audio") && path.startsWith(f.path + "/")))?.key ?? null;
 }
 export function sectionOf(path: string): SectionKey {
   if (path.startsWith("/personen")) return "personen";

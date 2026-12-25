@@ -208,7 +208,10 @@ export const MIGRATIONS: (string | { foreignKeysOff: string })[] = [
    ALTER TABLE doc_version ADD COLUMN kept_at INTEGER;
    UPDATE doc SET kind = 'note', orig_name = NULL, state = 'ok', error = NULL, pages = NULL, width = 0, height = 0, stack_id = NULL, stack_rank = NULL, vec_ok = 0,
        taken_at = NULL, taken_src = NULL, day = NULL, titled = CASE WHEN title GLOB 'Neue Notiz*' THEN 0 ELSE 1 END
-     WHERE kind = 'doc' AND format = 'md' AND source = 'web' AND orig_name GLOB 'Neue Notiz*';` },
+     WHERE kind = 'doc' AND format = 'md' AND source = 'web' AND orig_name GLOB 'Neue Notiz*';` },  // recordings (docs/recordings.md): audio made in Monet. titled 0: the title is its first words, as with notes. peek: its
+  // loudness over time.
+  `ALTER TABLE doc ADD COLUMN recorded INTEGER NOT NULL DEFAULT 0;
+   CREATE INDEX doc_recorded ON doc(owner_id, modified_at) WHERE recorded = 1;`,
 ];
 
 const version = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;

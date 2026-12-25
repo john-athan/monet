@@ -108,11 +108,11 @@ search row and on Dinge: `ThingOut.docs` counts files, a label only files carry 
 ## Transcripts
 
 The Mac transcribes on the device with Apple's SpeechAnalyzer (German): videos and recordings of its owner, not
-music (an album tag) and nothing over three hours. `GET /api/index/speech/pending` → `[{ref, id, durationMs, ext}]`;
+music (an album tag, unless it is a recording: docs/recordings.md) and nothing over three hours. `GET /api/index/speech/pending` → `[{ref, id, durationMs, ext}]`;
 the Mac fetches `/media/:id/o` or `/media/doc/:id/play` (devices with scope index may read their own files' `c`, `t`
 and `play`) and posts `POST /api/index/speech/(item|doc)/:id {model, lang, segments: [{s, e, t}]}` (ms), or
 `{failed: true}` when the file cannot be transcribed. A transcript goes into the search rows (a video's beside its OCR
-text), a recording's vectors are made again, and the viewers show it in segments that play from their time.
+text), a recording's vectors are made again, and the viewers show it in segments that play from their time. A recording takes its title from it.
 
 ## Links
 

@@ -41,6 +41,7 @@ const P: Record<string, string> = {
   // books, audio and the player's keys
   buecher: '<path d="M12 6.8C10 5.3 7 4.8 4 5.3v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5z"/><path d="M12 6.8v13"/>',
   audio: '<path d="M9 17V5.5l10-2V15"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
+  mikro: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/>',
   pause: '<path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z" fill="currentColor" stroke="none"/>',
   vorher: '<path d="M19 5.5v13L9.5 12z" fill="currentColor" stroke="none"/><path d="M6 5v14"/>',
   weiter: '<path d="M5 5.5v13l9.5-6.5z" fill="currentColor" stroke="none"/><path d="M18 5v14"/>',
@@ -112,6 +113,7 @@ const ERNST: Record<string, string> = {
   praesentationen: '<path d="M3.5 4h17v11.5h-17zM12 15.5V20M8 20.5h8M7.5 12l3-3 2.5 2.5 3.5-4"/>',
   buecher: '<path d="M12 6.5L4 5v13.5l8 1.5 8-1.5V5z"/><path d="M12 6.5V20"/>',
   audio: '<path d="M9 17V5.5l10-2V15"/><path d="M4 15h5v4.5H4zM14 13h5v4.5h-5z"/>',
+  mikro: '<path d="M9.2 3.5h5.6v10.5H9.2z"/><path d="M5.5 11v3l3.5 4h6l3.5-4v-3M12 18v3M8 21h8M9.2 7h2.4M9.2 10h2.4"/>',
   ordner: '<path d="M3.5 19.5V4.5h6l2 2.5h9v12.5z"/>',
   "ordner-neu": '<path d="M3.5 19.5V4.5h6l2 2.5h9v12.5z"/><path d="M12 10.5v5M9.5 13h5"/>',
   verschieben: '<path d="M3.5 19.5V4.5h6l2 2.5h9v12.5z"/><path d="M8 13h8M13 10l3 3-3 3"/>',
@@ -128,6 +130,7 @@ const MAGRITTE: Record<string, string> = {
   ort: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><path d="M9.6 11.4h4.9a1.5 1.5 0 0 0-.3-3 2 2 0 0 0-3.8.3 1.4 1.4 0 0 0-.8 2.7z"/>',
   // a canvas on an easel showing the sky behind it, as in La condition humaine
   alben: '<rect x="4" y="3.5" width="16" height="12" rx=".5"/><path d="M8 20.5l2-5M16 20.5l-2-5M12 15.5v5"/><path d="M8.6 11.2h6.6a1.8 1.8 0 0 0-.4-3.6 2.5 2.5 0 0 0-4.7.4 1.7 1.7 0 0 0-1.5 3.2z"/>',
+  mikro: '<rect x="9.2" y="3" width="5.6" height="10.5" rx="2.8"/><path d="M9.2 8.2h5.6M6 11.5a6 6 0 0 0 12 0M12 17.5v3.5M8.5 21h7"/>',
   suche: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/><path d="M8 12.2h5.2a1.4 1.4 0 0 0-.3-2.8 2 2 0 0 0-3.8.4A1.3 1.3 0 0 0 8 12.2z"/>',
   cloud: '<path d="M6.5 18.5h11.2a3.6 3.6 0 0 0 .4-7.2 5.6 5.6 0 0 0-10.8-1 4.1 4.1 0 0 0-.8 8.2z"/><path d="M12 15.5v-5M9.6 12.6L12 10.2l2.4 2.4"/>',
   mehr: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor" stroke="none"/>',

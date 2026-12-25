@@ -154,7 +154,8 @@ cookie and the images load. A path that is not an entry, or that climbs out with
 
 **Audio**: `ffprobe` gives duration and tags (title, artist, album, track); the title tag replaces the file name when
 present. Embedded cover art (`ffmpeg -an -c:v copy`, then vipsthumbnail) becomes the cover. Text for search: the
-tags. `GET /media/doc/:id/play` serves the original inline with its audio type and Range.
+tags. `GET /media/doc/:id/play` serves the original inline with its audio type and Range. Recordings made in Monet:
+`docs/recordings.md`.
 
 **Other**: nothing is rendered; `state` is `ok` at once. Text files get their text for search (512 KiB) and
 `/media/doc/:id/text`.
@@ -183,7 +184,7 @@ PUT  /api/upload/:sha256?...&folder=Uni/Seminar&in=12   documents go through the
      {doc: DocSummary, duplicate} instead of {item, duplicate}. /api/upload/check counts documents too.
 GET  /api/docs?kind=doc|sheet|slides&q=&cursor=&limit=  -> DocList   newest modifiedAt first; q: FTS over title and text
 GET  /api/docs/:id                -> DocDetail
-PATCH /api/docs/:id {title?}      ; DELETE /api/docs/:id ; POST /api/docs/:id/restore
+PATCH /api/docs/:id DocPatch      ; DELETE /api/docs/:id ; POST /api/docs/:id/restore
 GET  /api/docs/:id/sheet/:i?from=&n=   -> SheetRows (n at most 1000)
 GET  /media/doc/:id/c             cover webp      (404 while pending; the client shows the format's sign)
 GET  /media/doc/:id/p/:n  /t/:n   page webp, 1600 / 320 px wide
@@ -209,7 +210,7 @@ DocDetail gains `editable` (the editor opens it) and `versions` (how many earlie
 
 ## Client
 
-- Routes: `/ablage` and `/ablage/<id>`, `/dokumente`, `/tabellen`, `/praesentationen`, `/buecher`, `/audio`,
+- Routes: `/ablage` and `/ablage/<id>`, `/dokumente`, `/tabellen`, `/praesentationen`, `/buecher`, `/audio`, `/audio/aufnahmen`,
   `/datei/<id>`, `/notizen` and `/notiz/<id>` (docs/notes.md), all inside
   `/bei/<id>/...` as usual. Section key `ablage` for all of them.
 - Desktop sidebar: under the photo sections a heading "Dateien" with Notizen, Ablage, Dokumente, Tabellen, Präsentationen,
@@ -228,9 +229,8 @@ DocDetail gains `editable` (the editor opens it) and `versions` (how many earlie
   folder, and "Versionen": date and time, size, Herunterladen, and Wiederherstellen for the owner). Pending: "Wird aufbereitet" and a poll every 3 s.
 - Books: covers on a shelf (Bücher, grouped by author); the reader shows one spine document at a time in the
   sandboxed iframe, a table of contents to jump, previous and next chapter, the place kept in the URL hash.
-- Audio: a list grouped by album (artist and album as heading, tracks in track order, duration); a click plays the
-  track in a player bar at the bottom of the app that stays while you move between pages and plays the rest of the
-  album after it. `/datei/<id>` for audio: cover, tags and the same player.
+- Audio: two tabs, all of it on the timeline and the recordings (docs/recordings.md). Playing a file puts it in a player bar at the bottom of the app that stays while you move between pages and plays the rest of the
+  album after it. `/datei/<id>` for audio: cover, tags and the same player; a recording shows its text instead.
 - Other: the viewer says "Diese Datei kann Monet nicht anzeigen." with Herunterladen; text files as plain text.
 - Import accepts every file that is not hidden (`.` names, `__MACOSX`, `~$` lock files); a dropped folder keeps its
   structure.

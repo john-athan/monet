@@ -41,7 +41,7 @@ await buildApp({
     name: "Monet", short_name: "Monet", start_url: "/", id: "/", scope: "/", display: "standalone", lang: "de",
     background_color: STYLES.monet.light.mittag.ground, theme_color: STYLES.monet.light.mittag.ground, description: "Ein Fotoalbum, wie ein Maler es bauen würde.", categories: ["photo"],
     icons,
-    shortcuts: [{ name: "Notizen", url: "/notizen" }, { name: "Suche", url: "/suche" }, { name: "Personen", url: "/personen" }],
+    shortcuts: [{ name: "Aufnahmen", url: "/audio/aufnahmen" }, { name: "Notizen", url: "/notizen" }, { name: "Suche", url: "/suche" }, { name: "Personen", url: "/personen" }],
   }),
   async after({ out, files, compress }) {
     for (const [url, src] of artwork) {

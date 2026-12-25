@@ -26,7 +26,7 @@ export const FORMATS: Record<string, { kind: DocKind; mime: string }> = {
   epub: { kind: "book", mime: "application/epub+zip" },
   mp3: { kind: "audio", mime: "audio/mpeg" }, m4a: { kind: "audio", mime: "audio/mp4" }, m4b: { kind: "audio", mime: "audio/mp4" }, aac: { kind: "audio", mime: "audio/aac" },
   ogg: { kind: "audio", mime: "audio/ogg" }, oga: { kind: "audio", mime: "audio/ogg" }, opus: { kind: "audio", mime: "audio/ogg" },
-  flac: { kind: "audio", mime: "audio/flac" }, wav: { kind: "audio", mime: "audio/wav" },
+  weba: { kind: "audio", mime: "audio/webm" }, flac: { kind: "audio", mime: "audio/flac" }, wav: { kind: "audio", mime: "audio/wav" },
 };
 /** Formats that are plain text: decoded by us, shown as text, and rendered from the decoded text. */
 export const TEXT_FORMATS = new Set(["txt", "md", "tex", "csv", "tsv"]);

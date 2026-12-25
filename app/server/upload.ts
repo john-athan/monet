@@ -11,6 +11,7 @@ import { DATA, ingest, SOURCES, sniff } from "./ingest";
 import { summaryById } from "./library";
 import { fail, HttpError, J } from "./util";
 import type { Principal } from "./auth";
+import { recordingType } from "./recording";
 import type { UploadDone } from "../shared/types";
 
 export const CHUNK_MAX = 32 * 1024 * 1024;
@@ -157,7 +158,9 @@ async function finish(p: Principal, sha: string, part: string, size: number, url
   const name = url.searchParams.get("name"), mtime = Number(url.searchParams.get("mtime"));
   // a name that only text can carry wins over picture-like first bytes (a note that starts with "GIF"); audio is looked at
   // before the video rule, which would take every ftyp (M4A, M4B)
-  let doc = isTextName(name) ? sniffDocFile(part, name, true) : null;
+  // recorded=1: spoken into Monet (docs/recordings.md). What is no sound at all is filed as the file it is
+  const recording = url.searchParams.get("recorded") === "1" ? recordingType(head(part, 64), name) : null;
+  let doc = recording ?? (isTextName(name) ? sniffDocFile(part, name, true) : null);
   doc ??= sniffAudio(head(part, 64), name);
   const sniffed = doc ? null : sniff(head(part));
   if (!sniffed && !doc) doc = sniffDocFile(part, name);
@@ -169,7 +172,7 @@ async function finish(p: Principal, sha: string, part: string, size: number, url
   const when = Number.isFinite(mtime) && mtime > 0 ? mtime : null;
   const folderId = folderOf(p.owner, url); // before anything is stored: a folder that is gone is a 404 and the part stays
   if (doc) {
-    const r = ingestDoc({ owner: p.owner, sha, tmp: part, bytes: size, name, mtime: when, source, deviceId: p.deviceId, type: doc, folderId });
+    const r = ingestDoc({ owner: p.owner, sha, tmp: part, bytes: size, name, mtime: when, source, deviceId: p.deviceId, type: doc, folderId, recorded: !!recording });
     return J({ doc: docById(p.owner, r.id)!, duplicate: r.duplicate } satisfies UploadDone);
   }
   const r = await ingest({ owner: p.owner, sha, tmp: part, bytes: size, name, mtime: when, source, deviceId: p.deviceId, sniffed: sniffed! });

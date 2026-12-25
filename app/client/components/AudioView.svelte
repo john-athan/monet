@@ -4,7 +4,7 @@
   import { toast } from "../lib/state.svelte";
   import { albumOf } from "../lib/files.svelte";
   import { duration } from "../lib/format";
-  import { player, isCurrent, play, toggle, seek } from "../lib/player.svelte";
+  import { player, isCurrent, play, playFrom, toggle } from "../lib/player.svelte";
   import TranscriptView from "./TranscriptView.svelte";
   import CoverArt from "./CoverArt.svelte";
   import Icon from "./Icon.svelte";
@@ -14,13 +14,7 @@
   const here = $derived(isCurrent(detail.id));
   const going = $derived(here && player.playing);
   let busy = $state(false);
-  /** plays this track from `sec`: starts it first when another one (or none) is playing, then waits for its length */
-  async function from(sec: number) {
-    if (!here) play([me]);
-    for (let k = 0; k < 30 && !(isCurrent(detail.id) && player.dur > 0); k++) await new Promise(r => setTimeout(r, 100));
-    seek(sec);
-    if (!player.playing) toggle();
-  }
+  const from = (sec: number) => void playFrom(me, sec);
   async function album() {
     if (busy) return; busy = true;
     try {

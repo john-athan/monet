@@ -5,6 +5,7 @@
   import type { DocSummary } from "../../shared/types";
   import { go, within } from "../lib/state.svelte";
   import { coverUrl, fileHref, fileSign, dayLabel, KINDS } from "../lib/files.svelte";
+  import { duration } from "../lib/format";
   import CoverArt from "./CoverArt.svelte";
   import Icon from "./Icon.svelte";
   let { doc, stackOf = null, onopen, onclose, square = false }: { doc: DocSummary; stackOf?: number | null; onopen?: () => void; onclose?: () => void; square?: boolean } = $props();
@@ -13,7 +14,7 @@
   const own = $derived(doc.kind === "book" || doc.kind === "audio" || doc.kind === "note" || doc.kind === "other");
   let broken = $state(false);
   const pic = $derived(doc.state === "ok" && !broken && doc.w > 0 && doc.h > 0 && !own);
-  const sign = $derived(doc.kind === "note" ? "Notiz" : fileSign(doc.format));
+  const sign = $derived(doc.kind === "note" ? "Notiz" : doc.rec && doc.durationMs ? duration(doc.durationMs) : fileSign(doc.format));
   function click(e: MouseEvent) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -30,7 +31,7 @@
   </span>
   <span class="cap"><span class="t">{doc.title}</span>
   {#if pile}<span class="badge tnum" aria-hidden="true"><Icon name="folge" size={12} sw={2.2} />{doc.stack!.count}</span>
-  {:else}<span class="fmt">{sign}</span>{/if}
+  {:else}<span class="fmt tnum">{sign}</span>{/if}
   </span>
   <span class="sr">{dayLabel(doc.takenAt)}{pile ? `, Stapel mit ${doc.stack!.count} Dateien` : ""}</span>
   </a>

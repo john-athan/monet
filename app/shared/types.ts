@@ -153,7 +153,22 @@ export interface DocSummary {
   text?: boolean;
   /** note only: what its card shows */
   note?: NotePeek;
+  /** set on a recording made in Monet (docs/recordings.md); always kind 'audio' */
+  rec?: RecPeek;
 }
+/** What the card of a recording shows beside its title. */
+export interface RecPeek {
+  /** false: nobody gave it a title, `title` is its first words (or its time, while there are none) */
+  titled: boolean;
+  /** its loudness over time, 0 to 99; empty until it is rendered */
+  peaks: number[];
+  /** the first words after the title */
+  words: string;
+  /** 'wait': the Mac has not listened yet; 'none': nobody speaks, or it cannot be understood */
+  heard: "wait" | "ok" | "none";
+}
+/** PATCH /api/docs/:id. title null: a recording takes its first words again. recorded: into or out of the recordings. */
+export interface DocPatch { title?: string | null; recorded?: boolean }
 /* ---------- notes (docs/notes.md) ---------- */
 export interface NotePeek {
   /** false: nobody gave it a title, `title` is its first words */

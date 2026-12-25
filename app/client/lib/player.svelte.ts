@@ -2,6 +2,7 @@
 // pages; PlayerBar.svelte shows it, the lists and the viewer start it. The contract is docs/files.md (Audio).
 import type { DocSummary } from "../../shared/types";
 import { hasCover } from "./files.svelte";
+import { toast } from "./state.svelte";
 
 export const player = $state({
   queue: [] as DocSummary[],
@@ -16,6 +17,12 @@ export const player = $state({
 });
 
 let el: HTMLAudioElement | null = null;
+/** While something is recorded nothing plays: it would be in the recording. Set by lib/recorder.svelte.ts. */
+export const quiet = { on: false };
+function hushed(): boolean {
+  if (quiet.on) toast("Während einer Aufnahme wird nichts abgespielt.");
+  return quiet.on;
+}
 /** The track on the player (null: nothing is queued). */
 export const current = (): DocSummary | null => player.queue[player.index] ?? null;
 /** Whether this file is the track on the player. */
@@ -63,13 +70,22 @@ function load(i: number, start = true) {
   if (start) a.play().catch(() => { /* blocked or failed: the error event or the paused state says so */ });
 }
 
-/** Queue these tracks and play the one at `from`. */
-export function play(queue: DocSummary[], from = 0) {
-  if (!queue.length) return;
+/** Queue these tracks and play the one at `from`. False when nothing can play now. */
+export function play(queue: DocSummary[], from = 0): boolean {
+  if (!queue.length || hushed()) return false;
   player.queue = [...queue];
   load(Math.min(Math.max(0, from), queue.length - 1));
+  return true;
 }
-export function resume() { const a = audio(); if (current()) a.play().catch(() => {}); }
+/** Plays a file from `sec`: starts it first when another one (or none) is on the player, then waits for its length. */
+export async function playFrom(d: DocSummary, sec: number) {
+  if (!isCurrent(d.id) && !play([d])) return;
+  for (let k = 0; k < 30 && !(isCurrent(d.id) && el && el.readyState > 0); k++) await new Promise(r => setTimeout(r, 100));
+  if (!isCurrent(d.id)) return;
+  seek(sec);
+  if (!player.playing) resume();
+}
+export function resume() { const a = audio(); if (current() && !hushed()) a.play().catch(() => {}); }
 export function pause() { el?.pause(); }
 export function toggle() { if (player.playing) pause(); else resume(); }
 export function next() { if (player.index < player.queue.length - 1) load(player.index + 1); }

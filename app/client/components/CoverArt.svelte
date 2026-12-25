@@ -1,16 +1,17 @@
 <script lang="ts">
   // The cover of a book, a track or any other file, filling its parent (the parent sets the box and its proportions, so
   // nothing moves when the picture arrives). Without a cover: a book is drawn with its title and author, a track gets a
-  // note, any other file the sign of its format. Text only ever goes into text nodes.
+  // note, a recording its line and its words, any other file the sign of its format. Text only ever goes into text nodes.
   import type { DocSummary } from "../../shared/types";
   import { KINDS, coverUrl, fileSign, hasCover } from "../lib/files.svelte";
   import Icon from "./Icon.svelte";
   import NoteFace from "./NoteFace.svelte";
-  let { doc, eager = false }: { doc: Pick<DocSummary, "id" | "kind" | "title" | "by" | "format" | "state" | "w" | "h" | "note">; eager?: boolean } = $props();
+  import RecFace from "./RecFace.svelte";
+  let { doc, eager = false }: { doc: Pick<DocSummary, "id" | "kind" | "title" | "by" | "format" | "state" | "w" | "h" | "note" | "rec">; eager?: boolean } = $props();
   let broken = $state(false);
   const ROOMS = ["--teich", "--esszimmer", "--seerosen", "--garten", "--atelier", "--water"];
   // the same book always gets the same colour
-  const room = $derived(doc.kind === "book" || doc.kind === "audio" ? ROOMS[[...doc.title].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % ROOMS.length] : KINDS[doc.kind].room);
+  const room = $derived((doc.kind === "book" || doc.kind === "audio") && !doc.rec ? ROOMS[[...doc.title].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % ROOMS.length] : KINDS[doc.kind].room);
   const pic = $derived(doc.kind !== "other" && hasCover(doc as DocSummary) && !broken);
 </script>
 <span class="cv" style="--room:var({room})">
@@ -24,6 +25,8 @@
     </span>
   {:else if doc.kind === "note"}
     <NoteFace {doc} />
+  {:else if doc.rec}
+    <RecFace {doc} />
   {:else if doc.kind === "audio"}
     <span class="note" aria-hidden="true"><Icon name="audio" size={48} sw={1.4} /></span>
   {:else}

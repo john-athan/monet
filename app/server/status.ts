@@ -28,7 +28,7 @@ export function status(owner: number): Status {
     files: docVecStats(owner),
     speech: db.query(`SELECT coalesce(sum(speech_ok != 0), 0) AS done, count(*) AS total FROM (
       SELECT speech_ok FROM item WHERE ${live} AND kind = 'video' AND thumbs_ok = 1 AND coalesce(duration_ms, 0) <= ?
-      UNION ALL SELECT speech_ok FROM doc WHERE ${live} AND kind = 'audio' AND state = 'ok' AND album IS NULL AND coalesce(duration_ms, 0) <= ?)`).get(owner, SPEECH_MAX_MS, owner, SPEECH_MAX_MS) as { done: number; total: number },
+      UNION ALL SELECT speech_ok FROM doc WHERE ${live} AND kind = 'audio' AND state = 'ok' AND (album IS NULL OR recorded = 1) AND coalesce(duration_ms, 0) <= ?)`).get(owner, SPEECH_MAX_MS, owner, SPEECH_MAX_MS) as { done: number; total: number },
     devices: c("SELECT count(*) AS n FROM auth_device WHERE account_id = ? AND revoked_at IS NULL"),
     secondCopy: (db.query("SELECT count(second_copy_at) AS n, max(second_copy_at) AS last FROM item WHERE owner_id = ?").get(owner) as { n: number; last: number | null }),
     lastUpload: (db.query("SELECT max(uploaded_at) AS m FROM item WHERE owner_id = ?").get(owner) as { m: number | null }).m,

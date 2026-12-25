@@ -54,7 +54,7 @@
 /* Keep the star before *:is(). The shared production build strips spaces before colons.
    Older components using their own corner sizes still follow the style's cut paper or frame. */
 :root:is([data-theme=ernst],[data-theme=magritte]) *:is(.visit,.home,.box,.who,.nav,.search,.ghost,.sheet,.toast,.upcard,.karte,.bubble,[role=toolbar],.cover .pic,.serie,.pill,.hm,.set,.field,.chip,.chipb,.list,.blk,.btn,.drop),
-:root:is([data-theme=ernst],[data-theme=magritte]) *:is(button,input,select,kbd):not(.check,.style,[type=range]) { border-radius: var(--control) !important; }
+:root:is([data-theme=ernst],[data-theme=magritte]) *:is(button,input,select,kbd):not(.check,.style,.round,[type=range]) { border-radius: var(--control) !important; }
 
 *,*::before,*::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: var(--ground); scroll-padding-top: var(--chrome, 0px); scroll-padding-bottom: calc(18px + var(--player-h, 0px)); }

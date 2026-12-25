@@ -6,6 +6,7 @@ import { extname, join, normalize, sep } from "node:path";
 import { accounts, can, clientIp, ORIGIN, sameOrigin, type Principal } from "./auth";
 import { db } from "./db";
 import * as docs from "./docs";
+import type { DocPatch } from "../shared/types";
 import * as edit from "./edit";
 import * as versions from "./versions";
 import * as notes from "./notes";
@@ -37,7 +38,7 @@ const MODELS = process.env.MONET_MODELS ?? "models";
 const CSP = "default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const SECURITY: Record<string, string> = {
   "content-security-policy": CSP, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
-  "strict-transport-security": "max-age=31536000; includeSubDomains", "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "strict-transport-security": "max-age=31536000; includeSubDomains", "permissions-policy": "camera=(), microphone=(self), geolocation=()",
   "cross-origin-resource-policy": "same-origin",
   // cross-origin isolation: onnxruntime-web then gets SharedArrayBuffer and wasm threads (about 3.5 times faster).
   // Everything the page loads is same-origin, so require-corp costs nothing.
@@ -286,12 +287,11 @@ route("POST", "/api/albums/(\\d+)/items", async c => { lib.albumItems(browser(c.
 route("DELETE", "/api/albums/(\\d+)/items", async c => { lib.albumItems(browser(c.p).owner, id(c.m[1]), (await body(c.req)).ids, false); return J({ ok: true }); });
 
 /* ---------- files: documents, sheets, slides and the Ablage (docs/files.md) ---------- */
-route("GET", "/api/docs", c => { const q = c.url.searchParams; return J(docs.list(lib_(c), { kind: q.get("kind"), q: q.get("q"), cursor: q.get("cursor"), limit: q.has("limit") ? Number(q.get("limit")) : undefined })); });
+route("GET", "/api/docs", c => { const q = c.url.searchParams; return J(docs.list(lib_(c), { kind: q.get("kind"), recorded: q.get("recorded") === "1", q: q.get("q"), cursor: q.get("cursor"), limit: q.has("limit") ? Number(q.get("limit")) : undefined })); });
 route("GET", "/api/docs/(\\d+)", c => { const me = browser(c.p).owner, i = id(c.m[1]); const d = docs.detail(i); return d ? J({ ...d, notes: notesTo(`/datei/${i}`, me) }) : fail(404, "Das gibt es nicht (mehr)."); });
 route("PATCH", "/api/docs/(\\d+)", async c => {
-  const p = browser(c.p), b = await body(c.req), i = id(c.m[1]);
-  const s = b.title !== undefined ? docs.rename(p.owner, i, b.title) : docs.summaryById(p.owner, i);
-  return s ? J(s) : fail(404, "Das gibt es nicht (mehr).");
+  const p = browser(c.p), b = await body<DocPatch>(c.req);
+  return J(docs.patch(p.owner, id(c.m[1]), b));
 });
 // the text on a page for the viewer's text layer, and where a text stands in a file (server/doctext.ts)
 route("GET", "/api/docs/(\\d+)/words/(\\d+)", c => {
@@ -319,7 +319,8 @@ route("GET", "/media/doc/(\\d+)/book/(.+)", mediaBook);
 route("GET", "/media/doc/(\\d+)/play", c => {
   const d = docOf(c, "play");
   if (!d || d.kind !== "audio") return fail(404, "Das gibt es nicht (mehr).");
-  return fileResponse(c.req, join(ORIGINALS, d.orig_path), d.mime, `"${d.sha256}-o"`, IMMUTABLE, { "content-disposition": "inline" });
+  const f = docs.playOf(d);
+  return fileResponse(c.req, f.path, f.mime, `"${f.tag}"`, IMMUTABLE, { "content-disposition": "inline" });
 });
 route("GET", "/media/doc/(\\d+)/(c|o|text)", mediaDoc);
 route("GET", "/media/doc/(\\d+)/(p|t)/(\\d+)", mediaDoc);

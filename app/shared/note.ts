@@ -374,7 +374,10 @@ export function peekLines(blocks: Block[]): { lines: NoteLine[]; done: number; t
 }
 /** The title of a note that was given none: its first words, cut at a word. "" for an empty one. */
 export function firstWords(blocks: Block[], max = 60): string {
-  const t = peekLines(blocks).lines[0]?.t ?? "";
+  return cutWords(peekLines(blocks).lines[0]?.t ?? "", max);
+}
+/** A text as a title: whole when it is short, else cut after a word. */
+export function cutWords(t: string, max = 60): string {
   if (t.length <= max) return t;
   const cut = t.slice(0, max + 1), sp = cut.lastIndexOf(" ");
   return (sp > max / 2 ? cut.slice(0, sp) : t.slice(0, max)).replace(/[\s.,;:]+$/, "") + "…";

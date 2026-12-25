@@ -8,10 +8,11 @@ import { bookText, entryMap, parseBook, withSource } from "./epub";
 import { titleWords } from "./chunks";
 import { DATA, enqueue, ORIGINALS } from "./ingest";
 import { fillNote } from "./noterow";
+import { afterTitle, isFragmented, PEAKS, peaksOf, SPEECH_MAX_MS, spokenTitle, untitled, writePlayable } from "./recording";
 import { HttpError, json, localDay, now, run, runText } from "./util";
 import { kindOf } from "../viewer/read/kind";
 import { addrText, mailText, readMail } from "../viewer/read/mail";
-import type { BookOut, DocDetail, DocKind, DocList, DocSummary, NotePeek, SheetRows, Transcript } from "../shared/types";
+import type { BookOut, DocDetail, DocKind, DocList, DocPatch, DocSummary, NotePeek, SheetRows, Transcript } from "../shared/types";
 
 const VIPS_ENV = { VIPS_CONCURRENCY: "1" };
 const FAILED = "Diese Datei konnte nicht aufbereitet werden.";
@@ -29,7 +30,7 @@ export const derived = (sha: string, suffix: string) => join(derivedDir(sha), `$
 type Row = { id: number; owner_id: number; sha256: string; kind: DocKind; format: string; mime: string; bytes: number; title: string; orig_name: string | null; folder_id: number | null;
   pages: number | null; width: number; height: number; modified_at: number; uploaded_at: number; orig_path: string; state: "pending" | "ok" | "failed"; error: string | null; sheets: string | null; deleted_at: number | null;
   by_name: string | null; album: string | null; track: number | null; duration_ms: number | null; is_text: number; book: string | null;
-  note: string | null; titled: number };
+  note: string | null; titled: number; recorded: number };
 export const pdfOf = (d: Pick<Row, "sha256" | "format" | "orig_path">) => d.format === "pdf" ? join(ORIGINALS, d.orig_path) : derived(d.sha256, ".pdf");
 function readHeadSync(path: string, max: number): Uint8Array {
   const fd = openSync(path, "r"), b = new Uint8Array(max);
@@ -42,7 +43,7 @@ function place(from: string, to: string) {
 
 /* ---------- rows ---------- */
 export const COLS_DOC_SUMMARY = `d.id, d.owner_id, d.kind, d.format, d.title, d.bytes, d.pages, d.width, d.height, d.modified_at, d.state, d.folder_id, d.by_name, d.album, d.track, d.duration_ms, d.is_text,
-  d.peek, d.titled, d.taken_at, d.stack_id, d.stack_rank, (SELECT count(*) FROM doc b WHERE b.stack_id = d.stack_id AND b.deleted_at IS NULL) AS stack_n`;
+  d.peek, d.titled, d.recorded, d.speech_ok, CASE WHEN d.recorded = 1 THEN (SELECT substr(t.text, 1, 400) FROM transcript t WHERE t.ref = 'doc' AND t.ref_id = d.id) END AS said, d.taken_at, d.stack_id, d.stack_rank, (SELECT count(*) FROM doc b WHERE b.stack_id = d.stack_id AND b.deleted_at IS NULL) AS stack_n`;
 /** What lists and the timeline show of a stack: its top file only (docs/together.md, "Stacks"). */
 export const DOC_TOP = "(d.stack_rank IS NULL OR d.stack_rank = 1)";
 export function summary(r: any, viewer?: number): DocSummary {
@@ -54,6 +55,8 @@ export function summary(r: any, viewer?: number): DocSummary {
   if (r.duration_ms != null) s.durationMs = r.duration_ms;
   if (r.kind === "other" && r.is_text) s.text = true;
   if (r.kind === "note") s.note = { ...json<Omit<NotePeek, "titled">>(r.peek, { lines: [], done: 0, total: 0, more: 0, photos: [], colors: [] }), titled: !!r.titled };
+  if (r.recorded) s.rec = { titled: !!r.titled, peaks: json<{ peaks?: number[] }>(r.peek, {}).peaks ?? [], words: r.titled ? r.said ?? "" : afterTitle(r.said ?? "", r.title),
+    heard: r.said ? "ok" : r.speech_ok || r.duration_ms > SPEECH_MAX_MS ? "none" : "wait" };
   if (viewer != null && r.owner_id !== viewer) s.owner = r.owner_id;
   return s;
 }
@@ -103,7 +106,7 @@ export function ftsMatch(words: string): string | null {
 }
 const ids = (n: number[]) => `(${n.map(() => "?").join(",") || "NULL"})`;
 
-export type ListQuery = { kind?: string | null; q?: string | null; cursor?: string | null; limit?: number };
+export type ListQuery = { kind?: string | null; /** only recordings (docs/recordings.md) */ recorded?: boolean; q?: string | null; cursor?: string | null; limit?: number };
 /** Newest modifiedAt first. Cursor: "<modified_at>:<id>"; with q (ordered by rank) "o<offset>". */
 export function list(owner: number, q: ListQuery): DocList {
   const limit = Number.isFinite(q.limit) ? Math.max(1, Math.min(200, Math.floor(q.limit!))) : 60;
@@ -111,6 +114,7 @@ export function list(owner: number, q: ListQuery): DocList {
   const m = ftsMatch(String(q.q ?? "").slice(0, 200));
   const where = ["d.owner_id = ?", "d.deleted_at IS NULL"], args: any[] = [owner];
   if (q.kind) { where.push("d.kind = ?"); args.push(q.kind); }
+  if (q.recorded) where.push("d.recorded = 1");
   let rows: any[];
   if (m) {
     const off = /^o(\d+)$/.exec(q.cursor ?? "");
@@ -153,6 +157,30 @@ export function rename(owner: number, id: number, title: unknown): DocSummary {
   reindexDoc(id);
   return summaryById(owner, id)!;
 }
+/** What was said in a recording became known, or its own title was taken away: the title follows, unless somebody gave one. */
+export function retitle(id: number) {
+  const r = db.query("SELECT d.modified_at, t.text FROM doc d LEFT JOIN transcript t ON t.ref = 'doc' AND t.ref_id = d.id WHERE d.id = ? AND d.recorded = 1 AND d.titled = 0").get(id) as { modified_at: number; text: string | null } | null;
+  if (r) db.query("UPDATE doc SET title = ? WHERE id = ?").run(spokenTitle(r.text ?? "") || untitled(r.modified_at), id);
+}
+/** PATCH of a file: its title, and whether an audio file counts as a recording (a voice memo that was imported). */
+export function patch(owner: number, id: number, b: DocPatch): DocSummary {
+  const d = rowById(id);
+  if (!d || d.owner_id !== owner) throw new HttpError(404, "Das gibt es nicht (mehr).");
+  if (b.recorded !== undefined) {
+    if (d.kind !== "audio") throw new HttpError(400, "Nur Audiodateien können Aufnahmen sein.");
+    db.query("UPDATE doc SET recorded = ? WHERE id = ?").run(b.recorded ? 1 : 0, id);
+    // its line is measured on the first time; until then the card shows none
+    if (b.recorded && !d.recorded && d.state === "ok") void enqueue(() => measure(id)).catch(e => {
+      console.error(`peaks of doc ${id}:`, (e as Error).message);
+      db.query("UPDATE doc SET peek = ? WHERE id = ?").run(FLAT, id); // a flat line, so no page waits for it
+    });
+  }
+  if (b.title === null) {
+    if (!rowById(id)!.recorded) throw new HttpError(400, "Der Titel fehlt.");
+    db.query("UPDATE doc SET titled = 0 WHERE id = ?").run(id); retitle(id); reindexDoc(id);
+  } else if (b.title !== undefined) return rename(owner, id, b.title);
+  return summaryById(owner, id)!;
+}
 export function softDelete(owner: number, id: number, restore = false) {
   if (!db.query("UPDATE doc SET deleted_at = ? WHERE id = ? AND owner_id = ?").run(restore ? null : now(), id, owner).changes) throw new HttpError(404, "Das gibt es nicht (mehr).");
 }
@@ -188,6 +216,8 @@ export function dropDerived(sha: string, except = 0) {
 export type DocIn = { owner: number; sha: string; tmp: string; bytes: number; name: string | null; mtime: number | null; source: string; deviceId: number | null; type: DocType;
   /** undefined: the client named no folder; null: the top of the Ablage */
   folderId: number | null | undefined;
+  /** spoken into Monet just now (docs/recordings.md) */
+  recorded?: boolean;
   /** a new file of its own even when the library has these bytes already ("Neu", a copy saved from the editor) */
   fresh?: boolean };
 /** The upload is verified and sniffed: store the original, insert the row (pending) and queue the render. A known file keeps its
@@ -214,6 +244,7 @@ export function ingestDoc(i: DocIn): { id: number; duplicate: boolean } {
     db.query("UPDATE doc SET titled = 0, taken_at = ?, taken_src = 'upload', day = ? WHERE id = ?").run(uploadedAt, localDay(uploadedAt, null), row.id);
     fillNote(row.id, readFileSync(dest, "utf8"));
   }
+  if (i.recorded) { db.query("UPDATE doc SET recorded = 1, titled = 0 WHERE id = ?").run(row.id); retitle(row.id); }
   reindexDoc(row.id);
   if (note) { settleNote(row.id); return { id: row.id, duplicate: false }; }
   if (!other) queueRender(row.id); else void afterRender(row.id);
@@ -431,10 +462,41 @@ async function renderAudio(d: Row, work: string): Promise<Rendered> {
       size = await coverFrom(d, img);
     } catch (e) { console.error(`cover art of doc ${d.id}:`, (e as Error).message); }
   }
+  const durationMs = secs > 0 && Number.isFinite(secs) ? Math.round(secs * 1000) : null;
+  if (d.recorded) return { kind: "audio", pages: null, w: 0, h: 0, sheets: null, text: null, durationMs: await readRecording(d, work, audio[0].codec_name, durationMs) };
   const artist = tags.artist ?? tags.album_artist ?? tags.albumartist ?? null;
   return { kind: "audio", pages: null, w: size?.w ?? 0, h: size?.h ?? 0, sheets: null, title: tags.title ?? null, by: artist, album: tags.album ?? null,
-    track: Number.isInteger(track) && track > 0 ? track : null, durationMs: secs > 0 && Number.isFinite(secs) ? Math.round(secs * 1000) : null,
+    track: Number.isInteger(track) && track > 0 ? track : null, durationMs,
     text: [tags.title, artist, tags.album].filter(Boolean).join(" ").slice(0, TEXT_CAP) || null };
+}
+
+/** A recording: the copy that can be sought, where the original is a stream, and the line of its loudness. Returns its length. */
+async function readRecording(d: Row, work: string, codec: string, durationMs: number | null): Promise<number | null> {
+  const orig = join(ORIGINALS, d.orig_path);
+  if (d.format === "weba" || d.format === "aac" || (d.format === "m4a" && isFragmented(orig))) {
+    const tmp = join(work, "play.m4a"), out = derived(d.sha256, "-play.m4a");
+    await writePlayable(orig, tmp, codec);
+    place(tmp, out);
+    // a stream does not know how long it is; its copy does
+    const s = Number((await runText(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out], 60_000)).trim());
+    if (s > 0) durationMs = Math.round(s * 1000);
+  }
+  if (!durationMs) throw new Error("the recording is empty");
+  db.query("UPDATE doc SET duration_ms = ? WHERE id = ?").run(durationMs, d.id);
+  await measure(d.id);
+  return durationMs;
+}
+const FLAT = JSON.stringify({ peaks: Array(PEAKS).fill(0) });
+async function measure(id: number) {
+  const d = rowById(id);
+  if (!d) return;
+  const peek = d.duration_ms ? JSON.stringify({ peaks: await peaksOf(playOf(d).path, d.duration_ms) }) : FLAT;
+  db.query("UPDATE doc SET peek = ? WHERE id = ?").run(peek, id);
+}
+/** The file that plays: a recording's own copy when it has one, else the original. */
+export function playOf(d: Pick<Row, "sha256" | "format" | "mime" | "orig_path">): { path: string; mime: string; ext: string; tag: string } {
+  const copy = derived(d.sha256, "-play.m4a");
+  return existsSync(copy) ? { path: copy, mime: "audio/mp4", ext: "m4a", tag: `${d.sha256}-play` } : { path: join(ORIGINALS, d.orig_path), mime: d.mime, ext: d.format, tag: `${d.sha256}-o` };
 }
 
 /* ---------- sheets: NDJSON on disk ---------- */

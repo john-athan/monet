@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SECTIONS, FILES, sectionOf, fileOf } from "../lib/nav";
   import { local } from "../lib/state.svelte";
+  import { homeOf } from "../lib/files.svelte";
   import Library from "./Library.svelte";
   import UploadCard from "./UploadCard.svelte";
   import Wordmark from "./Wordmark.svelte";
@@ -54,7 +55,7 @@
     {/if}
     <h2>Dateien</h2>
     {#each FILES as f}
-      {@render entry(f.path, f.label, f.icon, f.room, f.key === curFile)}
+      {@render entry(homeOf(f), f.label, f.icon, f.room, f.key === curFile)}
     {/each}
     {#snippet cover(path: string, title: string, image?: number | null)}
       <Link href={path} class="sub" aria-current={local() === path ? "page" : undefined}>

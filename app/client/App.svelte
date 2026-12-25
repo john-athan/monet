@@ -15,6 +15,9 @@
   import Loading from "./components/Loading.svelte";
   import Toast from "./components/Toast.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
+  import RecorderBar from "./components/RecorderBar.svelte";
+  import { haltRecording, installRecorder } from "./lib/recorder.svelte";
+  import { RECORDINGS } from "./lib/nav";
   import { close as closePlayer } from "./lib/player.svelte";
   import Welcome from "./pages/Welcome.svelte";
   import Fotos from "./pages/Fotos.svelte";
@@ -32,6 +35,7 @@
   import Haushalt from "./pages/Haushalt.svelte";
   import Ablage from "./pages/Ablage.svelte";
   import Dateien from "./pages/Dateien.svelte";
+  import Aufnahmen from "./pages/Aufnahmen.svelte";
   import Datei from "./pages/Datei.svelte";
   import Notizen from "./pages/Notizen.svelte";
   import Notiz from "./pages/Notiz.svelte";
@@ -67,12 +71,13 @@
     if (p === "/praesentationen") return { name: "praesentationen" };
     if (p === "/buecher") return { name: "buecher" };
     if (p === "/audio") return { name: "audio" };
+    if (p === RECORDINGS) return { name: "aufnahmen" };
     if (p === "/notizen") return { name: "notizen" };
     if ((m = /^\/notiz\/(\d+)$/.exec(p))) return { name: "notiz", id: Number(m[1]) };
     if ((m = /^\/datei\/(\d+)$/.exec(p))) return { name: "datei", id: Number(m[1]) };
     return { name: "fotos" };
   });
-  const TITLES: Record<string, string> = { notizen: "Notizen", notiz: "Notiz", setup: "Einrichten", login: "Anmelden", fenster: "Fenster freigeben", fotos: "Fotos", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", datei: "Datei" };
+  const TITLES: Record<string, string> = { notizen: "Notizen", notiz: "Notiz", setup: "Einrichten", login: "Anmelden", fenster: "Fenster freigeben", fotos: "Fotos", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", aufnahmen: "Aufnahmen", datei: "Datei" };
   $effect(() => { document.title = `${TITLES[route.name]} · ${themeOf(theme()).brand}`; });
   $effect(() => {
     const color = tokens(themeOf(theme()).key, light()).ground;
@@ -138,6 +143,8 @@
       removeEventListener("monet-photos-changed", refresh);
     };
   });
+  // what a closed tab or a lost connection left behind goes into the library of the person it belongs to
+  $effect(() => { if (app.loggedIn && house.me > 0) return untrack(installRecorder); });
   let dark = false;
   $effect(() => { if (app.loggedIn && app.wide && !inMacApp && !dark) { dark = true; startDarkroom(); } });
   $effect(() => { if (app.indexer && !dark) { dark = true; startDarkroom({ alwaysOn: true }); } });
@@ -145,7 +152,7 @@
   $effect(() => {
     if (!app.ready || app.loggedIn || app.indexer) return;
     untrack(() => {
-      closePlayer(); closeToast(); selectEnd(); foreign.clear(); clearActions(); clearUploads(); resetStacks();
+      haltRecording(); closePlayer(); closeToast(); selectEnd(); foreign.clear(); clearActions(); clearUploads(); resetStacks();
       clearHousehold(); resetLibrary(); status.s = null;
       if ("caches" in window) void caches.delete("monet-thumbs").catch(() => {});
       view.ids = []; view.owners = null; view.focus = false;
@@ -197,12 +204,14 @@
     {:else if route.name === "praesentationen"}<Dateien kind="slides" />
     {:else if route.name === "buecher"}<Dateien kind="book" />
     {:else if route.name === "audio"}<Dateien kind="audio" />
+    {:else if route.name === "aufnahmen"}<Aufnahmen />
     {:else if route.name === "notizen"}<Notizen />
     {:else if route.name === "notiz"}{#key route.id}<Notiz id={route.id!} />{/key}
     {:else if route.name === "datei"}{#key route.id}<Datei id={route.id!} />{/key}{/if}
     {/key}
   </Shell>
   <PlayerBar {bare} />
+  <RecorderBar {bare} />
 {/if}
 <Toast />
 <style>

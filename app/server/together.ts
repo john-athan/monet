@@ -4,12 +4,13 @@
 import { join } from "node:path";
 import { db, metaGet, metaSet } from "./db";
 import { chooseDocDate, metaDate } from "./docdate";
-import { reindexDoc, rendered, rowById, summary, COLS_DOC_SUMMARY } from "./docs";
+import { playOf, reindexDoc, rendered, retitle, rowById, summary, COLS_DOC_SUMMARY } from "./docs";
 import { reindexFts } from "./fts";
 import { buildWords } from "./doctext";
 import { DOC_DET, kickOcr } from "./ocr-queue";
 import { enqueue, ORIGINALS } from "./ingest";
 import { fold } from "./parse";
+import { SPEECH_MAX_MS } from "./recording";
 import { HttpError, localDay, runText } from "./util";
 import type { DocSummary } from "../shared/types";
 
@@ -160,15 +161,15 @@ export function linkedDocs(kind: "person" | "place", ref: number, owners: number
 /* ---------- transcripts ---------- */
 /* Speech in videos and in recordings becomes text: the Mac transcribes on the device (Apple's SpeechAnalyzer) and posts
  * the segments. Music (an audio file with an album tag) and anything longer than three hours is left out. */
-export const SPEECH_MAX_MS = 3 * 3600_000;
+export { SPEECH_MAX_MS };
 export type SpeechPending = { ref: "item" | "doc"; id: number; durationMs: number | null; ext: string };
 export function speechPending(owner: number | null, limit: number): SpeechPending[] {
   const own = owner == null ? "1" : "owner_id = ?", a = owner == null ? [] : [owner];
   const items = db.query(`SELECT id, duration_ms, ext FROM item WHERE ${own} AND kind = 'video' AND speech_ok = 0 AND thumbs_ok = 1 AND deleted_at IS NULL
     AND coalesce(duration_ms, 0) <= ? ORDER BY taken_at DESC LIMIT ?`).all(...a, SPEECH_MAX_MS, limit) as any[];
-  const docs = db.query(`SELECT id, duration_ms, format FROM doc WHERE ${own} AND kind = 'audio' AND speech_ok = 0 AND state = 'ok' AND deleted_at IS NULL AND album IS NULL
+  const docs = db.query(`SELECT id, duration_ms, format, mime, sha256, orig_path FROM doc WHERE ${own} AND kind = 'audio' AND speech_ok = 0 AND state = 'ok' AND deleted_at IS NULL AND (album IS NULL OR recorded = 1)
     AND coalesce(duration_ms, 0) <= ? ORDER BY uploaded_at DESC LIMIT ?`).all(...a, SPEECH_MAX_MS, limit) as any[];
-  return [...docs.map(d => ({ ref: "doc" as const, id: d.id, durationMs: d.duration_ms, ext: d.format })), ...items.map(i => ({ ref: "item" as const, id: i.id, durationMs: i.duration_ms, ext: i.ext }))].slice(0, limit);
+  return [...docs.map(d => ({ ref: "doc" as const, id: d.id, durationMs: d.duration_ms, ext: playOf(d).ext })), ...items.map(i => ({ ref: "item" as const, id: i.id, durationMs: i.duration_ms, ext: i.ext }))].slice(0, limit);
 }
 /** Segments as posted: start and end in ms, the words. Anything malformed is dropped, the rest capped. */
 export function cleanSegments(raw: unknown): { s: number; e: number; t: string }[] {
@@ -194,7 +195,7 @@ export function storeSpeech(ref: "item" | "doc", id: number, b: { model?: unknow
     // the text pieces of a file change with its transcript: its vectors are made again
     db.query(`UPDATE ${table} SET speech_ok = 1${ref === "doc" ? ", vec_ok = 0" : ""} WHERE id = ?`).run(id);
   })();
-  if (ref === "item") reindexFts(id); else linkDoc(id);
+  if (ref === "item") reindexFts(id); else { retitle(id); linkDoc(id); }
 }
 /** A file's text came late (OCR of a scan): date, links, stack and vectors follow it. */
 export async function textChanged(id: number) {

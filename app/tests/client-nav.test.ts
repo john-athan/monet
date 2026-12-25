@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { stackQuery } from "../client/lib/nav";
+import { fileOf, sectionOf, stackQuery } from "../client/lib/nav";
 
 test("opening, switching and folding stacks keeps the search and other filters", () => {
   const filter = new URLSearchParams({ q: "Mia & Isa + Köln", jahr: "2016" });
@@ -10,4 +10,10 @@ test("opening, switching and folding stacks keeps the search and other filters",
   expect(stackQuery(b, null)).toBe(filter.toString());
   expect(stackQuery("", 28)).toBe("stapel=28");
   expect(stackQuery("?stapel=28", null)).toBe("");
+});
+
+test("the recordings are a tab of Audio", () => {
+  expect(fileOf("/audio/aufnahmen")).toBe("audio");
+  expect(fileOf("/audiobuch")).toBeNull();
+  expect(sectionOf("/audio/aufnahmen")).toBe("ablage");
 });

@@ -4,12 +4,14 @@
   import { onMount, untrack } from "svelte";
   import type { DocKind } from "../../shared/types";
   import { app, toast, viewing } from "../lib/state.svelte";
-  import { KINDS, newFile, onUploaded } from "../lib/files.svelte";
+  import { KINDS, audioTabs, keepAudioTab, newFile, onUploaded } from "../lib/files.svelte";
   import Icon from "../components/Icon.svelte";
   import type { NewDocIn } from "../../shared/types";
   import { band, loadBand, kindTimeline, makeTimeline, jumper } from "../lib/stores.svelte";
   import { count } from "../lib/format";
   import FileHead from "../components/FileHead.svelte";
+  import Tabs from "../components/Tabs.svelte";
+  import RecordButton from "../components/RecordButton.svelte";
   import Timeline from "../components/Timeline.svelte";
   import Band from "../components/Band.svelte";
   import Empty from "../components/Empty.svelte";
@@ -46,6 +48,7 @@
   const jumpTo = jumper({ days: () => days, more: () => cur.loadMore(60), loading: () => cur.tl.loading, next: () => !!cur.tl.next && !cur.tl.error, scroll: i => t?.scrollToDay(i) });
   const onpos = (date: string) => { band.current = date.slice(0, 7); };
   onMount(() => {
+    if (kind === "audio") keepAudioTab(false);
     if (!base.tl.loaded) base.loadMore(16).then(ok => { if (ok && band.jump === jumpTo) base.loadMore(24); });
     else if (base.tl.stale) base.refresh();
     if (!band.loaded || band.key !== key) loadBand(key, unit, `var(${k.room})`);
@@ -66,9 +69,11 @@
   const mine = $derived(viewing() == null);
   const hint = $derived(kind === "book" ? "EPUB-Dateien" : kind === "audio" ? "Audiodateien" : k.title);
 </script>
-<FileHead title={k.title} room={k.room} filter={base.tl.days.length > 0 || !!shownQ} bind:q sub={band.loaded && band.key === key && total ? (shownQ ? count(total, "Treffer", "Treffer") : count(total, k.one, kind === "audio" ? "Titel" : k.title)) : ""}>
+{#snippet tabs()}<Tabs label="Audio" tabs={audioTabs(false)} wide />{/snippet}
+<FileHead title={k.title} room={k.room} filter={base.tl.days.length > 0 || !!shownQ} bind:q sub={band.loaded && band.key === key && total ? (shownQ ? count(total, "Treffer", "Treffer") : count(total, k.one, kind === "audio" ? "Titel" : k.title)) : ""} tabs={kind === "audio" ? tabs : undefined}>
   {#if mine}
     {#if !app.wide}<button type="button" class="secondary upload" aria-label="Importieren" title="Importieren" onclick={() => (importing = true)}><Icon name="cloud" size={20} /></button>{/if}
+    {#if kind === "audio" && (days.length || shownQ)}<RecordButton />{/if}
     {#if NEW[kind]}
       <button type="button" class="primary new" aria-label={app.wide ? undefined : makeLabel} title={makeLabel} disabled={making} onclick={() => make(NEW[kind]!)}>
         <Icon name="plus" size={19} sw={2} />{#if app.wide}{makeLabel}{/if}
@@ -80,11 +85,11 @@
   {#if shownQ}<Empty title="Keine Treffer" icon="suche" text={`Zu „${shownQ}“ gibt es ${NONE[kind]}.`}><button type="button" class="secondary" onclick={() => (q = "")}>Suche löschen</button></Empty>
   {:else}
     <Empty title="Noch {NONE[kind]}" icon={k.icon} text={mine ? `Hier findest du deine ${hint}, nach Datum sortiert.` : undefined}>
-      {#if mine}<button type="button" class="secondary" onclick={() => (importing = true)}><Icon name="cloud" size={18} />{hint} importieren</button>{/if}
+      {#if mine}{#if kind === "audio"}<RecordButton quiet />{/if}<button type="button" class="secondary" onclick={() => (importing = true)}><Icon name="cloud" size={18} />{hint} importieren</button>{/if}
     </Empty>
   {/if}
 {/if}
-<div class="tlwrap" class:space={showBand}>
+<div class="tlwrap" class:space={showBand} class:clear={kind === "audio" && mine}>
   <Timeline bind:this={t} {days} wide={app.wide} {onpos} onend={() => { if (!s.error) cur.loadMore(); }} open={stacks.open} onstack={openStack} onfold={closeStack} />
 </div>
 {#if s.error}
@@ -99,5 +104,6 @@
     .m { padding-inline: 16px; }
     .tlwrap { padding-inline: 10px; }
     .space { padding-right: 25px; }
+    .clear { padding-bottom: 96px; } /* of the round record button */
   }
 </style>

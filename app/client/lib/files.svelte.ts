@@ -1,7 +1,8 @@
 // Files beside the photos: the three lists (Dokumente, Tabellen, Präsentationen), the folders of the Ablage, and what a
 // person does with them. The contract is docs/files.md.
-import type { DocKind, DocList, DocSummary, FolderOut, FolderSummary, MoveIn, NewDocIn } from "../../shared/types";
+import type { DocKind, DocList, DocPatch, DocSummary, FolderOut, FolderSummary, MoveIn, NewDocIn } from "../../shared/types";
 import { api, post } from "./api";
+import { RECORDINGS } from "./nav";
 import { go } from "./state.svelte";
 
 /** Each kind with its page, German name, the room it is painted in and its icon. */
@@ -15,6 +16,22 @@ export const KINDS = {
   // no list of its own: other files live in the Ablage
   other: { path: "/ablage", title: "Dateien", one: "Datei", room: "--water", icon: "ablage" },
 } as const satisfies Record<DocKind, { path: string; title: string; one: string; room: string; icon: string }>;
+
+/** Audio opens on the tab that was open last, on this device. */
+const TAB = "monet-audio-tab";
+const audio = $state({ recordings: typeof localStorage !== "undefined" && localStorage.getItem(TAB) === "aufnahmen" });
+export function keepAudioTab(recordings: boolean) {
+  if (audio.recordings === recordings) return;
+  audio.recordings = recordings;
+  try { if (recordings) localStorage.setItem(TAB, "aufnahmen"); else localStorage.removeItem(TAB); } catch { /* no storage: it opens on Alles */ }
+}
+/** Where an entry of the navigation leads. */
+export const homeOf = (f: { key: string; path: string }) => f.key === "audio" && audio.recordings ? RECORDINGS : f.path;
+/** The tabs of Audio, for the head of both pages. */
+export const audioTabs = (recordings: boolean) => [
+  { path: KINDS.audio.path, label: "Alles", room: KINDS.audio.room, on: !recordings },
+  { path: RECORDINGS, label: "Aufnahmen", room: KINDS.audio.room, on: recordings },
+];
 
 const SIGNS: Record<string, string> = { numbers: "NUM", markdown: "MD" };
 /** The short label of a format for placeholders: "pdf" -> "PDF", "numbers" -> "NUM". */
@@ -39,6 +56,8 @@ export const renameFolder = (id: number, name: string) => api(`/api/folders/${id
 export const deleteFolder = (id: number) => api(`/api/folders/${id}`, { method: "DELETE" });
 export const moveTo = (into: number | null, what: Omit<MoveIn, "into">) => post("/api/move", { into, ...what } satisfies MoveIn);
 export const deleteDoc = (id: number) => api(`/api/docs/${id}`, { method: "DELETE" });
+/** Its title (null: a recording takes its first words again), or whether it is one of the recordings. */
+export const patchDoc = (id: number, p: DocPatch) => api<DocSummary>(`/api/docs/${id}`, { method: "PATCH", json: p });
 export const restoreDoc = (id: number) => post(`/api/docs/${id}/restore`);
 
 /** Where a file opens: a note on its own page, everything else in the viewer. */

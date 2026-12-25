@@ -1,6 +1,7 @@
 // Import from the browser: hash each file (streaming SHA-256), ask the server which it lacks, send those in chunks.
 // A file goes into the library it was put on: your own, or the one of the person whose photos are on screen. That is
 // fixed when the file is queued, so leaving the page while it uploads does not send the rest somewhere else.
+import type { DocSummary, ItemSummary } from "../../shared/types";
 import { hashFile } from "./sha256";
 import { api, hooks } from "./api";
 import { num, count } from "./format";
@@ -133,10 +134,10 @@ async function one(j: Job, signal: AbortSignal) {
 }
 
 /** PUT the file in chunks. The server answers each chunk with how much it holds; a failed chunk is asked for again from there. */
-export async function send(file: File, sha: string, of: number | null = null, progress?: (f: number) => void, where: { folder?: string; into?: number | null } = {}, account = uploadSignal()): Promise<{ item?: unknown; doc?: unknown; duplicate?: boolean }> {
+export async function send(file: File, sha: string, of: number | null = null, progress?: (f: number) => void, where: { folder?: string; into?: number | null; recorded?: boolean } = {}, account = uploadSignal()): Promise<{ item?: unknown; doc?: unknown; duplicate?: boolean }> {
   const total = file.size;
   let offset = 0, tries = 0, furthest = 0;
-  const base = `/api/upload/${sha}?total=${total}&name=${encodeURIComponent(file.name)}&mtime=${file.lastModified}&source=web${where.folder ? `&folder=${encodeURIComponent(where.folder)}` : ""}${where.into != null ? `&in=${where.into}` : ""}`;
+  const base = `/api/upload/${sha}?total=${total}&name=${encodeURIComponent(file.name)}&mtime=${file.lastModified}&source=web${where.folder ? `&folder=${encodeURIComponent(where.folder)}` : ""}${where.into != null ? `&in=${where.into}` : ""}${where.recorded ? "&recorded=1" : ""}`;
   for (;;) {
     const end = Math.min(total, offset + CHUNK);
     let res: Response | null = null;
@@ -168,6 +169,19 @@ export async function send(file: File, sha: string, of: number | null = null, pr
     if (++tries > 5) throw new Error("Upload abgebrochen");
     await wait(600 * 2 ** tries);
   }
+}
+
+/** One file into your own library, outside the import's queue: a picture for a note, a recording. One that is there already is found. */
+export async function bringFile(file: File, o: { recorded?: boolean; progress?: (f: number) => void; signal?: AbortSignal } = {}): Promise<{ item?: ItemSummary; doc?: DocSummary }> {
+  const signal = o.signal ?? uploadSignal();
+  const sha = await hashFile(file, undefined, signal);
+  const { missing } = await api<{ missing: string[] }>("/api/upload/check", { method: "POST", json: { hashes: [sha] }, of: null, signal });
+  signal.throwIfAborted();
+  let r: any;
+  if (missing.includes(sha)) r = await send(file, sha, null, o.progress, { recorded: o.recorded }, signal);
+  else r = await (await fetch(`/api/upload/${sha}?offset=0&total=${file.size}&name=${encodeURIComponent(file.name)}`, { method: "PUT", body: new Uint8Array(0), credentials: "same-origin", signal })).json().catch(() => null);
+  if (r?.item?.id || r?.doc?.id) return r;
+  throw new Error(`„${file.name}“ konnte nicht hochgeladen werden.`);
 }
 
 /** Everything a drop holds, folders included (webkitGetAsEntry walks them). */

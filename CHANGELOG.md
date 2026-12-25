@@ -7,6 +7,7 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ### Added
 - Android 0.6: photos that are not backed up yet stand in the library too, in their place and with a cloud. A tap says what they wait for. They turn into the real photo once it is backed up.
+- Record audio in Monet. The audio page has two tabs, Alles and Aufnahmen, and a record button in both. A recording goes on while you use other pages, survives a closed tab or a lost connection, and takes its title from its first sentence once your Mac has written down what was said. Open it to read it as a text, tap a sentence to hear it, and find it by any word in it. An imported voice memo joins them with "Zu Aufnahmen".
 - The Mac app shows your library in a window of its own. Open Monet from the Dock, Spotlight or the menu bar panel, approve it once with your passkey in the browser, and it stays signed in. You no longer need a second Monet installed from the browser. Removing the Mac under Geräte signs the window out.
 - Android 0.5: "Öffnen mit" offers Monet for videos, sound, web pages, XML, YAML, SQL, source code and Excel files with macros. Videos and sound play right in the viewer, and a folder shows a frame of each video.
 - "Öffnen mit" on the Mac offers Monet for web pages, current Keynote files and RTF.
@@ -17,6 +18,7 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 - Android 0.4: screenshots are backed up by default, like the camera. A folder you have switched yourself keeps your choice.
 
 ### Fixed
+- On the phone the time row of the audio player no longer touches the lower edge of its bar.
 - Android 0.4: new photos are backed up shortly after they are taken, also when Android had closed Monet in the background. Until now the app cancelled its own backup on being woken, and photos waited until you opened it.
 
 ## [0.6.1] - 2026-12-24
