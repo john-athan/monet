@@ -1,6 +1,6 @@
 // The Android app around this page tells it which photos still wait for their backup (docs/phone.md). In a browser
 // nobody ever speaks here and the list stays empty.
-import { keyOf, read, type Waiting, type Why } from "./waiting";
+import { fromApp, keyOf, read, type Waiting, type Why } from "./waiting";
 import { checkPulse } from "./stores.svelte";
 
 export const phone = $state({ items: [] as Waiting[], why: "" as Why });
@@ -25,11 +25,11 @@ function hear(data: unknown) {
   setTimeout(() => { phone.items = phone.items.filter(i => ids.has(i.id) || !gone.includes(i.id)); }, LINGER);
 }
 
-/** The browser hands over the app's end of the line in one message from our own origin; the rest comes through it. */
+/** The browser hands over the app's end of the line in one message; the rest comes through it. */
 export function listenToApp() {
   addEventListener("message", e => {
     const port = e.ports?.[0];
-    if (!port || e.origin !== location.origin) return;
+    if (!port || !fromApp(e.origin, location.host)) return;
     port.onmessage = x => hear(x.data);
     hear(e.data);
   });

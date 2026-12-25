@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isWaiting, keyOf, merge, read, type Waiting } from "../client/lib/waiting";
+import { fromApp, isWaiting, keyOf, merge, read, type Waiting } from "../client/lib/waiting";
 
 const now = new Date(2026, 11, 25, 12, 0, 0), at = (d: number, h: number, s = 0) => new Date(2026, 11, d, h, 0, s).getTime();
 const real = (id: number, takenAt: number) => ({ id, kind: "photo" as const, w: 3, h: 4, color: "#888888", takenAt, favorite: false });
@@ -28,6 +28,8 @@ test("a photo older than the loaded days waits for them", () => {
 });
 
 test("only the app's own messages are understood", () => {
+  expect(fromApp("android-app://monet.kaleve.dev", "monet.kaleve.dev")).toBe(true);
+  for (const o of ["https://monet.kaleve.dev", "android-app://evil.example", "null", ""]) expect(fromApp(o, "monet.kaleve.dev")).toBe(false);
   expect(read(JSON.stringify({ ids: [4, "5", "x"], why: "wifi" }))).toEqual({ ids: [4, 5], why: "wifi" });
   expect(read(JSON.stringify({ ids: [], why: "constructor" }))).toEqual({ ids: [], why: "" });
   for (const bad of ["", "First message", "{", 7, null, "{}", JSON.stringify({ id: 1, at: 1, w: 1, h: 1, src: "https://evil.example/x.png" }), JSON.stringify({ id: 1, at: 1, w: 1, h: 1, src: "data:image/svg+xml;base64,AAAA" })]) expect(read(bad)).toBeNull();

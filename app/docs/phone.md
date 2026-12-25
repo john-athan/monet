@@ -6,7 +6,7 @@ server yet. They stand in their place in the timeline with a cloud, and turn int
 
 **The line.** The app asks the browser for a message channel to its page (`android OpenPage.kt`). The browser agrees
 because `/.well-known/assetlinks.json` names the app with `delegate_permission/common.use_as_origin`; it hands the page a
-`MessagePort` in one `message` event from our own origin (`client/lib/phone.svelte.ts`). A reload gets a new port, and
+`MessagePort` in one `message` event whose origin is `android-app://monet.kaleve.dev` (`client/lib/phone.svelte.ts`). A reload gets a new port, and
 the app then tells everything again. Checked with Brave 1.101 on a Flip6.
 
 **The messages**, from the app to the page only, one JSON text each:

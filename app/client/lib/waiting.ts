@@ -12,6 +12,9 @@ export const WHY: Record<Why, string> = {
   running: "Wird gerade gesichert", "": "Noch nicht gesichert",
 };
 
+/** The browser signs the app's messages with our host under a scheme no web page can have. */
+export const fromApp = (origin: string, host: string) => origin === `android-app://${host}`;
+
 /** What the app says: the ids that wait and why, or one of their pictures. Anything else is null. */
 export type Told = { ids: number[]; why: Why } | { photo: Waiting };
 export function read(data: unknown): Told | null {
