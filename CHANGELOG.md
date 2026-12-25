@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
 ### Added
 - Android 0.6: photos that are not backed up yet stand in the library too, in their place and with a cloud. A tap says what they wait for. They turn into the real photo once it is backed up.
 - Record audio in Monet. The audio page has two tabs, Alles and Aufnahmen, and a record button in both. A recording goes on while you use other pages, survives a closed tab or a lost connection, and takes its title from its first sentence once your Mac has written down what was said. Open it to read it as a text, tap a sentence to hear it, and find it by any word in it. An imported voice memo joins them with "Zu Aufnahmen".
