@@ -15,6 +15,7 @@ class FakeBackend(var row: Row, val data: Map<Int, ByteArray> = emptyMap()) : Ba
         val end = if (length < 0) d.size else minOf(d.size.toLong(), start + length).toInt()
         return ByteArrayInputStream(d, start.toInt(), end - start.toInt())
     }
+    override fun mime(i: Int) = "video/mp4"
     override fun image(i: Int, w: Int) = if (i == 0) Encoded("image/jpeg", byteArrayOf(1, 2)).also { log += "image $i $w" } else null
     override fun thumb(i: Int, w: Int) = if (i == 0) Encoded("image/png", byteArrayOf(3)).also { log += "thumb $i $w" } else null
     override fun pdfPages(i: Int) = if (i == 1) listOf(595 to 842, 842 to 595) else null
@@ -52,6 +53,22 @@ class RouterTest {
         assertEquals(Req.PdfPage(1, 4, 900), parseRequest("/f/1/pdf/4", "w=900"))
         assertEquals(Req.ActReq("upload", 2, mapOf("i" to "2")), parseRequest("/act/upload", "i=2"))
         assertEquals(Req.ActReq("close", -1, emptyMap()), parseRequest("/act/close", null))
+    }
+
+    @Test fun aPlayerGetsRanges() {
+        assertEquals(Span(0, 100), rangeOf("bytes=0-", 100))
+        assertEquals(Span(10, 11), rangeOf("bytes=10-20", 100))
+        assertEquals(Span(90, 10), rangeOf("bytes=90-500", 100))
+        assertEquals(Span(95, 5), rangeOf("bytes=-5", 100))
+        for (h in listOf(null, "", "bytes=", "bytes=-", "bytes=100-", "bytes=20-10", "bytes=0-1,5-6", "items=0-1")) assertNull(h, rangeOf(h, 100))
+        val part = r.handle("/f/2/media", null, "bytes=10-19")
+        assertEquals(206, part.status); assertEquals("video/mp4", part.mime)
+        assertEquals("bytes 10-19/100", part.headers["Content-Range"])
+        assertEquals("10", part.headers["Content-Length"])
+        assertEquals("WebView skips to the start itself", 100, part.body.readBytes().size)
+        val whole = r.handle("/f/2/media", null)
+        assertEquals(200, whole.status); assertEquals(100, whole.body.readBytes().size)
+        assertEquals(404, r.handle("/f/9/media", null, "bytes=0-").status)
     }
 
     @Test fun badPathsAreNotFound() {

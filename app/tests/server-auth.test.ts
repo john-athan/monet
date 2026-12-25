@@ -243,6 +243,16 @@ describe("pairing and device scopes", () => {
     // /api/devices/session needs the bearer token itself, a cookie is not enough
     expect((await srv.fetch("/api/devices/session", { method: "POST", cookie: c })).status).toBe(401);
   });
+  test("the Mac may ask for a window of its own, the phone may not", async () => {
+    const ask = (token: string) => srv.fetch("/api/devices/window", { method: "POST", token });
+    const r = await ask(mac.token);
+    expect(r.status).toBe(200);
+    const { token, link } = await j(r);
+    expect(link).toEndWith("/fenster#" + token);
+    expect((await srv.fetch("/api/devices/window/claim", { method: "POST", token: mac.token, json: { token } })).status).toBe(202);
+    expect((await ask(android.token)).status).toBe(403);
+    expect((await srv.fetch("/fenster")).status).toBe(200);
+  });
   test("revoking a device kills its token and its sessions at once", async () => {
     const r = await srv.fetch("/api/devices/session", { method: "POST", token: android.token });
     const c = cookieOf(r)!;

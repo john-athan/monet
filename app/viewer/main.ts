@@ -12,6 +12,7 @@ import { mapKey, type Cmd } from "./ui/keys";
 import { NIGHT_GROUND, startLook } from "./ui/look";
 import { otherView, preloadMedia, resetMedia } from "./ui/media";
 import { imageView } from "./ui/imageview";
+import { playerView } from "./ui/playerview";
 import { mergePdfs, pdfView } from "./ui/pdfview";
 import { docxView } from "./ui/reading";
 import { markdownEditView } from "./ui/mdedit";
@@ -296,6 +297,8 @@ function hookEditor() {
   hooked = ed;
   ed.log.onChange(() => { if (view?.editor === ed) renderBar(); });
 }
+/** The Mac lays Quick Look over the page for what the page does not draw, and for what Quick Look plays. */
+const quickLook = (kind: Kind) => isMac && (kind === "other" || kind === "video" || kind === "audio");
 function makeView(it: FileRef, kind: Kind): View {
   const ctx: Ctx = { item: it, row, step, upload: askUpload, edit, status: setStatus, changed: () => { hookEditor(); renderBar(); }, keep: keep,
     rowChanged: () => { void getRow().then(r => { const cur = row.items[idx]?.name; row = r; const k = row.items.findIndex(x => x.name === cur); if (k >= 0) idx = k; strip.refresh(row.items, idx); strip.set(idx); renderBar(); }); } };
@@ -309,6 +312,7 @@ function makeView(it: FileRef, kind: Kind): View {
     case "mail": return mailView(entries.get(it, kind), ctx);
     case "markdown": return markdownEditView(entries.get(it, kind), ctx);
     case "text": return textView(entries.get(it, kind), ctx);
+    case "video": case "audio": return quickLook(kind) ? otherView(ctx, false) : playerView(it, kind, ctx);
     default: return otherView(ctx, !isMac);
   }
 }
@@ -327,7 +331,7 @@ async function show(i: number, t0 = performance.now(), restore = false) {
   setStatus("");
   void act("shown", { i: it.i });
   document.title = it.name;
-  const dark = kind === "image" || kind === "pdf";
+  const dark = kind === "image" || kind === "pdf" || kind === "video" && !quickLook(kind);
   app.classList.toggle("stagedark", dark);
   app.style.setProperty("--stage", NIGHT_GROUND);
   renderBar(); strip.set(i);
@@ -338,7 +342,7 @@ async function show(i: number, t0 = performance.now(), restore = false) {
   hookEditor();
   content.replaceChildren(v.el);
   v.focus?.();
-  if (kind === "other" && isMac) { preview(true); previewOn = true; }
+  if (quickLook(kind)) { preview(true); previewOn = true; }
   try { await v.ready; } catch { content.replaceChildren(errorBox()); }
   if (my !== tok) return;
   const now = performance.now();
@@ -375,7 +379,7 @@ function step(d: -1 | 1) { goto(idx + d); }
 function closeTisch(restore: boolean) {
   if (!tisch) return;
   tisch.destroy(); tisch.el.remove(); tisch = null;
-  if (restore && kindOf(row.items[idx].name) === "other" && isMac) preview(true);
+  if (restore && quickLook(kindOf(row.items[idx].name))) preview(true);
   view?.focus?.();
 }
 function toggleTisch() {

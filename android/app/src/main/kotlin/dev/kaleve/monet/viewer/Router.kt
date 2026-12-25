@@ -20,7 +20,7 @@ data class Row(val items: List<Item>, val start: Int, val folder: String?, val c
 class Encoded(val mime: String, val bytes: ByteArray)
 
 /** What a route answers. [body] is a stream so a large file is never held in memory. */
-class Reply(val status: Int, val mime: String, val body: InputStream) {
+class Reply(val status: Int, val mime: String, val body: InputStream, val headers: Map<String, String> = emptyMap()) {
     companion object {
         fun json(text: String, status: Int = 200) = Reply(status, "application/json", ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
         fun bytes(mime: String, data: ByteArray) = Reply(200, mime, ByteArrayInputStream(data))
@@ -63,6 +63,8 @@ interface Backend {
     fun row(): Row
     /** [length] below 0: to the end. */
     fun open(i: Int, start: Long, length: Long): InputStream?
+    /** The file's own MIME type, for the player. */
+    fun mime(i: Int): String
     fun image(i: Int, w: Int): Encoded?
     fun thumb(i: Int, w: Int): Encoded?
     /** Page sizes in PDF points, null when the file is not a PDF. */
@@ -75,6 +77,7 @@ sealed interface Req {
     data object Page : Req
     data object RowReq : Req
     data class File(val i: Int, val offset: Long?, val length: Long?) : Req
+    data class Media(val i: Int) : Req
     data class Image(val i: Int, val w: Int) : Req
     data class Thumb(val i: Int, val w: Int) : Req
     data class PdfInfo(val i: Int) : Req
@@ -121,6 +124,7 @@ fun parseRequest(path: String, query: String?): Req {
         seg == listOf("viewer.html") -> Req.Page
         seg == listOf("row") -> Req.RowReq
         seg.size == 2 && seg[0] == "f" -> index(seg[1])?.let { Req.File(it, q["o"]?.toLongOrNull(), q["l"]?.toLongOrNull()) } ?: Req.NotFound
+        seg.size == 3 && seg[0] == "f" && seg[2] == "media" -> index(seg[1])?.let { Req.Media(it) } ?: Req.NotFound
         seg.size == 3 && seg[0] == "f" && seg[2] == "image" -> index(seg[1])?.let { Req.Image(it, width(q, DEFAULT_IMAGE_W)) } ?: Req.NotFound
         seg.size == 3 && seg[0] == "f" && seg[2] == "thumb" -> index(seg[1])?.let { Req.Thumb(it, width(q, DEFAULT_THUMB_W)) } ?: Req.NotFound
         seg.size == 3 && seg[0] == "f" && seg[2] == "pdf" -> index(seg[1])?.let { Req.PdfInfo(it) } ?: Req.NotFound
@@ -148,10 +152,21 @@ fun sliceOf(size: Long, offset: Long?, length: Long?, cap: Long = SLICE_CAP): Sp
     return Span(o, minOf(l, end - o))
 }
 
-class Router(private val b: Backend) {
-    fun handle(path: String, query: String?): Reply = handle(parseRequest(path, query))
+/** A `Range: bytes=` header with one range against a file of [size] bytes; null when there is none or it cannot be met. */
+fun rangeOf(header: String?, size: Long): Span? {
+    val m = Regex("""bytes=(\d*)-(\d*)""").matchEntire(header?.trim() ?: return null) ?: return null
+    val a = m.groupValues[1].toLongOrNull()
+    val b = m.groupValues[2].toLongOrNull()
+    val start = if (a != null) a else if (b != null && b > 0) maxOf(0, size - b) else return null
+    val end = if (a != null && b != null) minOf(b, size - 1) else size - 1
+    return if (start > end) null else Span(start, end - start + 1)
+}
 
-    fun handle(req: Req): Reply = when (req) {
+class Router(private val b: Backend) {
+    /** [range]: the request's Range header, which only the player sends. */
+    fun handle(path: String, query: String?, range: String? = null): Reply = handle(parseRequest(path, query), range)
+
+    fun handle(req: Req, range: String? = null): Reply = when (req) {
         Req.NotFound -> Reply.notFound()
         Req.Page -> b.page()?.let { Reply(200, "text/html", it) } ?: Reply.notFound()
         Req.RowReq -> Reply.json(b.row().toJson())
@@ -159,6 +174,14 @@ class Router(private val b: Backend) {
             val span = sliceOf(item.size, req.offset, req.length)
             if (span.length == 0L) Reply(200, OCTET, ByteArrayInputStream(ByteArray(0)))
             else b.open(req.i, span.start, span.length)?.let { Reply(200, OCTET, it) } ?: Reply.notFound()
+        }
+        is Req.Media -> withItem(req.i) { item ->
+            val span = if (item.size > 0) rangeOf(range, item.size) else null
+            if (span == null) b.open(req.i, 0, -1)?.let { Reply(200, b.mime(req.i), it, if (item.size > 0) mapOf("Content-Length" to "${item.size}", "Accept-Ranges" to "bytes") else emptyMap()) } ?: Reply.notFound()
+            // the whole file, not the range: WebView skips to the range's start in the stream by itself
+            else b.open(req.i, 0, -1)?.let {
+                Reply(206, b.mime(req.i), it, mapOf("Content-Range" to "bytes ${span.start}-${span.start + span.length - 1}/${item.size}", "Content-Length" to "${span.length}", "Accept-Ranges" to "bytes"))
+            } ?: Reply.notFound()
         }
         is Req.Image -> withItem(req.i) { b.image(req.i, req.w)?.let { Reply.bytes(it.mime, it.bytes) } ?: Reply.notFound() }
         is Req.Thumb -> withItem(req.i) { b.thumb(req.i, req.w)?.let { Reply.bytes(it.mime, it.bytes) } ?: Reply.notFound() }

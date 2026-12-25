@@ -85,6 +85,7 @@ class ViewerActivity : ComponentActivity() {
             settings.allowContentAccess = false
             settings.blockNetworkLoads = true
             settings.setSupportZoom(false)
+            settings.mediaPlaybackRequiresUserGesture = false // opening a recording is the gesture
             settings.domStorageEnabled = true
             settings.safeBrowsingEnabled = false
             webViewClient = Client()
@@ -109,6 +110,12 @@ class ViewerActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (::web.isInitialized) web.saveState(outState)
+    }
+
+    /** Another app is in front: a video or a song does not go on behind it. */
+    override fun onStop() {
+        super.onStop()
+        if (::web.isInitialized) web.evaluateJavascript("document.querySelectorAll('video,audio').forEach(m => m.pause())", null)
     }
 
     override fun onDestroy() {
@@ -164,7 +171,7 @@ class ViewerActivity : ComponentActivity() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val u = request.url
             if (u.scheme != "https" || u.host != VIEWER_HOST) return answer(Reply(403, "text/plain", ByteArrayInputStream(ByteArray(0))))
-            val reply = try { router.handle(u.encodedPath ?: "/", u.encodedQuery) } catch (_: Exception) { Reply(500, "text/plain", ByteArrayInputStream(ByteArray(0))) }
+            val reply = try { router.handle(u.encodedPath ?: "/", u.encodedQuery, request.requestHeaders.entries.firstOrNull { it.key.equals("range", true) }?.value) } catch (_: Exception) { Reply(500, "text/plain", ByteArrayInputStream(ByteArray(0))) }
             return answer(reply)
         }
 
@@ -175,7 +182,7 @@ class ViewerActivity : ComponentActivity() {
     private fun answer(r: Reply): WebResourceResponse {
         val text = r.mime.startsWith("text/") || r.mime == "application/json"
         return WebResourceResponse(r.mime, if (text) "utf-8" else null, r.status, REASONS[r.status] ?: "OK",
-            mutableMapOf("Cache-Control" to "no-store"), r.body)
+            (r.headers + ("Cache-Control" to "no-store")).toMutableMap(), r.body)
     }
 
     private inner class Bridge : Backend {
@@ -183,6 +190,7 @@ class ViewerActivity : ComponentActivity() {
         override fun row(): Row = library.row()
         private fun uri(i: Int): Uri? = library.row().items.getOrNull(i)?.ref as? Uri
         override fun open(i: Int, start: Long, length: Long) = uri(i)?.let { files.open(it, start, length) }
+        override fun mime(i: Int) = uri(i)?.let { files.mimeOf(it, library.row().items[i].name) } ?: Router.OCTET
         override fun image(i: Int, w: Int) = uri(i)?.let { files.image(it, w) }
         override fun thumb(i: Int, w: Int) = uri(i)?.let { files.thumb(it, library.row().items[i].name, w) }
         override fun pdfPages(i: Int) = uri(i)?.let { files.pdfPages(it) }
@@ -235,6 +243,6 @@ class ViewerActivity : ComponentActivity() {
 
     private companion object {
         val STYLES = setOf("monet", "ernst", "magritte")
-        val REASONS = mapOf(200 to "OK", 403 to "Forbidden", 404 to "Not Found", 500 to "Internal Server Error")
+        val REASONS = mapOf(200 to "OK", 206 to "Partial Content", 403 to "Forbidden", 404 to "Not Found", 500 to "Internal Server Error")
     }
 }

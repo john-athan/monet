@@ -10,7 +10,7 @@ export interface Bytes {
   read(off: number, len: number): Promise<Uint8Array>;
 }
 
-export type Kind = "image" | "pdf" | "sheet" | "csv" | "docx" | "mail" | "html" | "text" | "markdown" | "other";
+export type Kind = "image" | "pdf" | "sheet" | "csv" | "docx" | "mail" | "html" | "text" | "markdown" | "video" | "audio" | "other";
 
 /* ---------- zip ---------- */
 // the zip entry shape the server already reads with (server/docsniff.ts, pure)

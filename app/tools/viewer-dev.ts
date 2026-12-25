@@ -66,7 +66,7 @@ Bun.serve({
       L = listing();
       return json({ items: L.files.map((f, i) => { const s = statSync(f); return { i, name: basename(f), size: s.size, mtime: Math.round(s.mtimeMs), w: writable(f) }; }), start: L.start, folder: L.folder, canWiden: false });
     }
-    let m = /^\/f\/(\d+)(?:\/(image|thumb|pdf)(?:\/(\d+))?)?$/.exec(p);
+    let m = /^\/f\/(\d+)(?:\/(image|thumb|pdf|media)(?:\/(\d+))?)?$/.exec(p);
     if (m) {
       const file = L.files[Number(m[1])];
       if (!file || !existsSync(file)) return new Response("no such file", { status: 404 });
@@ -77,6 +77,13 @@ Bun.serve({
         return new Response(body, { headers: { "content-type": "application/octet-stream", ...noStore } });
       }
       const ext = file.split(".").pop()!.toLowerCase();
+      if (what === "media") {
+        const f = Bun.file(file), r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get("range") ?? "");
+        if (!r) return new Response(f, { headers: { "accept-ranges": "bytes", ...noStore } });
+        const a = Number(r[1]), b = Math.min(f.size - 1, r[2] ? Number(r[2]) : f.size - 1);
+        if (a > b) return new Response(null, { status: 416, headers: { "content-range": `bytes */${f.size}` } });
+        return new Response(f.slice(a, b + 1), { status: 206, headers: { "content-type": f.type, "content-range": `bytes ${a}-${b}/${f.size}`, "accept-ranges": "bytes", ...noStore } });
+      }
       if (what === "image" || what === "thumb") {
         if (IMAGE.test(file)) return new Response(Bun.file(file), { headers: { "content-type": TYPES[ext] ?? "image/jpeg" } });
         if (what === "thumb" && !/\.(eml|emlx|msg|oft)$/i.test(file)) { // Quick Look never answers for a mail here

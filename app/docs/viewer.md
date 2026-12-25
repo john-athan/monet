@@ -43,7 +43,8 @@ Every response carries `Cache-Control: no-store` except page images, which may b
 | `GET /row` | `{items:[{i, name, size, mtime}], start, folder, canWiden}`: the files to move through, in order. `start` is the index to show first. `folder` is the folder's name when the row is a folder, else null. `canWiden` is true on Android while the row is a single file whose folder could be granted. `mtime` in ms. |
 | `GET /f/<i>` | the file's bytes. `?o=<offset>&l=<length>` returns that slice (length capped at 16 MiB, cut at the end of the file). `application/octet-stream`. |
 | `GET /f/<i>/image?w=<px>` | the image decoded by the system, longest side at most `w`, EXIF orientation applied, as JPEG (PNG when it has alpha). 404 when the system cannot decode it. Mac: ImageIO (HEIC, RAW). Android: ImageDecoder. |
-| `GET /f/<i>/thumb?w=<px>` | a thumbnail, longest side at most `w`, or 404. Mac: QLThumbnailGenerator (every type). Android: images and the first PDF page. |
+| `GET /f/<i>/thumb?w=<px>` | a thumbnail, longest side at most `w`, or 404. Mac: QLThumbnailGenerator (every type). Android: images, the first PDF page and a frame of a video. |
+| `GET /f/<i>/media` | the whole file with its own MIME type, for the `<video>` and `<audio>` element (Android and dev). A `Range` header gets a 206 with `Content-Range`. On Android the body of a 206 is the whole file all the same: WebView skips to the start of the range in the stream itself, and a body that already starts there breaks seeking and even the first frame. |
 | `GET /f/<i>/pdf` | `{pages:[[w,h], ...]}` in PDF points, 404 when not a PDF |
 | `GET /f/<i>/pdf/<p>?w=<px>` | page `p` (0-based) as JPEG (quality 90), `w` pixels wide, on white; PNG of a full screen page is too slow to encode |
 | `GET /act/<name>?i=<i>[&...]` | an action, answered `{ok:true, ...}` or `{ok:false, message}` (German, shown as it is). On the web a POST, and `close` goes to `?back=` without asking the server. |
@@ -80,7 +81,8 @@ native side caught, such as `ArrowRight` while a Quick Look view has focus). The
 | mail | eml emlx msg oft | read/mail.ts into head, attachments and body ("Mails") |
 | html | html htm | the page itself in the safe frame ("HTML from elsewhere"); "Quelltext" (or Enter) turns to its text, where it is edited |
 | text | txt md markdown log json xml yaml yml toml ini conf sh py ts js swift kt go rs c h css sql | text; markdown through client/lib/markdown.ts; sql, json, xml and html as text get a little colour (ui/color.ts, line by line) |
-| other | everything else (doc, xls, ppt, pptx, key, pages, numbers, odt, ods, odp, video, audio, zip ...) | Mac: Quick Look laid over the page (`preview`). Android: a card with "In Monet hochladen und ansehen" and "Mit anderer App öffnen" |
+| video, audio | mp4 m4v mov webm mkv 3gp; mp3 m4a aac wav ogg oga opus flac | Android and dev: the engine's own player (ui/playerview.ts), playing at once, paused when another app comes to the front; a codec the phone lacks gives the card of "other". Mac: Quick Look |
+| other | everything else (doc, xls, ppt, pptx, key, pages, numbers, odt, ods, odp, rtf, zip ...) | Mac: Quick Look laid over the page (`preview`). Android: a card with "In Monet hochladen und ansehen" and "Mit anderer App öffnen" |
 
 Speed rules, the reason the viewer exists:
 
@@ -174,6 +176,9 @@ Strings (German, du-form): "In die Ablage", "Original", "Bearbeiten", "Im Finder
   <files...|->` opens a viewer without starting the backup engine; with `--snapshot` it draws offscreen, waits for
   `ready`, presses the keys, writes the PNG, prints `monetViewer.timings` and exits.
 - Android: `ViewerActivity` takes `ACTION_VIEW`, `ACTION_SEND` and `ACTION_SEND_MULTIPLE` for the kinds above.
+  Files Android has no type for (.yaml, .toml, .msg, .dng) come as `application/octet-stream`: those are taken by the
+  ending of the address (`pathSuffix`). A provider that hides the name behind a number (MediaStore) cannot be matched
+  that way, and Monet is not offered there, rather than offered for every unknown file.
   A folder granted once (`takePersistableUriPermission`) stays granted; a file opened later from that folder gets
   its folder as the row without asking again.
 

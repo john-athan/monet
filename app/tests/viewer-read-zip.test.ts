@@ -104,7 +104,7 @@ describe("kindOf", () => {
     const cases: Record<string, string> = {
       "a.JPG": "image", "b.heic": "image", "c.CR3": "image", "d.rw2": "image", "e.pdf": "pdf", "f.XLSX": "sheet", "g.xlsm": "sheet", "h.csv": "csv", "i.TSV": "csv",
       "j.docx": "docx", "a.eml": "mail", "b.MSG": "mail", "c.emlx": "mail", "d.oft": "mail", "k.md": "markdown", "l.Markdown": "markdown", "m.txt": "text", "n.json": "text", "o.swift": "text", "p.sql": "text", "q.html": "html", "q2.HTM": "html", "r.log": "text",
-      "s.doc": "other", "t.xls": "other", "u.pptx": "other", "v.zip": "other", "w.mp4": "other", "x": "other", "y.": "other", "dir.x/readme": "other", "/a/b/c.PNG": "image", "arch.tar.gz": "other",
+      "s.doc": "other", "t.xls": "other", "u.pptx": "other", "v.zip": "other", "w.mp4": "video", "w2.MKV": "video", "w3.mp3": "audio", "w4.opus": "audio", "x": "other", "y.": "other", "dir.x/readme": "other", "/a/b/c.PNG": "image", "arch.tar.gz": "other",
     };
     for (const [n, k] of Object.entries(cases)) expect([n, kindOf(n)]).toEqual([n, k]);
     expect(kindOf("constructor")).toBe("other");

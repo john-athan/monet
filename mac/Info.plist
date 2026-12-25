@@ -77,6 +77,8 @@
         <string>public.json</string>
         <string>public.xml</string>
         <string>public.source-code</string>
+        <string>public.html</string>
+        <string>public.xhtml</string>
       </array>
     </dict>
     <dict>
@@ -90,6 +92,10 @@
         <string>org.openxmlformats.presentationml.presentation</string>
         <string>com.microsoft.powerpoint.ppt</string>
         <string>com.apple.keynote.key</string>
+        <string>com.apple.iwork.keynote.key</string>
+        <string>com.apple.iwork.keynote.sffkey</string>
+        <string>public.rtf</string>
+        <string>com.apple.rtfd</string>
         <string>com.apple.iwork.pages.sffpages</string>
         <string>com.apple.iwork.numbers.sffnumbers</string>
         <string>org.oasis-open.opendocument.text</string>

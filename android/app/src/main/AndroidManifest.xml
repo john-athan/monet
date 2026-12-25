@@ -91,6 +91,81 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="text/markdown" />
                 <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="application/xhtml+xml" />
+                <data android:mimeType="text/css" />
+                <data android:mimeType="text/javascript" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="text/yaml" />
+                <data android:mimeType="application/yaml" />
+                <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/toml" />
+                <data android:mimeType="application/sql" />
+                <data android:mimeType="application/x-sh" />
+                <data android:mimeType="text/x-python" />
+                <data android:mimeType="text/x-java" />
+                <data android:mimeType="text/x-c" />
+                <data android:mimeType="text/x-log" />
+                <data android:mimeType="application/vnd.ms-excel.sheet.macroenabled.12" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <!-- Files Android has no type for (.yaml, .toml, .msg, .dng ...) come as "some bytes": those are taken by name,
+                 so Monet is not offered for every unknown file. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" />
+                <data android:scheme="file" android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathSuffix=".md" />
+                <data android:pathSuffix=".markdown" />
+                <data android:pathSuffix=".yaml" />
+                <data android:pathSuffix=".yml" />
+                <data android:pathSuffix=".toml" />
+                <data android:pathSuffix=".ini" />
+                <data android:pathSuffix=".conf" />
+                <data android:pathSuffix=".log" />
+                <data android:pathSuffix=".sql" />
+                <data android:pathSuffix=".sh" />
+                <data android:pathSuffix=".py" />
+                <data android:pathSuffix=".ts" />
+                <data android:pathSuffix=".js" />
+                <data android:pathSuffix=".swift" />
+                <data android:pathSuffix=".kt" />
+                <data android:pathSuffix=".go" />
+                <data android:pathSuffix=".rs" />
+                <data android:pathSuffix=".c" />
+                <data android:pathSuffix=".h" />
+                <data android:pathSuffix=".css" />
+                <data android:pathSuffix=".json" />
+                <data android:pathSuffix=".xml" />
+                <data android:pathSuffix=".tsv" />
+                <data android:pathSuffix=".csv" />
+                <data android:pathSuffix=".eml" />
+                <data android:pathSuffix=".emlx" />
+                <data android:pathSuffix=".msg" />
+                <data android:pathSuffix=".oft" />
+                <data android:pathSuffix=".heic" />
+                <data android:pathSuffix=".heif" />
+                <data android:pathSuffix=".avif" />
+                <data android:pathSuffix=".dng" />
+                <data android:pathSuffix=".cr2" />
+                <data android:pathSuffix=".cr3" />
+                <data android:pathSuffix=".nef" />
+                <data android:pathSuffix=".arw" />
+                <data android:pathSuffix=".raf" />
+                <data android:pathSuffix=".orf" />
+                <data android:pathSuffix=".rw2" />
+                <data android:pathSuffix=".docx" />
+                <data android:pathSuffix=".xlsx" />
+                <data android:pathSuffix=".xlsm" />
+                <data android:pathSuffix=".pptx" />
+                <data android:pathSuffix=".mkv" />
+                <data android:pathSuffix=".opus" />
+                <data android:pathSuffix=".flac" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -115,6 +190,26 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="text/markdown" />
                 <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="application/xhtml+xml" />
+                <data android:mimeType="text/css" />
+                <data android:mimeType="text/javascript" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="text/yaml" />
+                <data android:mimeType="application/yaml" />
+                <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/toml" />
+                <data android:mimeType="application/sql" />
+                <data android:mimeType="application/x-sh" />
+                <data android:mimeType="text/x-python" />
+                <data android:mimeType="text/x-java" />
+                <data android:mimeType="text/x-c" />
+                <data android:mimeType="text/x-log" />
+                <data android:mimeType="application/vnd.ms-excel.sheet.macroenabled.12" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
             <!-- Text selected in any app: an entry in its selection toolbar. -->
             <intent-filter android:label="@string/viewer_auswahl">

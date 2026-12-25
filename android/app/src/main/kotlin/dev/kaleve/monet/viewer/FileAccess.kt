@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
@@ -105,9 +106,20 @@ class FileAccess(private val ctx: Context) {
         return Encoded(if (alpha) "image/png" else "image/jpeg", out.toByteArray())
     }
 
-    /** A picture at thumbnail size, or the first page of a PDF; null for every other file. */
-    fun thumb(uri: Uri, name: String, w: Int): Encoded? =
-        if (name.substringAfterLast('.', "").equals("pdf", true)) pdfPage(uri, 0, w)?.let { Encoded("image/jpeg", it) } else image(uri, w)
+    /** A picture at thumbnail size, the first page of a PDF or a frame of a video; null for every other file. */
+    fun thumb(uri: Uri, name: String, w: Int): Encoded? {
+        if (name.substringAfterLast('.', "").equals("pdf", true)) return pdfPage(uri, 0, w)?.let { Encoded("image/jpeg", it) }
+        if (mimeOf(uri, name).startsWith("video/")) return frame(uri, w)
+        return image(uri, w)
+    }
+
+    private fun frame(uri: Uri, w: Int): Encoded? = try {
+        val side = w.coerceIn(1, MAX_SIDE)
+        MediaMetadataRetriever().use { r ->
+            r.setDataSource(ctx, uri)
+            r.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, side, side)?.let { encode(it) }
+        }
+    } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
 
     // ---- PDF: one renderer per file, and PdfRenderer is single-threaded, so every use of it holds the document's lock
 

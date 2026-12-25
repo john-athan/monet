@@ -36,6 +36,8 @@ export function fileBytes(f: FileRef): Bytes {
 
 export const imageUrl = (i: number, w: number) => `${base}/f/${i}/image?w=${Math.round(w)}`;
 export const thumbUrl = (i: number, w: number) => `${base}/f/${i}/thumb?w=${Math.round(w)}`;
+/** The bytes with the file's own type and with ranges, for a player. */
+export const mediaUrl = (i: number) => `${base}/f/${i}/media`;
 export const pdfUrl = (i: number) => `${base}/f/${i}/pdf`;
 export const pdfPageUrl = (i: number, p: number, w: number) => `${base}/f/${i}/pdf/${p}?w=${Math.round(w)}`;
 
