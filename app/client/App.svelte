@@ -4,7 +4,7 @@
   import { clearActions } from "./lib/actions.svelte";
   import { resetStacks } from "./lib/stacks.svelte";
   import { app, go, light, local, viewing, theme, house, loadHousehold, rememberTheme, setupLink, inMacApp, loadSession, selectEnd, foreign, view, clearHousehold, closeToast } from "./lib/state.svelte";
-  import { loadLists, loadStatus, status, resetLibrary, invalidateTimelines } from "./lib/stores.svelte";
+  import { loadLists, loadStatus, checkPulse, status, resetLibrary, invalidateTimelines } from "./lib/stores.svelte";
   import { themeOf } from "./lib/theme";
   import { tokens } from "../shared/styles";
   import { startDarkroom } from "./lib/ml-api";
@@ -123,12 +123,17 @@
     const refresh = () => { loadHousehold(); loadLists(); loadStatus(); };
     refresh();
     const t = setInterval(() => { if (!document.hidden) loadStatus(); }, 30_000);
+    // Back from the camera, or a photo that is being backed up right now: look at once, then every few seconds.
+    const look = () => { if (!document.hidden) void checkPulse(); };
+    const beat = setInterval(look, 4000);
+    document.addEventListener("visibilitychange", look);
     // Note saves refresh the timeline. Completed photo imports and deletions also
     // change the household counts, series, album covers and moments.
     addEventListener("monet-uploaded", invalidateTimelines, true);
     addEventListener("monet-photos-changed", refresh);
     return () => {
-      clearInterval(t);
+      clearInterval(t); clearInterval(beat);
+      document.removeEventListener("visibilitychange", look);
       removeEventListener("monet-uploaded", invalidateTimelines, true);
       removeEventListener("monet-photos-changed", refresh);
     };

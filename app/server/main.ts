@@ -11,7 +11,7 @@ import * as versions from "./versions";
 import * as notes from "./notes";
 import { notesTo, resolve, suggest } from "./refs";
 import * as folders from "./folders";
-import { ackExport, exportList, status } from "./status";
+import { ackExport, exportList, pulse, status } from "./status";
 import { applySidecar, DATA, supersede, ORIGINALS, placeVideos, sweep, thumbPath } from "./ingest";
 import * as lib from "./library";
 import * as stack from "./stack";
@@ -454,6 +454,7 @@ route("POST", "/api/index/(\\d+)", async c => {
 
 /* ---------- status and export ---------- */
 route("GET", "/api/status", c => J(status(need(c.p).owner)));
+route("GET", "/api/pulse", c => J(pulse(need(c.p).owner)));
 route("GET", "/api/export/list", c => J(exportList(scope(c.p, "export").owner, Number(c.url.searchParams.get("after") ?? 0) || 0, Number(c.url.searchParams.get("limit") ?? 500) || 500)));
 route("POST", "/api/export/ack", async c => { const p = need(c.p); ackExport(p.owner, ((await body(c.req)).ids ?? []).map(Number).filter(Number.isInteger)); return J({ ok: true }); });
 route("GET", "/models/([^/]+)", model);

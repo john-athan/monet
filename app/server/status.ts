@@ -37,6 +37,14 @@ export function status(owner: number): Status {
   };
 }
 
+/** A mark that is another one after every upload, finished preview, deletion or new file. An open page asks for it every
+ *  few seconds, so it is one pass over the photos and one over the files, not the dozen of status(). */
+export function pulse(owner: number): { mark: string } {
+  const i = db.query("SELECT count(*) AS n, coalesce(sum(thumbs_ok), 0) AS shown, coalesce(max(uploaded_at), 0) AS last FROM item WHERE owner_id = ? AND deleted_at IS NULL").get(owner) as { n: number; shown: number; last: number };
+  const d = counts(owner);
+  return { mark: [i.n, i.shown, i.last, d.n, d.pending].join("-") };
+}
+
 /** Originals for the Mac's second copy, in id order. `after` is the last id the Mac has seen. Deleted items are
  *  included: the copy is a backup, and a soft delete is not the end of an original. */
 export function exportList(owner: number, after: number, limit = 500): ExportRow[] {

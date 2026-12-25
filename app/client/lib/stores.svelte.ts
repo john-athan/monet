@@ -2,6 +2,7 @@
 import type { Band, Status, Timeline, TimelineDay } from "../../shared/types";
 import { tick } from "svelte";
 import { api } from "./api";
+import { freshness } from "./fresh";
 import { resetWall } from "./notes.svelte";
 
 /** Counts library switches. A load that started for the library before carries the old count and drops its answer. */
@@ -16,6 +17,8 @@ export function makeTimeline(params = "") {
     if (tl.loading || (tl.loaded && tl.next === null)) return false;
     tl.loading = true; tl.error = "";
     const g = gen; revision++;
+    // before the first page is asked for: a photo that lands in between then counts as a change
+    if (!tl.loaded) void checkPulse();
     try {
       const t = await api<Timeline>(url(limit, tl.next));
       if (g !== gen) return false;
@@ -112,6 +115,17 @@ export async function loadStatus() {
   } catch { return false; }
 }
 
+// Photos that arrive from elsewhere, above all the phone's backup, take the way of an import on this page: painted in at
+// once ("monet-uploaded"), and the lists, counts and moments follow when the last one is in ("monet-photos-changed").
+const fresh = freshness({ changed: () => dispatchEvent(new CustomEvent("monet-uploaded")), settled: () => dispatchEvent(new Event("monet-photos-changed")) });
+let asking = false;
+export async function checkPulse() {
+  if (asking) return;
+  const g = gen; asking = true;
+  try { const { mark } = await api<{ mark: string }>("/api/pulse"); if (g === gen) fresh.see(mark); } catch { /* offline: the next one tells */ }
+  finally { asking = false; }
+}
+
 import type { AlbumOut, SeriesOut } from "../../shared/types";
 export const lists = $state({ series: [] as SeriesOut[], albums: [] as AlbumOut[], moments: [] as MomentSummary[], loaded: false, error: "", momentError: "" });
 let listsRequest = 0;
@@ -143,7 +157,7 @@ export async function loadPeople(force = false) {
 
 /** Another library is on screen: forget what belonged to the one before. */
 export function resetLibrary() {
-  gen++;
+  gen++; fresh.forget();
   resetTimeline(); for (const t of kinds.values()) t.reset();
   band.months = []; band.loaded = false; band.current = ""; band.key = "";
   lists.series = []; lists.albums = []; lists.moments = []; lists.loaded = false; lists.error = ""; lists.momentError = "";

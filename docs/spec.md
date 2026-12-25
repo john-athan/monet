@@ -166,6 +166,7 @@ GET  /api/index/pending?limit=&needs=clip,faces|ocr -> [{id, kind, needs:['clip'
 POST /api/index/:id {model, clip?, faces?, ocr?}   model 'siglip2-b32-256'; an ocr-only post may use model 'vision-ocr'
 GET  /api/index/vocab?model= -> {have: bool}  (scope index) ; POST /api/index/vocab {model, labels:[{label, lang, vec}]}
 GET  /api/status -> {items, videos, bytes, stages:{thumbs,clip,faces,ocr,labels}: {done,total}, devices, lastUpload}
+GET  /api/pulse -> {mark}   another mark after every change to the library; an open page asks every 4 s (client/lib/fresh.ts)
 GET  /api/export/list?after=  (for the Mac's second copy) -> [{id, sha256, ext, bytes, takenAt}]
 POST /api/export/ack {ids:[...]}  (device or session) sets item.second_copy_at = now for those ids; read back by
      ItemDetail.backup.secondCopyAt and /api/status secondCopy {n, last}

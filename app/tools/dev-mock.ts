@@ -217,6 +217,7 @@ Bun.serve({
       } return json({ ok: true }); }
       if ((r = /^\/api\/albums\/(\d+)$/.exec(p)) && m === "DELETE") { const n = albums.length; albums = albums.filter(x => x.id !== Number(r![1])); return albums.length < n ? json({ ok: true }) : json({ error: "Das Album gibt es nicht." }, 404); }
       if ((r = /^\/api\/albums\/(\d+)$/.exec(p))) { const a = albums.find(x => x.id === Number(r![1])); return a ? json({ ...a, items: pageOf(albumItems.get(a.id)!), notes: [] }) : json({ error: "nicht gefunden" }, 404); }
+      if (p === "/api/pulse") return json({ mark: String(items.length - deleted.size) });
       if (p === "/api/status") return json({ items: items.length - deleted.size, videos: items.filter(i => i.kind === "video").length, bytes: 412e9,
         theme: household.members[owner - 1].theme, secondCopy: { n: 2117, last: Date.now() - 40_000_000 },
         files: { done: 0, total: 0 }, speech: { done: 0, total: 0 }, docs: { n: 0, pending: 0 },

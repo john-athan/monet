@@ -24,7 +24,7 @@ One Bun process, one SQLite file (WAL), system tools for pixels. Bun built-ins a
 | `server/epub.ts` | EPUB: container, OPF, spine, nav or NCX table of contents, author, cover, search text (pure, reads a `DocSource`) |
 | `server/docs.ts` | files: the row of an upload, the render queue (soffice from `MONET_SOFFICE`, vips, pdftotext, ffprobe, ffmpeg), pages on demand, sheets as NDJSON with an index, books and their entries, audio tags and covers, text, list, search, rename, soft delete, purge |
 | `server/folders.ts` | the Ablage: folder CRUD, `FolderOut`, move, `ensurePath` for uploads with `folder=` and `in=` |
-| `server/status.ts` | `/api/status`, export list and acknowledgement |
+| `server/status.ts` | `/api/status`, `/api/pulse`, export list and acknowledgement |
 | `tools/upload-dir.ts`, `import-takeout.ts`, `upload-lib.ts` | CLIs that speak the upload protocol |
 
 **Data flow rules.**
