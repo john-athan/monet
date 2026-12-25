@@ -49,11 +49,10 @@
   }
 
   /* ---------- the ground: sea and land, painted into tiles ---------- */
-  // Painting sea and land is most of the work (the coast alone is half a million points), and even copying the painted
-  // ground onto the canvas takes a phone half its frame when the browser draws canvases without the graphics chip. So
-  // the tiles (map.ts, tilesFor) are elements of their own: the tiles of one zoom lie on a sheet, and a frame only sets
-  // the sheet's transform. While two fingers or a wheel zoom, nothing is painted at all: the sheet on screen is
-  // scaled, coarser ones under it fill what it does not reach, and the sharp tiles follow when the hand rests.
+  // Painting sea and land is most of the work, so it is done once per tile (map.ts, tilesFor) and the tiles are elements
+  // of their own: the tiles of one zoom lie on a sheet, and a frame only sets the sheet's transform. While two fingers
+  // or a wheel zoom, nothing is painted at all: the sheet on screen is scaled, coarser ones under it fill what it does
+  // not reach, and the sharp tiles follow when the hand rests.
   interface TileSheet { el: HTMLDivElement; ax: number; ay: number }
   const sheets = new Map<number, TileSheet>(), tiles = new Map<string, { cv: HTMLCanvasElement; tz: number; used: number }>();
   const TILES_KEPT = 64, GUT = 4;            // about 70 MB at 2x
@@ -121,7 +120,9 @@
     // colours at the edge, not nothing, and no seam shows
     const td = tileDpr, c = document.createElement("canvas"), side = TILE + 2 * GUT;
     c.width = c.height = Math.round(side * td);
-    const tctx = c.getContext("2d")!;
+    // willReadFrequently keeps this canvas off the graphics chip, on purpose: clipping the dabs to the coast costs a
+    // phone's chip 250 ms a tile (Galaxy Z Flip6, 2026-12-25), the processor 17 ms
+    const tctx = c.getContext("2d", { willReadFrequently: true })!;
     tctx.setTransform(td, 0, 0, td, 0, 0);
     const band = Math.floor(ty / SKY_BAND), oy = (ty - band * SKY_BAND) * TILE - GUT, BH = SKY_BAND * TILE;
     const brush: Brush = { ctx: tctx, dpr: td, W: side, H: side, view: tileView(tx, ty, tz), pal, sky: band % 2 ? [BH - oy, -oy] : [-oy, BH - oy] };
