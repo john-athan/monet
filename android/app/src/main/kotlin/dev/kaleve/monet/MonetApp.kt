@@ -22,6 +22,6 @@ class MonetApp : Application() {
         }
         contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, obs)
         contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, obs)
-        if (TokenVault(this).load() != null) Scheduler.configure(this)
+        if (TokenVault(this).load() != null) Scheduler.start(this)
     }
 }

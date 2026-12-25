@@ -5,12 +5,17 @@ import android.provider.MediaStore
 import androidx.work.*
 import dev.kaleve.monet.data.*
 import dev.kaleve.device.TokenVault
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 
 class BackupWorker(private val ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun getForegroundInfo(): ForegroundInfo = Notifications.info(ctx, 0, 0)
 
-    override suspend fun doWork(): Result {
+    /** One run at a time: the 6 hour job can wake the process, whose start asks for a run of its own. */
+    override suspend fun doWork(): Result = oneAtATime.withLock { backup() }
+
+    private suspend fun backup(): Result {
         val token = TokenVault(ctx).load() ?: return Result.success()
         if (!Media.hasAccess(ctx)) return Result.success()
         val settings = Settings(ctx)
@@ -40,12 +45,14 @@ class BackupWorker(private val ctx: Context, params: WorkerParameters) : Corouti
             Outcome.Unauthorized -> { TokenVault(ctx).clear(); BackupState.unauthorized.value = true; Result.failure() }
         }
     }
+
+    private companion object { val oneAtATime = Mutex() }
 }
 
 /** Fires when MediaStore changes (a system content observer), starts a backup and re-arms itself. */
 class WatchWorker(private val ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        if (TokenVault(ctx).load() != null) { Scheduler.kick(ctx); Scheduler.watch(ctx) }
+        if (TokenVault(ctx).load() != null) { Scheduler.kick(ctx); Scheduler.watch(ctx, ExistingWorkPolicy.REPLACE) }
         return Result.success()
     }
 }
@@ -56,17 +63,26 @@ object Scheduler {
         .setRequiresCharging(s.chargingOnly && !allowMobile)
         .build()
 
-    /** Safety net every 6 hours, plus the MediaStore watcher. Call again whenever a switch changes. */
-    fun configure(ctx: Context) {
-        val s = Settings(ctx)
-        val wm = WorkManager.getInstance(ctx)
-        wm.enqueueUniquePeriodicWork("periodic", ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setConstraints(constraints(s)).build())
-        watch(ctx)
+    /**
+     * Every process start. Android often starts the process only to run one of these two jobs, so this may add a
+     * missing job but never touch one that exists: replacing it cancels the very job the process was woken for.
+     * After a swipe out of the recents WorkManager itself does just that (ForceStopRunnable reschedules everything)
+     * and the photo that woke us is forgotten, so every start also looks for new photos.
+     */
+    fun start(ctx: Context) { schedule(ctx, ExistingPeriodicWorkPolicy.KEEP); kick(ctx) }
+
+    /** After pairing and whenever a switch changes: the 6 hour job takes over the new conditions. */
+    fun configure(ctx: Context) = schedule(ctx, ExistingPeriodicWorkPolicy.UPDATE)
+
+    /** Safety net every 6 hours, plus the MediaStore watcher. The watcher depends on no switch. */
+    private fun schedule(ctx: Context, periodic: ExistingPeriodicWorkPolicy) {
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("periodic", periodic,
+            PeriodicWorkRequestBuilder<BackupWorker>(6, TimeUnit.HOURS).setConstraints(constraints(Settings(ctx))).build())
+        watch(ctx, ExistingWorkPolicy.KEEP)
     }
 
-    fun watch(ctx: Context) {
-        val s = Settings(ctx)
+    /** REPLACE is for the watcher itself, which re-arms while it still counts as running. */
+    fun watch(ctx: Context, policy: ExistingWorkPolicy) {
         val b = OneTimeWorkRequestBuilder<WatchWorker>().setConstraints(
             Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
                 .addContentUriTrigger(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
@@ -74,8 +90,7 @@ object Scheduler {
                 .setTriggerContentUpdateDelay(10, TimeUnit.SECONDS)
                 .setTriggerContentMaxDelay(60, TimeUnit.SECONDS)
                 .build())
-        WorkManager.getInstance(ctx).enqueueUniqueWork("watch", ExistingWorkPolicy.REPLACE, b.build())
-        @Suppress("UNUSED_VARIABLE") val unused = s
+        WorkManager.getInstance(ctx).enqueueUniqueWork("watch", policy, b.build())
     }
 
     /** Expedited run now, under the switches. */

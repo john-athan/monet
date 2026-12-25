@@ -18,6 +18,11 @@ class HashStoreTest {
         assertEquals(100L, s.get(1, 10, 5)!!.uploadedAt); assertTrue(s.get(1, 10, 5)!!.onServer)
     }
 
+    @Test fun cameraAndScreenshotsAreOnByDefault() {
+        assertTrue(onByDefault("Camera")); assertTrue(onByDefault("Screenshots"))
+        for (b in listOf("WhatsApp Images", "Download", "Pictures", "")) assertFalse(b, onByDefault(b))
+    }
+
     @Test fun pendingIsEnabledFoldersNotYetOnServer() {
         val s = MemoryHashStore()
         s.put(Seen(1, 10, 5, "aa", true, 1, false))

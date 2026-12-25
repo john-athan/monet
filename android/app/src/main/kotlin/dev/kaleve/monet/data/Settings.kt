@@ -1,6 +1,7 @@
 package dev.kaleve.monet.data
 
 import android.content.Context
+import dev.kaleve.monet.core.onByDefault
 
 /** Plain preferences: server, folder switches, conditions. The token is not here. */
 class Settings(context: Context) {
@@ -23,9 +24,9 @@ class Settings(context: Context) {
         get() = p.getLong("lastBackupAt", 0)
         set(v) = p.edit().putLong("lastBackupAt", v).apply()
 
-    /** An unseen folder is on only when it is the camera folder. */
+    /** A folder nobody has switched yet follows [onByDefault]. */
     fun folderOn(bucketId: Long, bucketName: String): Boolean =
-        if (p.contains("f$bucketId")) p.getBoolean("f$bucketId", false) else bucketName == "Camera"
+        if (p.contains("f$bucketId")) p.getBoolean("f$bucketId", false) else onByDefault(bucketName)
     fun setFolder(bucketId: Long, on: Boolean) = p.edit().putBoolean("f$bucketId", on).apply()
 
     companion object { const val DEFAULT_SERVER = "https://monet.kaleve.dev" }

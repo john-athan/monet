@@ -5,6 +5,12 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Changed
+- Android 0.4: screenshots are backed up by default, like the camera. A folder you have switched yourself keeps your choice.
+
+### Fixed
+- Android 0.4: new photos are backed up shortly after they are taken, also when Android had closed Monet in the background. Until now the app cancelled its own backup on being woken, and photos waited until you opened it.
+
 ## [0.6.1] - 2026-12-24
 
 ### Fixed

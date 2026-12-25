@@ -35,6 +35,9 @@ class MemoryHashStore : HashStore {
     override fun remove(ids: Collection<Long>) { ids.forEach { rows.remove(it) } }
 }
 
+/** What the phone's owner made on it: photos and screenshots. Folders other apps fill (chats, downloads) wait for the switch. */
+fun onByDefault(bucket: String): Boolean = bucket == "Camera" || bucket == "Screenshots"
+
 /** One row of MediaStore as the scanner reads it. */
 data class Local(
     val id: Long, val size: Long, val modified: Long, val video: Boolean,
