@@ -305,6 +305,24 @@ final class LibraryWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKU
         ask(message, cancel: true, then: completionHandler)
     }
 
+    /// The page may use the microphone for a recording (app/docs/recordings.md): only the library itself, nothing it shows
+    /// inside, and never the camera. macOS asks the person once for the app; a second question here would add nothing.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let library = engine.serverURL.map { LibraryLink.isServer(scheme: origin.protocol, host: origin.host, port: origin.port, $0) } ?? false
+        decisionHandler(type == .microphone && frame.isMainFrame && library ? .grant : .deny)
+    }
+
+    /// A web view does not ask before it leaves a page that records, as a browser does. True: go on.
+    private func leaveRecording(_ label: String, then: @escaping () -> Void) -> Bool {
+        guard let wv = webView, wv.microphoneCaptureState != .none, let w = window else { return true }
+        let a = NSAlert()
+        a.messageText = "Es läuft noch eine Aufnahme"
+        a.informativeText = "Sie endet dabei. Was du bis jetzt gesagt hast, ist gesichert und liegt bei den Aufnahmen, sobald deine Mediathek wieder offen ist."
+        a.addButton(withTitle: "Weiter aufnehmen"); a.addButton(withTitle: label)
+        a.beginSheetModal(for: w) { if $0 == .alertSecondButtonReturn { then() } }
+        return false
+    }
+
     private func ask(_ message: String, cancel: Bool, then: @escaping (Bool) -> Void) {
         let a = NSAlert(); a.messageText = message
         a.addButton(withTitle: "OK"); if cancel { a.addButton(withTitle: "Abbrechen") }
@@ -348,6 +366,8 @@ final class LibraryWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKU
 
     func windowDidBecomeKey(_ notification: Notification) { NSApp.mainMenu = menu }
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool { leaveRecording("Schließen") { [weak self] in self?.close() } }
+
     func windowWillClose(_ notification: Notification) {
         waiting?.cancel(); waiting = nil; request = nil; wanted = nil
         dropWebView()
@@ -356,7 +376,10 @@ final class LibraryWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKU
         onClosed()
     }
 
-    @objc private func reload() { if webView == nil { enter() } else { webView?.reload() } }
+    @objc private func reload() {
+        guard let wv = webView else { enter(); return }
+        if leaveRecording("Neu laden", then: { wv.reload() }) { wv.reload() }
+    }
     @objc private func back() { webView?.goBack() }
     @objc private func forward() { webView?.goForward() }
     @objc private func zoomIn() { zoom(by: 1.1) }

@@ -1,9 +1,9 @@
 <script lang="ts">
   // Audio, tab "Aufnahmen" (docs/recordings.md): what was spoken into Monet, the newest first. On top what is still on its way.
   import { onMount, untrack } from "svelte";
-  import { viewing } from "../lib/state.svelte";
+  import { inMacApp, viewing } from "../lib/state.svelte";
   import { KINDS, audioTabs, dayLabel, keepAudioTab, onUploaded } from "../lib/files.svelte";
-  import { dropWaiting, flush, loadRecordings, moreRecordings, recorder, recordings } from "../lib/recorder.svelte";
+  import { canRecord, dropWaiting, flush, loadRecordings, moreRecordings, recorder, recordings } from "../lib/recorder.svelte";
   import { clock, count, num } from "../lib/format";
   import FileHead from "../components/FileHead.svelte";
   import Tabs from "../components/Tabs.svelte";
@@ -25,6 +25,9 @@
   $effect(() => { if (!end || !recordings.next || recordings.error) return; const o = new IntersectionObserver(x => { if (x[0].isIntersecting) moreRecordings(); }, { rootMargin: "800px" }); o.observe(end); return () => o.disconnect(); });
   const today = (ms: number) => new Date(ms).toDateString() === new Date().toDateString();
   const when = (ms: number) => today(ms) ? `Heute, ${clock(ms)}` : dayLabel(ms);
+  const invite = canRecord() ? "Sprich einen Gedanken ein oder nimm ein Gespräch auf. Dein Mac schreibt mit, und du findest jedes Wort wieder."
+    : inMacApp ? "Dieses Fenster kann noch nicht aufnehmen. Nimm im Browser auf, oder aktualisiere Monet auf diesem Mac."
+    : "Dieser Browser gibt Monet kein Mikrofon. In Chrome, Safari oder Firefox kannst du hier aufnehmen.";
   const sub = $derived(!recordings.loaded || !recordings.docs.length ? "" : recordings.q ? (recordings.next ? `Mehr als ${num(recordings.docs.length)} Treffer` : count(recordings.docs.length, "Treffer", "Treffer")) : recordings.next ? `Mehr als ${num(recordings.docs.length)} Aufnahmen` : count(recordings.docs.length, "Aufnahme", "Aufnahmen"));
 </script>
 <FileHead title={KINDS.audio.title} what="Aufnahmen" room={KINDS.audio.room} bind:q filter={!!recordings.docs.length || !!recordings.q} {sub}>
@@ -35,7 +38,7 @@
 {:else if !recordings.loaded}<Loading text="Die Aufnahmen kommen" />
 {:else if !recordings.docs.length && !waiting.length}
   {#if recordings.q}<Empty title="Keine Treffer" icon="suche" text={`Zu „${recordings.q}“ gibt es keine Aufnahme.`}><button type="button" class="secondary" onclick={() => (q = "")}>Suche löschen</button></Empty>
-  {:else}<Empty title="Noch keine Aufnahmen" icon="mikro" text={mine ? "Sprich einen Gedanken ein oder nimm ein Gespräch auf. Dein Mac schreibt mit, und du findest jedes Wort wieder." : undefined}><RecordButton quiet /></Empty>{/if}
+  {:else}<Empty title="Noch keine Aufnahmen" icon="mikro" text={mine ? invite : undefined}><RecordButton quiet /></Empty>{/if}
 {/if}
 <ul class="list">
   {#each waiting as r (r.id)}

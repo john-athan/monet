@@ -10,6 +10,10 @@ func runLibraryTests() {
     Check.equal(t("mailto:a@example.org"), .outside, "mail goes to the mail app")
     Check.equal(t("file:///etc/passwd"), .nowhere, "no local files")
     Check.equal(t("x-apple.systempreferences:"), .nowhere, "no other program is started")
+    func mic(_ s: String, _ h: String, _ p: Int) -> Bool { LibraryLink.isServer(scheme: s, host: h, port: p, base) }
+    Check.equal(mic("https", "monet.example.org", 0), true, "the library may ask for the microphone")
+    Check.equal(mic("https", "monet.example.org", 443), true, "also when its port is named")
+    Check.equal(mic("http", "monet.example.org", 0) || mic("https", "evil.test", 0) || mic("https", "monet.example.org", 8443) || mic("", "", 0) || mic("a b", "monet.example.org", 0), false, "nobody else may")
     Check.equal(LibraryLink.signedOut(URL(string: "https://monet.example.org/login")), true, "the login page means the session is over")
     Check.equal(LibraryLink.signedOut(base), false, "the library does not")
 

@@ -13,6 +13,7 @@
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSPhotoLibraryUsageDescription</key><string>Monet sichert die Originale deiner Fotos-Mediathek auf deinen eigenen Server. Der Zugriff wird erst gebraucht, wenn du „Fotos-Mediathek“ einschaltest.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Monet nimmt auf, was du sagst, wenn du bei Audio auf „Aufnehmen“ drückst. Die Aufnahme geht nur auf deinen eigenen Server.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>CFBundleDocumentTypes</key>
   <array>

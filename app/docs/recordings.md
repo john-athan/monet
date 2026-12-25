@@ -42,6 +42,12 @@ connection comes back, and every 30 seconds; only for the person who recorded it
 from sending what is still being spoken. Discarding can be undone for eight seconds. Signing out ends a recording and
 keeps it.
 
+**In the Mac app's window** the page has a microphone only because `mac/Info.plist` carries `NSMicrophoneUsageDescription`:
+without it WebKit takes `navigator.mediaDevices` away. The window grants the microphone to the library's own page and never
+the camera (`LibraryWindow.swift`); macOS asks the person once. A web view does not ask before it leaves a page, so the
+window does it itself while something is recorded. Where there is no microphone the page says so, and an older window
+offers "Im Browser aufnehmen": a plain http link, which the window hands to the browser because it is another origin.
+
 ## How it looks
 
 The record button is the sun of the style: Monet's dab of light, Ernst's ring, Magritte's apple (`Sun.svelte`), and it

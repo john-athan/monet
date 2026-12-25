@@ -5,6 +5,9 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Fixed
+- The library window of the Mac app can record audio. macOS asks once for the microphone, and closing the window during a recording asks first. Where a window or a browser has no microphone, the page now says so instead of showing no button.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

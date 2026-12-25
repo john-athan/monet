@@ -28,6 +28,14 @@ enum LibraryLink {
         return a.scheme?.lowercased() == b.scheme?.lowercased() && a.host?.lowercased() == b.host?.lowercased() && port(a) == port(b)
     }
 
+    /// Whether an origin as WebKit names it (port 0: the scheme's own) is the paired server.
+    static func isServer(scheme: String, host: String, port: Int, _ base: URL) -> Bool {
+        // compared part by part: URLComponents stops the program when a scheme is not one
+        func own(_ scheme: String?) -> Int { scheme?.lowercased() == "http" ? 80 : 443 }
+        return !host.isEmpty && scheme.lowercased() == base.scheme?.lowercased() && host.lowercased() == base.host?.lowercased()
+            && (port > 0 ? port : own(scheme)) == (base.port ?? own(base.scheme))
+    }
+
     /// The window shows the paired server and nothing else. Web and mail links go to their own apps; any other scheme
     /// is dropped, so a page cannot start programs.
     static func target(_ u: URL, base: URL) -> Target {
