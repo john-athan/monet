@@ -10,15 +10,11 @@ const LAND = join(import.meta.dir, "../vendor/geo/land.bin");
 
 test("a town across a cell corner gets one marker until zoom separates the photos", () => {
   const p = M.toPoints({ ids: [1, 2, 3, 4], lat: [.01, .01, -.01, -.01], lon: [-.01, .01, -.01, .01], color: Array(4).fill("#648892") });
-  const v = { cx: .5, cy: .5, z: 8 };
-  const check = (view: M.View, expected: number) => {
-    const result = M.cluster(p, view, 900, 600, 64, undefined, true);
-    expect(result.clusters).toHaveLength(expected);
-    expect(result.clusters.flatMap(c => M.members(c, result.next)).sort()).toEqual([0, 1, 2, 3]);
-  };
-  check(v, 1);
-  check({ ...v, cx: v.cx + 80 / M.worldSize(v.z) }, 1);
-  check({ ...v, z: 14 }, 4);
+  const levels = M.markLevels(p);
+  expect(levels[8]).toHaveLength(1);
+  expect(M.members(levels[8][0]).sort()).toEqual([0, 1, 2, 3]);
+  const wide = M.markLevels(M.toPoints({ ids: [1, 2, 3, 4], lat: [.05, .05, -.05, -.05], lon: [-.05, .05, -.05, .05], color: Array(4).fill("#648892") }));
+  expect(wide[8]).toHaveLength(1); expect(wide[M.MAX_Z]).toHaveLength(4);
 });
 
 describe("projection and views", () => {
@@ -176,33 +172,48 @@ describe("clustering", () => {
     let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
     return M.toPoints({ ids: Array.from({ length: n }, (_, i) => i + 1), lat: Array.from({ length: n }, () => around[0] + (r() - 0.5) * spread), lon: Array.from({ length: n }, () => around[1] + (r() - 0.5) * spread), color: Array.from({ length: n }, () => "#336699") });
   };
-  test("every photo in view lands in exactly one cluster; zooming in splits clusters", () => {
-    const p = mk(500, [35.9, 14.5], 0.2), view = { cx: M.wx(14.5), cy: M.wy(35.9), z: 8 };
-    const far = M.cluster(p, view, 1000, 700), near = M.cluster(p, { ...view, z: 13 }, 1000, 700);
-    expect(far.clusters.reduce((a, c) => a + c.n, 0)).toBe(500);
-    const ids = new Set<number>(); for (const c of far.clusters) for (const i of M.members(c, far.next)) ids.add(i);
-    expect(ids.size).toBe(500);
-    expect(far.clusters.length).toBeLessThan(near.clusters.length + 1);
-    expect(near.clusters.reduce((a, c) => a + c.n, 0)).toBeLessThanOrEqual(500);
+  const all = (n: number) => Array.from({ length: n }, (_, i) => i);
+  const sorted = (c: M.Cluster) => M.members(c).sort((a, b) => a - b);
+  test("every photo is in exactly one mark on every level; zooming in splits marks", () => {
+    const levels = M.markLevels(mk(500, [35.9, 14.5], 2));
+    expect(levels).toHaveLength(M.MAX_Z + 1);
+    for (const l of levels) {
+      expect(l.flatMap(c => M.members(c)).sort((a, b) => a - b)).toEqual(all(500));
+      for (const c of l) expect(M.members(c)).toHaveLength(c.n);
+    }
+    for (let z = 1; z <= M.MAX_Z; z++) expect(levels[z].length).toBeGreaterThanOrEqual(levels[z - 1].length);
+    expect(levels[M.MAX_Z].length).toBeGreaterThan(levels[4].length);
   });
-  test("grouping does not change when the view pans a little (the grid is anchored to the world)", () => {
-    const p = mk(300, [48.1, 11.6], 0.05), v = { cx: M.wx(11.6), cy: M.wy(48.1), z: 12 };
-    const key = (r: ReturnType<typeof M.cluster>) => r.clusters.map(c => M.members(c, r.next).sort((a, b) => a - b).join(",")).sort();
-    const a = key(M.cluster(p, v, 1000, 700)), b = key(M.cluster(p, { ...v, cx: v.cx + 28 / M.worldSize(12) * 3, cy: v.cy }, 1000, 700));
-    const shared = a.filter(x => b.includes(x)).length;
-    expect(shared).toBeGreaterThan(a.length * 0.9);
+  test("a zoom step only splits or joins whole marks; one that does neither is the same mark", () => {
+    const levels = M.markLevels(mk(800, [48.1, 11.6], 3));
+    for (let z = 1; z <= M.MAX_Z; z++) {
+      const above = new Map<number, M.Cluster>(); for (const c of levels[z - 1]) for (const i of M.members(c)) above.set(i, c);
+      for (const c of levels[z]) {
+        const parents = new Set(M.members(c).map(i => above.get(i)!));
+        expect(parents.size).toBe(1);
+        const [parent] = parents; if (parent.n === c.n) expect(parent).toBe(c);
+      }
+    }
   });
-  test("photos outside the view are left out", () => {
-    const p = M.toPoints({ ids: [1, 2], lat: [35.9, 48.1], lon: [14.5, 11.6], color: ["#fff", "#000"] });
-    expect(M.cluster(p, { cx: M.wx(14.5), cy: M.wy(35.9), z: 12 }, 800, 600).clusters.map(c => c.n)).toEqual([1]);
+  test("a mark that grows keeps the look of its biggest part", () => {
+    const levels = M.markLevels(mk(800, [48.1, 11.6], 3));
+    let grown = 0;
+    for (const c of levels[5]) if (c.kids.length) { grown++; const big = c.kids.reduce((a, b) => (b.n > a.n ? b : a)); expect(c.head).toBe(big.head); expect(c.picks.slice(0, big.picks.length)).toEqual(big.picks); }
+    expect(grown).toBeGreaterThan(0);
+    for (const l of levels) for (const c of l) { expect(c.picks).toHaveLength(Math.min(M.PICKS, c.n)); const m = sorted(c); for (const i of c.picks) expect(m).toContain(i); }
   });
-  test("50 000 photos cluster in well under a frame", () => {
-    const p = mk(50000, [48, 12], 8), view = { cx: M.wx(12), cy: M.wy(48), z: 5 };
-    M.cluster(p, view, 1440, 900);
-    const t = performance.now(); let r; for (let i = 0; i < 10; i++) r = M.cluster(p, view, 1440, 900);
-    const ms = (performance.now() - t) / 10;
-    console.log(`cluster 50k: ${ms.toFixed(2)} ms`);
-    expect(ms).toBeLessThan(16); expect(r!.clusters.reduce((a, c) => a + c.n, 0)).toBe(50000);
+  test("over a whole pinch the marks change only at whole zoom steps, and not back and forth on one", () => {
+    let held = NaN, changes = 0;
+    for (let z = 5; z <= 9.5; z += 0.03) { const l = M.markLevel(z, held); if (l !== held) changes++; held = l; }
+    expect(changes).toBe(5);
+    held = M.markLevel(7.01, 6); expect(held).toBe(6); held = M.markLevel(7.2, held); expect(held).toBe(7);
+    for (const z of [6.98, 7.03, 6.95, 7.01]) expect(M.markLevel(z, held)).toBe(7);
+    expect(M.markLevel(M.MAX_Z, 10)).toBe(M.MAX_Z); expect(M.markLevel(0.4)).toBe(0);
+  });
+  test("50 000 photos: all levels in a blink, once per library", () => {
+    const p = mk(50000, [48, 12], 8), t = performance.now(), levels = M.markLevels(p), ms = performance.now() - t;
+    console.log(`marks 50k: ${ms.toFixed(0)} ms`);
+    expect(ms).toBeLessThan(1000); expect(levels[5].reduce((a, c) => a + c.n, 0)).toBe(50000);
   });
   test("bouquets: up to 7 dabs, growing with sqrt(n), deterministic", () => {
     expect(M.bouquet(1, 5).length).toBe(1); expect(M.bouquet(3, 5).length).toBe(3); expect(M.bouquet(500, 5).length).toBe(7);

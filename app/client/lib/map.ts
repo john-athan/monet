@@ -123,9 +123,10 @@ export function eachDab(v: View, W: number, H: number, cellPx: number, salt: num
 }
 
 /* ---------- tiles of the painted ground ---------- */
-// Sea and land are anchored to the world, so they are painted once into square tiles and only moved and scaled while
-// the hand moves the map; the photos and names are drawn over them fresh each frame. Tiles are painted at half zoom
-// steps and shown scaled by at most 2^0.25 (19 %) until the next step; a sky gradient runs over bands of tiles.
+// Sea and land are anchored to the world, so they are painted once into square tiles. The tiles of one zoom lie on one
+// sheet, and the browser moves and scales the sheet while the hand moves the map; only the photos and names are drawn
+// fresh each frame. Tiles are painted at half zoom steps and shown scaled by at most 2^0.25 (19 %) once the hand rests;
+// a sky gradient runs over bands of tiles.
 export const TILE = 256;
 /** The zoom the tiles for this view are painted at. */
 export const tileZoom = (z: number) => Math.round(z * 2) / 2;
@@ -163,64 +164,78 @@ export function boundsOf(p: Points): { x0: number; y0: number; x1: number; y1: n
   return { x0, y0, x1, y1 };
 }
 
-export interface Cluster { n: number; /** mean position, world */ x: number; y: number; /** screen position */ sx: number; sy: number; head: number }
-/**
- * Groups the photos in view by a grid of `cell` px that is anchored to the world (so panning never regroups) and
- * returns the clusters; `next` is the linked list of members (head, then next[head], until -1).
- */
-export function cluster(p: Points, v: View, W: number, H: number, cell = 28, next?: Int32Array, join = false): { clusters: Cluster[]; next: Int32Array } {
-  const S = worldSize(v.z), nx = next && next.length >= p.n ? next : new Int32Array(p.n), k = S / cell;
-  const left = v.cx - W / 2 / S, top = v.cy - H / 2 / S;
-  // cells are world-anchored (floor(x * S / cell)), counted from the first one in view, so they sit in plain arrays
-  const gx0 = Math.floor(left * k) - 1, gy0 = Math.floor(top * k) - 1, gw = Math.ceil((W / S) * k) + 4, gh = Math.ceil((H / S) * k) + 4;
-  const head = new Int32Array(gw * gh).fill(-1), cnt = new Uint32Array(gw * gh), sx = new Float64Array(gw * gh), sy = new Float64Array(gw * gh);
-  for (let i = 0; i < p.n; i++) {
-    const x = p.x[i], y = p.y[i], gx = Math.floor(x * k) - gx0, gy = Math.floor(y * k) - gy0;
-    if (gx < 0 || gx >= gw || gy < 0 || gy >= gh) continue;
-    const c = gy * gw + gx;
-    nx[i] = head[c]; head[c] = i; cnt[c]++; sx[c] += x; sy[c] += y;
-  }
-  // A corner can split a single town into four overlapping marks. In the interactive
-  // map, join close neighbours across cell boundaries and preserve every member link.
-  if (join) {
-    for (let c = 0; c < head.length; c++) {
-      if (!cnt[c]) continue;
-      const x = sx[c] / cnt[c], y = sy[c] / cnt[c];
-      let best = -1, distance = Infinity;
-      for (const n of [c - gw - 1, c - gw, c - gw + 1, c - 1]) {
-        if (!cnt[n]) continue;
-        const d = Math.hypot(sx[n] / cnt[n] - x, sy[n] / cnt[n] - y) * S;
-        if (d >= distance || d >= Math.min(cell, bouquetRadius(cnt[c]) + bouquetRadius(cnt[n]) + 13)) continue;
-        best = n; distance = d;
-      }
-      if (best < 0) continue;
-      let tail = head[c];
-      while (nx[tail] >= 0) tail = nx[tail];
-      nx[tail] = head[best]; head[best] = head[c];
-      sx[best] += sx[c]; sy[best] += sy[c]; cnt[best] += cnt[c];
-      head[c] = -1; cnt[c] = 0;
-    }
-  }
-  const clusters: Cluster[] = [];
-  for (let c = 0; c < head.length; c++) {
-    if (head[c] < 0) continue;
-    const n = cnt[c], x = sx[c] / n, y = sy[c] / n;
-    clusters.push({ n, x, y, sx: (x - left) * S, sy: (y - top) * S, head: head[c] });
-  }
-  return { clusters, next: nx };
+/** A mark on the map: `n` photos at their mean position (world). `head` is the photo that gives it its look, `picks` are
+ *  the up to 7 photos that give it their colours. A mark is made of photos (`own`) or of finer marks (`kids`). */
+export interface Cluster { n: number; x: number; y: number; head: number; picks: number[]; own: number[]; kids: Cluster[] }
+export const MARK_CELL = 56, PICKS = 7;
+
+/** Joins marks into one. It keeps the look of the biggest, so a town does not change its colours when a village joins it. */
+function joined(kids: Cluster[]): Cluster {
+  if (kids.length === 1) return kids[0];
+  kids.sort((a, b) => b.n - a.n || a.head - b.head);
+  let n = 0, x = 0, y = 0; const picks: number[] = [];
+  for (const k of kids) { n += k.n; x += k.x * k.n; y += k.y * k.n; for (const i of k.picks) if (picks.length < PICKS) picks.push(i); }
+  return { n, x: x / n, y: y / n, head: kids[0].head, picks, own: [], kids };
 }
-export function members(c: Cluster, next: Int32Array): number[] { const out: number[] = []; for (let i = c.head; i >= 0; i = next[i]) out.push(i); return out; }
+/** One zoom level: the finer marks that share a cell of the world grid become one, and so do close neighbours across a
+ *  cell's edge (a corner would otherwise split a single town into four overlapping marks). */
+function coarser(fine: Cluster[], z: number): Cluster[] {
+  const S = worldSize(z), k = S / MARK_CELL, row = Math.ceil(k) + 2, cells = new Map<number, Cluster[]>();
+  for (const c of fine) { const g = Math.floor(c.y * k) * row + Math.floor(c.x * k), l = cells.get(g); if (l) l.push(c); else cells.set(g, [c]); }
+  const at = new Map<number, Cluster>();
+  for (const g of [...cells.keys()].sort((a, b) => a - b)) {
+    const c = joined(cells.get(g)!);
+    let best = -1, distance = Infinity;
+    for (const o of [g - row - 1, g - row, g - row + 1, g - 1]) {
+      const m = at.get(o); if (!m) continue;
+      const d = Math.hypot(m.x - c.x, m.y - c.y) * S;
+      if (d < distance && d < Math.min(MARK_CELL, bouquetRadius(m.n) + bouquetRadius(c.n) + 13)) { best = o; distance = d; }
+    }
+    if (best < 0) at.set(g, c); else at.set(best, joined([at.get(best)!, c]));
+  }
+  return [...at.values()];
+}
+/**
+ * The marks of every whole zoom level, the smaller ones first (the bigger are drawn over them). Each level is made from
+ * the next finer one, so zooming only ever splits or joins whole marks: a mark that does neither is the same object on
+ * both levels and keeps its place, size and colours. Built once per library, not per frame.
+ */
+export function markLevels(p: Points): Cluster[][] {
+  const levels: Cluster[][] = [], order = p.ids.map(id => hash(id, 1, 2, 3));
+  let marks: Cluster[] = [];
+  const cells = new Map<string, number[]>(), k = worldSize(MAX_Z) / MARK_CELL;
+  for (let i = 0; i < p.n; i++) { const g = `${Math.floor(p.x[i] * k)}/${Math.floor(p.y[i] * k)}`, l = cells.get(g); if (l) l.push(i); else cells.set(g, [i]); }
+  for (const own of cells.values()) {
+    own.sort((a, b) => order[a] - order[b]);   // a fair sample of the cell, the same one every time
+    let x = 0, y = 0; for (const i of own) { x += p.x[i]; y += p.y[i]; }
+    marks.push({ n: own.length, x: x / own.length, y: y / own.length, head: own[0], picks: own.slice(0, PICKS), own, kids: [] });
+  }
+  for (let z = MAX_Z; z >= 0; z--) { marks = coarser(marks, z); levels[z] = [...marks].sort((a, b) => a.n - b.n); }
+  return levels;
+}
+/** The level whose marks a zoom shows. It holds on to the level on screen a little past its ends, so a hand that rests
+ *  on a whole zoom step does not flip the marks back and forth. */
+export function markLevel(z: number, held = NaN): number {
+  if (z < MAX_Z && z > held - 0.15 && z < held + 1.15) return held;
+  return Math.max(0, Math.min(MAX_Z, Math.floor(z)));
+}
+/** The photos of a mark, as indices into the points. */
+export function members(c: Cluster): number[] {
+  const out: number[] = [], todo = [c];
+  for (let m = todo.pop(); m; m = todo.pop()) { for (const i of m.own) out.push(i); todo.push(...m.kids); }
+  return out;
+}
 
 /** The radius of a bouquet of n photos in px. */
 export const bouquetRadius = (n: number) => (n <= 1 ? 6 : Math.min(30, 8 + 3.4 * Math.sqrt(n)));
-/** Up to 7 dabs of a bouquet: offset from the centre, size, angle, colour index among the members. Deterministic by the first member's id. */
+/** Up to 7 dabs of a bouquet: offset from the centre, size, angle, which of the mark's picks colours it. Deterministic by the head's id. */
 export interface BouquetDab { dx: number; dy: number; w: number; h: number; rot: number; pick: number }
 export function bouquet(n: number, seed: number): BouquetDab[] {
-  const m = Math.min(7, n), R = bouquetRadius(n), out: BouquetDab[] = [];
+  const m = Math.min(PICKS, n), R = bouquetRadius(n), out: BouquetDab[] = [];
   if (n <= 1) return [{ dx: 0, dy: 0, w: 14, h: 8, rot: (rnd(seed, 1) - 0.5) * 0.4, pick: 0 }];
   for (let i = 0; i < m; i++) {
     const a = i * 2.39996 + rnd(seed, 2) * 6.28, d = i === 0 ? 0 : R * 0.62 * Math.sqrt((i + 0.4) / m) + rnd(seed, 10 + i) * 2;
-    out.push({ dx: Math.cos(a) * d, dy: Math.sin(a) * d * 0.8, w: 11 + Math.sqrt(n) * 0.5 + rnd(seed, 20 + i) * 4, h: 7 + rnd(seed, 30 + i) * 2, rot: (rnd(seed, 40 + i) - 0.5) * 0.7, pick: Math.floor((i * n) / m) });
+    out.push({ dx: Math.cos(a) * d, dy: Math.sin(a) * d * 0.8, w: 11 + Math.sqrt(n) * 0.5 + rnd(seed, 20 + i) * 4, h: 7 + rnd(seed, 30 + i) * 2, rot: (rnd(seed, 40 + i) - 0.5) * 0.7, pick: i });
   }
   return out;
 }
