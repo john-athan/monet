@@ -6,6 +6,7 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 ## [Unreleased]
 
 ### Added
+- Android 0.6: photos that are not backed up yet stand in the library too, in their place and with a cloud. A tap says what they wait for. They turn into the real photo once it is backed up.
 - The Mac app shows your library in a window of its own. Open Monet from the Dock, Spotlight or the menu bar panel, approve it once with your passkey in the browser, and it stays signed in. You no longer need a second Monet installed from the browser. Removing the Mac under Geräte signs the window out.
 - Android 0.5: "Öffnen mit" offers Monet for videos, sound, web pages, XML, YAML, SQL, source code and Excel files with macros. Videos and sound play right in the viewer, and a folder shows a frame of each video.
 - "Öffnen mit" on the Mac offers Monet for web pages, current Keynote files and RTF.
