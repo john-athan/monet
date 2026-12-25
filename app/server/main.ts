@@ -224,11 +224,12 @@ route("GET", "/healthz", () => J({ ok: true }));
 // Digital Asset Links: proves to Chrome that the Android app may show this origin as a Trusted Web Activity (full
 // screen, no address bar). The fingerprints are the app's signing certificates: the release key
 // (~/.config/monet-android/release.jks on the build Mac) and the debug key of that Mac, for emulator runs.
+// use_as_origin lets the app send messages to its own open page (photos that wait for their backup).
 const ANDROID_CERTS = [
   "4C:25:F5:0D:1C:46:6C:11:39:DC:A1:99:36:7A:14:BC:EB:18:08:9F:40:A9:EE:9A:62:2F:6D:9F:AD:CD:B2:8F",
   "5B:9D:DD:7C:1D:84:A0:A6:54:40:39:07:2F:D2:44:19:DF:76:17:9B:31:F0:15:20:35:B1:65:74:84:6F:57:DA",
 ];
-route("GET", "/.well-known/assetlinks.json", () => J([{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: "dev.kaleve.monet", sha256_cert_fingerprints: ANDROID_CERTS } }]));
+route("GET", "/.well-known/assetlinks.json", () => J([{ relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.use_as_origin"], target: { namespace: "android_app", package_name: "dev.kaleve.monet", sha256_cert_fingerprints: ANDROID_CERTS } }]));
 // accounts, passkeys, sessions, members and devices: the accounts module's routes (accounts.handle in dispatch)
 function babelfischOwner(c: Ctx) {
   const p = need(c.p);
