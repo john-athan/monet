@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
 ### Added
 - Choose which Macs and Android phones should keep a copy of the library, a file, an album or a folder. Check the last confirmed copy on each device.
 - Keep personal files and folders outside the household library. Back up changes as separate versions and restore a file, a folder or a complete copy without the server.
