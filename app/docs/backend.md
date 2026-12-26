@@ -23,7 +23,7 @@ One Bun process, one SQLite file (WAL), system tools for pixels. Bun built-ins a
 | `server/docsniff.ts` | which format a file is (magic bytes, zip directory, audio and EPUB, the text rule; the rest is `other`), zip entry reader, text decoding, streaming CSV, the sheet grid caps and cover SVG (pure) |
 | `server/epub.ts` | EPUB: container, OPF, spine, nav or NCX table of contents, author, cover, search text (pure, reads a `DocSource`) |
 | `server/activity.ts` | what a person did on a day: the triggers that log it, time in use, `GET /api/activity` for a program with an `activity` token (`docs/activity.md`) |
-| `server/docs.ts` | files: the row of an upload, the render queue (soffice from `MONET_SOFFICE`, vips, pdftotext, ffprobe, ffmpeg), pages on demand, sheets as NDJSON with an index, books and their entries, audio tags and covers, text, list, search, rename, soft delete, purge |
+| `server/docs.ts` | files: the row of an upload, the render queue (soffice from `MONET_SOFFICE` for documents and slides, `server/office/` for spreadsheets, vips, pdftotext, ffprobe, ffmpeg), pages on demand, sheets as NDJSON with an index, books and their entries, audio tags and covers, text, list, search, rename, soft delete, purge |
 | `server/folders.ts` | the Ablage: folder CRUD, `FolderOut`, move, `ensurePath` for uploads with `folder=` and `in=` |
 | `server/status.ts` | `/api/status`, `/api/pulse`, export list and acknowledgement |
 | `tools/upload-dir.ts`, `import-takeout.ts`, `upload-lib.ts` | CLIs that speak the upload protocol |

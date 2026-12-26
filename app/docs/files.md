@@ -113,16 +113,22 @@ The upload answers as soon as the original is stored and the row is in (`state =
 afterwards in its own queue, one file at a time and never at the same time as a photo ingest is waiting
 (it uses `ingest.enqueue`), so the photo pipeline keeps its pace. The startup sweep renders rows still `pending`.
 
-1. Office formats and text (everything but pdf, csv, tsv): `soffice --headless --norestore
+1. Documents, slides and text (everything but pdf and the sheets): `soffice --headless --norestore
    -env:UserInstallation=file://$MONET_DATA/lo --convert-to pdf --outdir <work dir> <sha>.<format>`, timeout 180 s.
    Sheets are not converted to PDF. A mail (up to 100 MB) is handed over as its head and its words, never as its HTML,
    which would make soffice fetch the pictures it names; `by` is the sender, the date is the day it was sent. Mails
    stored as `other` before Monet read them become `doc` in the startup sweep.
-2. Sheets (xlsx, xlsm, xls, ods, numbers): `soffice ... --convert-to 'csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1'`
-   writes one CSV per sheet ("Writing sheet <name> -> <path>" on stdout gives names and order). csv and tsv are parsed
+2. Sheets (xlsx, xlsm, xls, ods, numbers) are read by Monet itself (`server/office/`), in a process of its own
+   (`monet sheets-read <format> <file> <dir>`, timeout 180 s) that writes one CSV per sheet. Every cell is the text it
+   shows: the results of formulas as the file stores them (nothing is computed: a workbook written without results
+   shows those cells empty), numbers and dates in their format, German style. A Numbers sheet with several tables is
+   one tab per table ("Sheet, Table"). No charts. csv and tsv are parsed
    in Bun directly (delimiter: tab for tsv, else the most frequent of `,` `;` tab in the first line). At most 100 000
    rows and 200 columns per sheet are kept (`truncated` says when more were there); trailing empty rows and columns
    are dropped.
+
+   Bounds: a zip of at most 20 000 entries and 1 GiB inflated, every part is checked against the size its directory claims; an xls of
+   at most 64 MB; at most 256 MB of decoded Numbers data.
 3. `pages` from `vipsheader -f n-pages`, `width`/`height` of page 1 from `vipsheader` (sheets: w 4, h 3).
 4. Cover with `vipsthumbnail '<pdf>[page=0]' -s 480x` (sheets: the SVG grid).
 5. Text for search: `pdftotext -l 200 -enc UTF-8 <pdf> -` (sheets: the cells joined by spaces; text files: their
@@ -137,9 +143,10 @@ every 256th row as little-endian float64. A window is read from disk by seeking,
 so caps are 1 000 000 rows and 200 columns per sheet. Sheets made before this (`-s<i>.json`) are rendered again at
 start.
 
-soffice is `$MONET_SOFFICE` (default `soffice`). On the server that is a LibreOffice 26.8 unpacked for Monet alone
-under `/opt/monet-libreoffice` (deploy/setup.sh, pinned by sha256): the distribution's 24.2 reads no current Numbers
-file, and the laptop's desktop LibreOffice stays as it is.
+soffice is `$MONET_SOFFICE` (default `soffice`): the machine's LibreOffice, or the writer and impress packages
+deploy/setup.sh installs where there is none. When it cannot open a Pages or Keynote file, Monet shows the preview
+picture saved inside it as its one page and takes the words from the file itself; without a picture the file is
+`failed`.
 
 **Books** (EPUB): `META-INF/container.xml` names the OPF; its spine is the reading order, the table of contents
 comes from the EPUB 3 nav document or else the NCX. Stored as JSON in `doc.book`. `pages` = spine length; `by` =

@@ -23,6 +23,7 @@ import * as zoom from "./zoom";
 import * as together from "./together";
 import * as docvec from "./docvec";
 import * as doctext from "./doctext";
+import { sheetsToCsv } from "./office/sheets";
 import { moment, moments } from "./moments";
 import { faceCrop, editPerson, loadCentroids, releaseWeak, mergePeople, moveFace, people, storeFaces } from "./people";
 import { loadPlaces } from "./places";
@@ -530,6 +531,11 @@ export async function handle(req: Request, peer = "127.0.0.1"): Promise<Response
 /* ---------- start ---------- */
 if (import.meta.main) {
   const argv = process.argv.slice(2);
+  // `monet sheets-read <format> <file> <dir>`: started by server/docs.ts, one spreadsheet into CSV files
+  if (argv[0] === "sheets-read") {
+    console.log(JSON.stringify(await sheetsToCsv(argv[1], argv[2], argv[3])));
+    process.exit(0);
+  }
   // `monet ocr-worker`: started by server/ocr-queue.ts for one batch of photos (stdin), never by hand
   if (argv[0] === "ocr-worker") {
     const { ocrWorker } = await import("./ocr-worker");

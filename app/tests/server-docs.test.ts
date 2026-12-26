@@ -1,5 +1,6 @@
 // Files end to end (docs/files.md): a real server, real libvips and poppler, and soffice where it is installed. Uploads of a
 // CSV, text, PDFs and an office file, pages, sheets, search, folders, rename, delete and owner scoping.
+import { zipWrite } from "../tools/viewer-fixtures";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -382,7 +383,7 @@ async function purgeIn() {
     expect((await j(await srv.fetch(`/api/docs?q=${q("zweiter absatz")}`, { cookie }))).docs.map((x: any) => x.id)).toEqual([d.doc.id]);
     expect((await srv.fetch(`/media/doc/${d.doc.id}/p/1`, { cookie })).status).toBe(200);
 
-    // a workbook: soffice writes one CSV per sheet and the server reads them back
+    // a workbook soffice wrote, read by Monet itself
     writeFileSync(join(work, "Kasse.csv"), "Posten,Betrag\nMiete,\"1.200,50\"\nStrom,80\n");
     const toXlsx = Bun.spawn(["soffice", `-env:UserInstallation=${Bun.pathToFileURL(join(work, "profile")).href}`, "--headless", "--norestore", "--convert-to", "xlsx", "--outdir", work, join(work, "Kasse.csv")],
       { stdout: "pipe", stderr: "pipe", env: { ...process.env, HOME: process.env.HOME ?? work } });
@@ -406,5 +407,25 @@ async function purgeIn() {
       expect((await j(await srv.fetch(`/api/docs?q=${q(word)}`, { cookie }))).docs.map((x: any) => x.id)).toContain(d.id);
       expect((await srv.fetch(`/media/doc/${d.id}/c`, { cookie })).status).toBe(200);
     }
+  }, 300_000);
+});
+
+suite("spreadsheets and iWork without soffice", () => {
+  test("an ods becomes a sheet with its tabs, searchable, with a cover", async () => {
+    const r = await upDoc(new Uint8Array(await Bun.file(join(import.meta.dir, "fixtures", "kasse.ods")).arrayBuffer()), "Kasse.ods");
+    const d = await done(r.doc.id);
+    expect(d).toMatchObject({ state: "ok", kind: "sheet", sheets: [{ name: "Haushaltskasse" }, { name: "Liste", rows: 130, cols: 2 }] });
+    expect((await j(await srv.fetch(`/api/docs/${d.id}/sheet/0?from=1&n=1`, { cookie }))).rows[0][1]).toBe("Bäckerei");
+    expect((await j(await srv.fetch(`/api/docs?q=${q("tageskarte")}`, { cookie }))).docs.map((x: any) => x.id)).toContain(d.id);
+    expect((await srv.fetch(`/media/doc/${d.id}/c`, { cookie })).status).toBe(200);
+  }, T);
+  test("a Pages file soffice cannot open shows the preview picture saved in it; without one it fails as before", async () => {
+    const picture = await makeImage("preview.jpg", 120);
+    const ok = await upDoc(zipWrite([{ name: "Index/Document.iwa", data: "not iwa" }, { name: "preview.jpg", data: picture }]), "Brief.pages");
+    const d = await done(ok.doc.id);
+    expect(d).toMatchObject({ state: "ok", kind: "doc", pages: 1, w: 320, h: 240 });
+    for (const u of ["c", "p/1", "t/1"]) expect((await srv.fetch(`/media/doc/${d.id}/${u}`, { cookie })).status).toBe(200);
+    const bad = await upDoc(zipWrite([{ name: "Index/Document.iwa", data: "not iwa either" }]), "Leer.pages");
+    expect((await done(bad.doc.id)).state).toBe("failed");
   }, 300_000);
 });

@@ -11,6 +11,8 @@ import { fillNote } from "./noterow";
 import { afterTitle, isFragmented, PEAKS, peaksOf, SPEECH_MAX_MS, spokenTitle, untitled, writePlayable } from "./recording";
 import { HttpError, json, localDay, now, run, runText } from "./util";
 import { kindOf } from "../viewer/read/kind";
+import { iwaObjects, iwaText } from "./office/iwa";
+import { boundedZip, fileBytes as bytesOf } from "./office/sheets";
 import { addrText, mailText, readMail } from "../viewer/read/mail";
 import type { BookOut, DocDetail, DocKind, DocList, DocPatch, DocSummary, NotePeek, SheetRows, Transcript } from "../shared/types";
 
@@ -21,7 +23,7 @@ const CSV_READ_MAX = 512 << 20; // bytes of a CSV that are read; the rest is cut
 const MAIL_READ_MAX = 100 << 20; // a mail is read whole, and the server has little memory
 const SOFFICE = process.env.MONET_SOFFICE ?? "soffice";
 const SOFFICE_MS = 180_000;
-const SHEET_CSV_FILTER = "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1";
+const SHEET_MS = 180_000;
 
 /* ---------- paths ---------- */
 const derivedDir = (sha: string) => join(DATA, "d", sha.slice(0, 2));
@@ -392,9 +394,16 @@ async function renderPages(d: Row, work: string): Promise<Rendered> {
       src = join(work, `${d.sha256}.txt`);
       await Bun.write(src, "﻿" + text);
     } else symlinkSync(resolve(orig), src); // soffice needs the real extension
-    await soffice(["--convert-to", "pdf", "--outdir", work, src]);
     const out = join(work, `${d.sha256}.pdf`);
-    if (!existsSync(out)) throw new Error("soffice wrote no pdf");
+    try {
+      await soffice(["--convert-to", "pdf", "--outdir", work, src]);
+      if (!existsSync(out)) throw new Error("soffice wrote no pdf");
+    } catch (e) {
+      // Pages and Keynote change faster than soffice reads them
+      const shown = d.format === "pages" || d.format === "key" ? await renderPreview(d, work) : null;
+      if (!shown) throw e;
+      return shown;
+    }
     pdf = derived(d.sha256, ".pdf");
     place(out, pdf);
   }
@@ -407,6 +416,22 @@ async function renderPages(d: Row, work: string): Promise<Rendered> {
   }
   // the kind of a PDF is fixed after the first page is known: wider than tall is a presentation
   return { kind: d.format === "pdf" ? (w > h ? "slides" : "doc") : d.kind, pages, w, h, text: text == null ? null : text.slice(0, TEXT_CAP), sheets: null, by };
+}
+
+/** A Pages or Keynote file as the one picture and the words inside it (server/office/iwa.ts). null: it has no picture. */
+async function renderPreview(d: Row, work: string): Promise<Rendered | null> {
+  const zip = await boundedZip(await bytesOf(join(ORIGINALS, d.orig_path)));
+  const name = ["preview.jpg", "QuickLook/Thumbnail.jpg", "preview-web.jpg"].find(n => (zip.entries.get(n)?.size ?? Infinity) < 32 << 20);
+  const picture = name && await zip.bytes(name);
+  if (!picture) return null;
+  const file = join(work, "preview.jpg");
+  await Bun.write(file, picture);
+  await vipsWebp(file, derived(d.sha256, "-c.webp"), "480x>");
+  await vipsWebp(file, derived(d.sha256, "-p1.webp"), "1600x>");
+  await vipsWebp(file, derived(d.sha256, "-t1.webp"), "320x>");
+  let text: string | null = null;
+  try { text = iwaText(await iwaObjects(zip), TEXT_CAP) || null; } catch (e) { console.error(`text of doc ${d.id}:`, (e as Error).message); }
+  return { kind: d.kind, pages: 1, w: await vipsInt("width", derived(d.sha256, "-p1.webp")), h: await vipsInt("height", derived(d.sha256, "-p1.webp")), text, sheets: null };
 }
 
 /** The webp cover of a picture file (480 px wide) and its size; null when the picture cannot be read (the file is complete without a cover). */
@@ -562,21 +587,12 @@ async function renderSheet(d: Row, work: string): Promise<Rendered> {
   const sources: { name: string; path: string; delim: string | null }[] = [];
   if (d.format === "csv" || d.format === "tsv") sources.push({ name: "Tabelle 1", path: orig, delim: null });
   else {
-    const src = join(work, `${d.sha256}.${d.format}`), out = join(work, "csv");
+    // Monet reads spreadsheets itself, in a process of its own (server/office/sheets.ts)
+    const out = join(work, "csv");
     mkdirSync(out);
-    symlinkSync(resolve(orig), src);
-    const log = await soffice(["--convert-to", SHEET_CSV_FILTER, "--outdir", out, src]);
-    // "Writing sheet <name> -> <path>" per sheet, in the order of the workbook
-    let files = log.split(/\r?\n/).flatMap(l => {
-      const k = l.startsWith("Writing sheet ") ? l.lastIndexOf(" -> ") : -1;
-      return k >= 0 ? [{ name: l.slice("Writing sheet ".length, k), path: l.slice(k + 4).trim() }] : [];
-    });
-    if (!files.length) files = readdirSync(out).filter(f => f.endsWith(".csv")).sort().map(f => ({ name: f.replace(/\.csv$/, ""), path: join(out, f) }));
-    if (!files.length) throw new Error("soffice wrote no csv");
-    for (const f of files.slice(0, 100)) {
-      if (!existsSync(f.path)) throw new Error(`missing sheet file ${f.path}`);
-      sources.push({ name: f.name || "Tabelle", path: f.path, delim: "," });
-    }
+    const main = Bun.main.includes("$bunfs") ? [process.execPath] : [process.execPath, join(import.meta.dir, "main.ts")];
+    const files = JSON.parse(await runText([...main, "sheets-read", d.format, resolve(orig), out], SHEET_MS)) as { name: string; path: string }[];
+    for (const f of files) sources.push({ name: f.name || "Tabelle", path: f.path, delim: "," });
   }
   const outs: SheetOut[] = [], parts: string[] = [];
   let size = 0;
