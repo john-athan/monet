@@ -1,7 +1,7 @@
 # Third-party material
 
-This file records findings of the provenance gate that were looked into. Dependencies are pinned in `app/bun.lock`
-and `android/app/build.gradle.kts`.
+This file records findings of the provenance gate that were looked into. Dependencies are pinned in `app/bun.lock`; the
+Android app has none beside the Kotlin standard library, which comes with the compiler pinned in `android/tools/apk.pin`.
 
 ## Reviewed and cleared
 
