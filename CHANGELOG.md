@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
 ### Added
 - A feed that tells a program of yours what you did in Monet on a day: what was added, changed, opened and deleted, and for how long you used it. You make its token on the server with `monet-connect activity`; it reads nothing else. It warns when many photos were deleted at once, and again before they are erased.
 
