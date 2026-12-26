@@ -143,10 +143,11 @@ every 256th row as little-endian float64. A window is read from disk by seeking,
 so caps are 1 000 000 rows and 200 columns per sheet. Sheets made before this (`-s<i>.json`) are rendered again at
 start.
 
-soffice is `$MONET_SOFFICE` (default `soffice`): the machine's LibreOffice, or the writer and impress packages
-deploy/setup.sh installs where there is none. When it cannot open a Pages or Keynote file, Monet shows the preview
-picture saved inside it as its one page and takes the words from the file itself; without a picture the file is
-`failed`.
+soffice is `$MONET_SOFFICE` (default `soffice`). On the server that is a LibreOffice 26.8 unpacked for Monet alone
+under `/opt/monet-libreoffice` (deploy/setup.sh, pinned by sha256), the only LibreOffice Monet asks for: the
+distribution's 24.2 is behind on current iWork and Office files, and a desktop LibreOffice on the machine stays as it
+is. When it cannot open a Pages or Keynote file, Monet shows the preview picture saved inside it as its one page and
+takes the words from the file itself; without a picture the file is `failed`.
 
 **Books** (EPUB): `META-INF/container.xml` names the OPF; its spine is the reading order, the table of contents
 comes from the EPUB 3 nav document or else the NCX. Stored as JSON in `doc.book`. `pages` = spine length; `by` =
