@@ -140,10 +140,29 @@ export function moveFace(owner: number, faceId: number, personId: number | null)
 }
 
 /* ---------- read model ---------- */
-const MIN_UNNAMED = 2; // one stray face in the background is not a person worth asking about
+const MIN_UNNAMED = 2; // one stray face in the background is not a person worth asking about; copies of one picture count once
+/** The same picture saved again (resized, sent through a messenger) is a second file with the same face in the same place.
+ *  Both must agree: the box within SAME_BOX of the picture's sides, the vectors at least SAME_FACE alike. Not measured on
+ *  real copies yet; a copy that was cropped is missed, which only means it is still asked about. */
+const SAME_BOX = 0.03, SAME_FACE = 0.9;
+
+type Shot = { burst_id: number | null; x: number; y: number; w: number; h: number; vec: Uint8Array };
+/** One face per picture, the first in the order given: a stack (item.burst_id) is one picture, and so are its copies. */
+function distinct<T extends Shot>(list: T[]): T[] {
+  const kept: { r: T; v: Float32Array }[] = [], stacks = new Set<number>();
+  for (const r of list) {
+    if (r.burst_id != null && stacks.has(r.burst_id)) continue;
+    const v = blobVec(r.vec);
+    const near = (a: number, b: number) => Math.abs(a - b) <= SAME_BOX;
+    if (kept.some(k => near(k.r.x, r.x) && near(k.r.y, r.y) && near(k.r.w, r.w) && near(k.r.h, r.h) && dot(k.v, v) >= SAME_FACE)) continue;
+    if (r.burst_id != null) stacks.add(r.burst_id);
+    kept.push({ r, v });
+  }
+  return kept.map(k => k.r);
+}
 
 export function people(owner: number): PeopleOut {
-  const rows = db.query(`SELECT f.id, f.person_id, f.quality, f.w * f.h AS area, i.day, i.taken_at, pl.name AS place, p.name, p.cover_face_id
+  const rows = db.query(`SELECT f.id, f.person_id, f.quality, f.w * f.h AS area, f.x, f.y, f.w, f.h, CASE WHEN p.name IS NULL THEN f.vec END AS vec, i.burst_id, i.day, i.taken_at, pl.name AS place, p.name, p.cover_face_id
     FROM face f JOIN person p ON p.id = f.person_id JOIN item i ON i.id = f.item_id LEFT JOIN place pl ON pl.id = i.place_id
     WHERE p.owner_id = ? AND p.hidden = 0 AND i.deleted_at IS NULL`).all(owner) as any[];
   const by = new Map<number, any[]>();
@@ -155,12 +174,14 @@ export function people(owner: number): PeopleOut {
     if (name) {
       const cover = list.find(r => r.id === list[0].cover_face_id)?.id ?? best(list)[0].id;
       named.push({ id, name, count: list.length, face: cover });
-    } else if (list.length >= MIN_UNNAMED) {
+    } else {
+      const shots = distinct(best(list));
+      if (shots.length < MIN_UNNAMED) continue;
       const last = [...list].sort((a, b) => b.taken_at - a.taken_at)[0];
-      unnamed.push({ id, count: list.length, faces: best(list).slice(0, 6).map(r => r.id), last: { date: last.day, place: last.place } });
+      unnamed.push({ id, count: shots.length, faces: shots.slice(0, 6).map(r => r.id), last: { date: last.day, place: last.place } });
     }
   }
-  named.sort((a, b) => a.name.localeCompare(b.name, "de"));
+  named.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "de"));
   unnamed.sort((a, b) => b.count - a.count || a.id - b.id);
   const suggestions: PeopleOut["suggestions"] = [];
   for (const u of unnamed) {

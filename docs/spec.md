@@ -156,6 +156,7 @@ GET  /media/face/:faceId        (square crop with margin, 256 px, from the l thu
 GET  /api/series -> [{key, title, subtitle, items:[{id, year}]}]
 GET  /api/people -> {named:[{id,name,count,face}], unnamed:[{id,count,faces:[faceId x6],last:{date,place}}],
                      suggestions:[{named, unnamed, count}]}
+                    (named: most photos first, then by name; unnamed: groups on at least two pictures; a stack, or copies of one picture, count once)
 POST /api/people/:id {name?, hidden?} ; POST /api/people/merge {from, into} ; POST /api/faces/:id {personId|null}
 POST /api/search/parse {q} -> {chips:[{kind:'person'|'date'|'place'|'content'|'text', label, value}], rest}
 POST /api/search {chips, vec? base64, sort:'best'|'date'} -> {total, items:[ItemSummary], relaxed:{label,count}|null}
