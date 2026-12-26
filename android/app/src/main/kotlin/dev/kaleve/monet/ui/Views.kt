@@ -102,7 +102,7 @@ class Scope(val ctx: Context, val p: Palette, val style: Style) {
         breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
         hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
         // Between the lines only: a single line is as high as the font, as the screens were laid out.
-        setLineSpacing(ctx.sp(size * lineHeight) - paint.getFontMetricsInt(null), 1f)
+        setLineSpacing(textSize * lineHeight - paint.getFontMetricsInt(null), 1f)  // of the scaled size, not sp: large fonts scale unevenly
     }
 
     fun label(s: CharSequence, size: Float = 15f, color: Color = p.ink, weight: Int = 400, display: Boolean = false,
