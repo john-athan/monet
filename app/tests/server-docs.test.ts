@@ -441,4 +441,10 @@ suite("spreadsheets and iWork without soffice", () => {
     expect(d.state).toBe("ok");
     expect((await j(await srv.fetch(`/api/docs/${d.id}/sheet/0`, { cookie }))).rows[0]).toEqual(["40", "42"]);
   }, 300_000);
+  (haveSoffice ? test : test.skip)("an xls with formulas is handed to soffice: the text its formula makes, not the stored 0", async () => {
+    const r = await upDoc(new Uint8Array(await Bun.file(join(import.meta.dir, "fixtures", "kasse.xls")).arrayBuffer()), "Kasse.xls");
+    const d = await done(r.doc.id);
+    expect(d.state).toBe("ok");
+    expect((await j(await srv.fetch(`/api/docs/${d.id}/sheet/0?from=7&n=1`, { cookie }))).rows[0].slice(1, 4)).toEqual(["Text", "abcd", "1"]);
+  }, 300_000);
 });

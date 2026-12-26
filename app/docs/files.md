@@ -120,11 +120,12 @@ afterwards in its own queue, one file at a time and never at the same time as a 
    stored as `other` before Monet read them become `doc` in the startup sweep.
 2. Sheets (xlsx, xlsm, xls, ods, numbers) are read by Monet itself (`server/office/`), in a process of its own
    (`monet sheets-read <format> <file> <dir>`, timeout 180 s) that writes one CSV per sheet. Every cell is the text it
-   shows: the results of formulas as the file stores them, written as LibreOffice wrote them
+   shows: the results of formulas as xlsx, ods and Numbers files store them, written as LibreOffice wrote them
    into CSV (`server/office/shown.ts`): the number as stored, without the cell's currency sign or grouping; percentages,
    dates and times recognised from the format; in the language of the server (`LC_ALL`, `LC_CTYPE`, `LANG`: German with
    `de_`, else English). What Monet
-   does not compute or read goes to soffice instead (`--convert-to csv`): a formula saved without its result, an iWork
+   does not compute or read goes to soffice instead (`--convert-to csv`): a formula saved without its result (xlsx, ods), an xls with any formula (the stored result can be a wrong
+   one), an iWork
    '09 Numbers file, anything the reader fails on. A Numbers sheet with several tables is
    one tab per table ("Sheet, Table"). No charts. csv and tsv are parsed
    in Bun directly (delimiter: tab for tsv, else the most frequent of `,` `;` tab in the first line). At most 100 000

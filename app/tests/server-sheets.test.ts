@@ -1,5 +1,6 @@
 // server/office: the readers of ods, xls, numbers and xlsx that replace LibreOffice for spreadsheets, and what they
-// refuse. The kasse.* fixtures are an invented household workbook, written once by LibreOffice.
+// refuse. The kasse* fixtures are an invented household workbook, written once by LibreOffice; kasse-werte.xls is the
+// same without formulas.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,9 +25,9 @@ async function read(format: string, path: string) {
   return (await sheetsToCsv(format, path, out)).map(s => ({ name: s.name, rows: parseCsv(readFileSync(s.path, "utf8"), ",") }));
 }
 
-describe.each(["ods", "xls"])("the household workbook as %s", format => {
-  test("sheets in order, dates, money, quotes, line breaks, formula results", async () => {
-    const [kasse, liste] = await read(format, fixture(`kasse.${format}`));
+describe.each([["ods", "kasse.ods"], ["xls", "kasse-werte.xls"]])("the household workbook as %s", (format, file) => {
+  test("sheets in order, dates, money, quotes, line breaks, sums", async () => {
+    const [kasse, liste] = await read(format, fixture(file));
     expect([kasse.name, liste.name]).toEqual(["Haushaltskasse", "Liste"]);
     expect(kasse.rows[0]).toEqual(["Datum", "Posten", "Betrag", "Anteil", "Bezahlt"]);
     expect(kasse.rows[1][0]).toBe("10.03.2026"); // a German server (LANG above)
@@ -127,7 +128,7 @@ describe("broken and hostile files", () => {
       `<table:table-row table:number-rows-repeated="2000000000"><table:table-cell table:number-columns-repeated="2000000000"><text:p>x</text:p></table:table-cell></table:table-row>`)))))).rejects.toThrow();
   });
   test("cut and scrambled xls files throw or give what is left", () => {
-    const whole = new Uint8Array(readFileSync(fixture("kasse.xls")));
+    const whole = new Uint8Array(readFileSync(fixture("kasse-werte.xls")));
     for (const cut of [0, 100, 600, 5000]) expect(() => xlsTables(whole.subarray(0, cut))).toThrow();
     for (let seed = 1; seed < 200; seed++) {
       const b = whole.slice();
@@ -157,13 +158,16 @@ describe("cells are written as LibreOffice wrote them", () => {
   test("an xls on an English server", async () => {
     process.env.LANG = "en_US.UTF-8";
     try {
-      const [kasse] = await read("xls", fixture("kasse.xls"));
+      const [kasse] = await read("xls", fixture("kasse-werte.xls"));
       expect(kasse.rows[1].slice(0, 4)).toEqual(["03/10/2026", "Bäckerei", "24.95", "10%"]);
     } finally { process.env.LANG = "de_DE.UTF-8"; }
   });
 });
 
 describe("formulas saved without a result", () => {
+  test("xls: any formula, since the stored result may be a wrong one", async () => {
+    await expect(read("xls", fixture("kasse.xls"))).rejects.toThrow("may be wrong");
+  });
   test("ods: handed back, never an empty cell", async () => {
     const z = zipWrite([{ name: "content.xml", data: `<a><table:table table:name="t"><table:table-row><table:table-cell table:formula="of:=1+1"/></table:table-row></table:table></a>` }]);
     await expect(read("ods", put(z))).rejects.toThrow("without a result");

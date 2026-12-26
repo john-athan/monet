@@ -1,13 +1,15 @@
 // The old binary Excel workbook (BIFF8, and the little of BIFF5 that differs): a stream of records inside an OLE file.
-// Formulas carry their last result, which is what is shown.
+// A workbook with formulas is not read here: the result stored beside a formula can be wrong (some writers store 0 for
+// every one), so soffice has to compute it.
 import { openCfb } from "../../viewer/read/cfb";
 import { builtinFormat } from "../../viewer/read/numfmt";
 import { unreadable } from "../../viewer/read/util";
+import { NoResult } from "./ods";
 import { bool, byCode, german, number } from "./shown";
 import type { TableOut } from "./numbers";
 
 const BOF = 0x809, EOF = 0x0a, BOUNDSHEET = 0x85, SST = 0xfc, CONTINUE = 0x3c, FORMAT = 0x41e, XF = 0xe0, DATEMODE = 0x22, FILEPASS = 0x2f;
-const LABELSST = 0xfd, LABEL = 0x204, RSTRING = 0xd6, NUMBER = 0x203, RK = 0x27e, MULRK = 0xbd, FORMULA = 0x06, STRING = 0x207, BOOLERR = 0x205;
+const LABELSST = 0xfd, LABEL = 0x204, RSTRING = 0xd6, NUMBER = 0x203, RK = 0x27e, MULRK = 0xbd, FORMULA = 0x06, BOOLERR = 0x205;
 const MAX_CELLS = 4_000_000, MAX_STRINGS = 2_000_000;
 const ERRORS: Record<number, string> = { 0: "#NULL!", 7: "#DIV/0!", 15: "#WERT!", 23: "#BEZUG!", 29: "#NAME?", 36: "#ZAHL!", 42: "#NV" };
 const EN_ERRORS: Record<number, string> = { ...ERRORS, 15: "#VALUE!", 23: "#REF!", 36: "#NUM!", 42: "#N/A" };
@@ -91,7 +93,7 @@ export function xlsTables(file: Uint8Array): TableOut[] {
   const out: TableOut[] = [];
   for (const s of sheets.slice(0, 100)) {
     const grid = new Map<number, string[]>();
-    let rows = 0, cols = 0, pending: [number, number] | null = null, depth = 0;
+    let rows = 0, cols = 0, depth = 0;
     const set = (r: number, c: number, v: string) => {
       if (!v || c > 255) return;
       if (++cells > MAX_CELLS) throw unreadable();
@@ -108,7 +110,7 @@ export function xlsTables(file: Uint8Array): TableOut[] {
       if (r.id === BOF) { depth++; continue; } // a chart inside the sheet has records of its own
       if (r.id === EOF) { if (--depth <= 0) break; continue; }
       if (depth !== 1) continue;
-      if (r.id === STRING && pending && d.length >= 3) { set(pending[0], pending[1], text(d, 2, v.getUint16(0, true), biff8)); pending = null; continue; }
+      if (r.id === FORMULA) throw new NoResult("xls: a formula, whose stored result may be wrong");
       if (d.length < 6) continue;
       const y = v.getUint16(0, true), x = v.getUint16(2, true), xf = v.getUint16(4, true);
       if (r.id === LABELSST && d.length >= 10) set(y, x, strings[v.getUint32(6, true)] ?? "");
@@ -117,12 +119,6 @@ export function xlsTables(file: Uint8Array): TableOut[] {
       else if (r.id === RK && d.length >= 10) set(y, x, show(xf, rk(v.getInt32(6, true))));
       else if (r.id === MULRK) for (let k = 0, at = 4; at + 6 <= d.length - 2; k++, at += 6) set(y, x + k, show(v.getUint16(at, true), rk(v.getInt32(at + 2, true))));
       else if (r.id === BOOLERR && d.length >= 8) set(y, x, d[7] ? error(d[6]) : bool(d[6]));
-      else if (r.id === FORMULA && d.length >= 14) {
-        if (v.getUint16(12, true) !== 0xffff) set(y, x, show(xf, v.getFloat64(6, true)));
-        else if (d[6] === 0) pending = [y, x]; // the text follows in a STRING record
-        else if (d[6] === 1) set(y, x, bool(d[8]));
-        else if (d[6] === 2) set(y, x, error(d[8]));
-      }
     }
     out.push({ name: s.name, rows, cols, row: k => grid.get(k) ?? [] });
   }
