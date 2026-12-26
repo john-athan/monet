@@ -1,7 +1,9 @@
 package dev.kaleve.monet.viewer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -34,5 +36,12 @@ class AuswahlProviderTest {
         val secret = File(root.parentFile, "secret").apply { writeText("token") }
         Files.createSymbolicLink(File(root, "a/link").toPath(), secret.toPath())
         assertNull(AuswahlProvider.shared(root, listOf("auswahl", "a", "link")))
+    }
+
+    // the apk kit fills ${applicationId} only in overlay manifests: here it stayed as written, and no app could open the file
+    @Test fun `the manifest registers the authority that uriFor names`() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue("android:authorities=\"dev.kaleve.monet.auswahl\"" in manifest)
+        assertFalse("a placeholder in the manifest", "\${" in manifest)
     }
 }

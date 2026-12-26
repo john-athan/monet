@@ -225,7 +225,7 @@
         <!-- "In anderer App öffnen" for a selected text or an attachment: only the one file, only while it is asked for. -->
         <provider
             android:name=".viewer.AuswahlProvider"
-            android:authorities="${applicationId}.auswahl"
+            android:authorities="dev.kaleve.monet.auswahl"
             android:exported="false"
             android:grantUriPermissions="true" />
 
