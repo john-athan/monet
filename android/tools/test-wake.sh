@@ -24,8 +24,17 @@ wake() {
   echo "== $how, then a new photo"
   remove; sleep 1
   adb shell input keyevent KEYCODE_WAKEUP  # photos are taken with the screen on; asleep, Android holds jobs back
+  # A second "am crash" within two minutes, of this run or the one before, marks Monet as broken: Android then runs
+  # none of its jobs. A force stop clears that; opening Monet schedules them again, and leaving it lets it be ended.
+  adb shell "am force-stop $pkg; am start -W -n $pkg/.MainActivity >/dev/null; sleep 5; input keyevent KEYCODE_BACK"
+  sleep 3
   adb shell am "$how" "$pkg" >/dev/null
-  for _ in {1..5}; do sleep 1; [ -n "$(adb shell pidof "$pkg" || true)" ] || break; done
+  for _ in {1..5}; do
+    sleep 1
+    [ -n "$(adb shell pidof "$pkg" || true)" ] || break
+    # sometimes Android asks about a crash, and the process stays until that dialog is gone
+    adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
+  done
   [ -z "$(adb shell pidof "$pkg" || true)" ] || { echo "Monet is still running: leave the app and try again" >&2; exit 1; }
   before=$(backup_events)
   adb shell "echo $png | base64 -d > /sdcard/Pictures/$photo; content call --uri content://media --method scan_file --arg /sdcard/Pictures/$photo" >/dev/null
