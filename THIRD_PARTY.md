@@ -5,6 +5,18 @@ Android app has none beside the Kotlin standard library, which comes with the co
 
 ## Reviewed and cleared
 
+### `Screens.kt` and `WebApp.kt` in `android/` and three GPL-3.0 projects (reviewed 2026-12-26)
+
+The gate looks for two tokens of a line anywhere in a file. All three files were read; none has a line in common with
+Monet's.
+
+- `intArrayOf(0, 0x3B000000, 0xB8000000.toInt())`, the dark gradient over the painting on the pairing page, against
+  `FengQiuFQ/MapleSU` `UltraKernelShellcode.kt`, where `0x3b000000` is a mask for ARM load and store instructions, and
+  `xodiosx/XoDos-Ark` `ShellScreen.kt`, where it is the background colour of a terminal.
+- `pm.resolveService(Intent(CustomTabs.ACTION_SERVICE)...)`, which asks whether the default browser offers Custom Tabs,
+  against `ChinmayyK/Link-All` `LinkAllService.kt`, whose `resolveService` is that of `NsdManager`, the search for
+  devices in the network, and whose `ACTION_SERVICE_NOTIFICATION_DISMISSED` is the name of a broadcast.
+
 ### `mac/Sources/Viewer/ViewerImageSave.swift` and Anmol-Sharma21/Zivlet (reviewed 2026-12-22)
 
 The gate flagged the signature `static func run(url: URL, params p: Params, folder: URL? = nil, writable: Set<String> = systemWritableTypes) throws -> URL`
