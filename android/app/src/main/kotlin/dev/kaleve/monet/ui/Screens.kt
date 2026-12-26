@@ -93,6 +93,7 @@ fun Scope.recoveryScreen(forms: Forms, panel: ReplicaPanel): View = scrolling(co
 })
 
 private fun Scope.scrolling(content: View): ScrollView = ScrollView(ctx).apply {
+    defaultFocusHighlightEnabled = false
     id = R.id.scroll
     isFillViewport = false
     addView(content, MATCH, WRAP)

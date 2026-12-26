@@ -79,6 +79,7 @@ class MainActivity : Activity() {
 
         frame = Centered(this, dp(584))
         frame.isFocusableInTouchMode = true  // so a text field only gets the focus, and the keyboard, when tapped
+        frame.defaultFocusHighlightEnabled = false  // else the whole screen turns grey after any key
         frame.setOnApplyWindowInsetsListener { v, insets ->
             val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom)
