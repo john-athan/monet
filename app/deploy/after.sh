@@ -11,6 +11,8 @@ WRAP
 chmod 755 /usr/local/bin/monet-reset-passkeys
 # the accounts module's other commands (docs/accounts.md), same wrapper:
 #   monet-invite <name> [--admin] [--theme monet|ernst|magritte]   a new person and the link for their first passkey
+#   monet-connect <mac|android|activity> [label] [--account name]   a device token for a script, printed once
 #   monet-members                                                   who is here, their role, and open links
 sed "s/ reset-passkeys / invite /" /usr/local/bin/monet-reset-passkeys > /usr/local/bin/monet-invite && chmod 755 /usr/local/bin/monet-invite
 sed "s/ reset-passkeys / members /" /usr/local/bin/monet-reset-passkeys > /usr/local/bin/monet-members && chmod 755 /usr/local/bin/monet-members
+sed "s/ reset-passkeys / connect /" /usr/local/bin/monet-reset-passkeys > /usr/local/bin/monet-connect && chmod 755 /usr/local/bin/monet-connect

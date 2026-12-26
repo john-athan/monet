@@ -137,7 +137,7 @@ every 256th row as little-endian float64. A window is read from disk by seeking,
 so caps are 1 000 000 rows and 200 columns per sheet. Sheets made before this (`-s<i>.json`) are rendered again at
 start.
 
-soffice is `$MONET_SOFFICE` (default `soffice`). On kaleve-home that is a LibreOffice 26.8 unpacked for Monet alone
+soffice is `$MONET_SOFFICE` (default `soffice`). On the server that is a LibreOffice 26.8 unpacked for Monet alone
 under `/opt/monet-libreoffice` (deploy/setup.sh, pinned by sha256): the distribution's 24.2 reads no current Numbers
 file, and the laptop's desktop LibreOffice stays as it is.
 

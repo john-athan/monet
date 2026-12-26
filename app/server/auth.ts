@@ -8,12 +8,13 @@ import type { Theme } from "../shared/types";
 export type { Principal };
 export const ORIGIN = process.env.MONET_ORIGIN ?? "https://monet.kaleve.dev";
 
-/** The Mac may also export originals for its second copy; Android may not read anything back. */
-const DEVICES = { android: "upload,index", mac: "upload,index,export", babelfisch: "babelfisch" };
+/** The Mac may also export originals for its second copy; Android may not read anything back.
+ *  `activity` is for a program that asks what its owner did on a day, and sees nothing else (docs/activity.md). */
+const DEVICES = { android: "upload,index", mac: "upload,index,export", babelfisch: "babelfisch", activity: "activity" };
 
 export const accounts = createAccounts({
   db, table: "owner", app: "Monet", origin: ORIGIN, cookie: "__Host-monet", lang: "de",
-  setupToken: process.env.MONET_SETUP_TOKEN || null, devices: DEVICES, explicitDeviceKinds: ["babelfisch"],
+  setupToken: process.env.MONET_SETUP_TOKEN || null, devices: DEVICES, explicitDeviceKinds: ["babelfisch", "activity"],
   // the Mac app shows the library in a window of its own, once its owner approved it here with their passkey
   windows: { kinds: ["mac"], path: "/fenster" },
   // a new person brings their style along from the invite (web form or `monet invite <name> --theme ernst`)

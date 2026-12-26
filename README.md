@@ -100,5 +100,6 @@ MONET_ORIGIN=https://photos.example MONET_SETUP_TOKEN=<long random string> bun s
    `monet reset-passkeys <name>` on the server (`bun server/main.ts reset-passkeys <name>` from a checkout).
 
 The contract every part builds against is [`docs/spec.md`](docs/spec.md); accounts are in
-[`app/docs/accounts.md`](app/docs/accounts.md), the in-browser models in [`app/docs/ml.md`](app/docs/ml.md).
+[`app/docs/accounts.md`](app/docs/accounts.md), the in-browser models in [`app/docs/ml.md`](app/docs/ml.md),
+and the feed that tells a program of yours what you did on a day in [`app/docs/activity.md`](app/docs/activity.md).
 The only dependency is Svelte. Everything else is Bun, SQLite, libvips, ffmpeg and the browser.

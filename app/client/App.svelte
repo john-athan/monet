@@ -16,9 +16,10 @@
   import Toast from "./components/Toast.svelte";
   import PlayerBar from "./components/PlayerBar.svelte";
   import RecorderBar from "./components/RecorderBar.svelte";
-  import { haltRecording, installRecorder } from "./lib/recorder.svelte";
+  import { haltRecording, installRecorder, recorder } from "./lib/recorder.svelte";
   import { RECORDINGS } from "./lib/nav";
-  import { close as closePlayer } from "./lib/player.svelte";
+  import { installUsage } from "./lib/usage";
+  import { close as closePlayer, player } from "./lib/player.svelte";
   import Welcome from "./pages/Welcome.svelte";
   import Fotos from "./pages/Fotos.svelte";
   import Suche from "./pages/Suche.svelte";
@@ -143,6 +144,8 @@
       removeEventListener("monet-photos-changed", refresh);
     };
   });
+  // how long Monet is in front of someone, for their own day (docs/activity.md)
+  $effect(() => { if (app.loggedIn) return installUsage(() => player.playing || recorder.on || [...document.querySelectorAll("video")].some(v => !v.paused)); });
   // what a closed tab or a lost connection left behind goes into the library of the person it belongs to
   $effect(() => { if (app.loggedIn && house.me > 0) return untrack(installRecorder); });
   let dark = false;

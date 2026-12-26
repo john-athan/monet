@@ -248,6 +248,12 @@ export const MIGRATIONS: (string | { foreignKeysOff: string })[] = [
      pool TEXT NOT NULL, sha TEXT NOT NULL, PRIMARY KEY(owner_id,pool,sha)) STRICT, WITHOUT ROWID;
    INSERT OR IGNORE INTO private_block(owner_id,pool,sha)
      SELECT p.owner_id,p.pool,o.sha FROM replica_point p JOIN replica_object o ON o.digest=p.digest WHERE p.pool!='library';`,
+  // docs/activity.md: what a person did, how long Monet was in front of them, and the hashes of what was deleted for good
+  `CREATE TABLE activity (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE, at INTEGER NOT NULL,
+     what TEXT NOT NULL, kind TEXT NOT NULL, ref INTEGER NOT NULL, label TEXT, via TEXT) STRICT;
+   CREATE INDEX activity_day ON activity(owner_id, at);
+   CREATE TABLE usage (owner_id INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE, day TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (owner_id, day)) STRICT, WITHOUT ROWID;
+   CREATE TABLE gone (owner_id INTEGER NOT NULL REFERENCES owner(id) ON DELETE CASCADE, sha256 TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner_id, sha256)) STRICT, WITHOUT ROWID;`,
 ];
 
 const version = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;

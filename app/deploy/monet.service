@@ -1,4 +1,4 @@
-# Monet on kaleve-home, the laptop behind the Cloudflare tunnel. Under pressure Monet is the one that yields:
+# Monet on a small server behind a tunnel. Under pressure Monet is the one that yields:
 # capped memory, first in line for the OOM killer, low CPU and IO weight. It listens on localhost only; nginx
 # (deploy/nginx.sh) is the tunnel's target for monet.kaleve.dev.
 #

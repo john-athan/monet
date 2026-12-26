@@ -1,6 +1,6 @@
 // HTTP: routing, security headers, static client, media, models. Everything else lives in the modules this calls.
 // Run as `monet` (the server), or as `monet invite <name> [--admin] [--theme ernst]`, `monet reset-passkeys [name]`
-// and `monet members` (the accounts module's commands, docs/accounts.md: they print a link or a list and exit).
+// `monet members` and `monet connect <kind>` (the accounts module's commands, docs/accounts.md: they print a link or a list and exit).
 import { existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
 import { accounts, can, clientIp, ORIGIN, sameOrigin, type Principal } from "./auth";
@@ -29,6 +29,7 @@ import { loadPlaces } from "./places";
 import * as house from "./household";
 import * as search from "./search";
 import * as babelfisch from "./babelfisch";
+import { activity, addTime, installLog, logged, opened, pruneLog, record } from "./activity";
 import { check, evictParts, putChunk } from "./upload";
 import { kickOcr } from "./ocr-queue";
 import { decodeVec, fail, HttpError, J } from "./util";
@@ -244,7 +245,7 @@ route("POST", "/api/babelfisch/read", async c => J(await babelfisch.lookup(babel
 route("GET", "/api/babelfisch/preview/(item|doc)/(\\d+)/(\\d+)", c => babelfisch.preview(babelfischOwner(c), c.m[1], id(c.m[2]), Number(c.m[3])));
 
 /* ---------- upload ---------- */
-route("POST", "/api/upload/check", async c => J(check(into(c).owner, (await body(c.req, 4 << 20)).hashes)));
+route("POST", "/api/upload/check", async c => { const p = into(c); return J(check(p.owner, (await body(c.req, 4 << 20)).hashes, p.kind === "device")); });
 route("PUT", "/api/upload/([0-9a-fA-F]{64})", c => putChunk(c.req, into(c), c.m[1].toLowerCase()));
 route("POST", "/api/items/(\\d+)/sidecar", async c => {
   const p = scope(c.p, "upload"), item = id(c.m[1]);
@@ -263,7 +264,7 @@ route("GET", "/api/timeline", c => {
   return J(lib.timeline(lib_(c), { cursor: q.get("cursor"), from: q.get("from"), limit: Number(q.get("limit") ?? 24), favorite: q.get("favorite") === "1", album: q.get("album") ? Number(q.get("album")) : null, files: q.get("files") !== "0", kind: q.get("kind"), q: q.get("q") }));
 });
 route("GET", "/api/band", c => { const q = c.url.searchParams; return J(lib.band(lib_(c), { kind: q.get("kind"), q: q.get("q") })); });
-route("GET", "/api/items/(\\d+)", c => { const me = browser(c.p).owner, i = id(c.m[1]); const d = lib.detail(ownerOfItem(i), i); return d ? J({ ...d, notes: notesTo(`/foto/${i}`, me) }) : fail(404, "Das gibt es nicht (mehr)."); });
+route("GET", "/api/items/(\\d+)", c => { const me = browser(c.p).owner, i = id(c.m[1]); const d = lib.detail(ownerOfItem(i), i); if (d) opened(me, "item", i); return d ? J({ ...d, notes: notesTo(`/foto/${i}`, me) }) : fail(404, "Das gibt es nicht (mehr)."); });
 route("PATCH", "/api/items/(\\d+)", async c => { const p = browser(c.p); const b = await body(c.req); if ("favorite" in b) lib.setFavorite(p.owner, id(c.m[1]), !!b.favorite); return J({ ok: true }); });
 route("DELETE", "/api/items/(\\d+)", c => { lib.softDelete(browser(c.p).owner, id(c.m[1])); return J({ ok: true }); });
 route("POST", "/api/items/(\\d+)/unstack", c => { if (!stack.unstack(browser(c.p).owner, id(c.m[1]))) throw new HttpError(404, "Das Foto gibt es nicht."); return J({ ok: true }); });
@@ -291,7 +292,7 @@ route("DELETE", "/api/albums/(\\d+)/items", async c => { lib.albumItems(browser(
 
 /* ---------- files: documents, sheets, slides and the Ablage (docs/files.md) ---------- */
 route("GET", "/api/docs", c => { const q = c.url.searchParams; return J(docs.list(lib_(c), { kind: q.get("kind"), recorded: q.get("recorded") === "1", q: q.get("q"), cursor: q.get("cursor"), limit: q.has("limit") ? Number(q.get("limit")) : undefined })); });
-route("GET", "/api/docs/(\\d+)", c => { const me = browser(c.p).owner, i = id(c.m[1]); const d = docs.detail(i); return d ? J({ ...d, notes: notesTo(`/datei/${i}`, me) }) : fail(404, "Das gibt es nicht (mehr)."); });
+route("GET", "/api/docs/(\\d+)", c => { const me = browser(c.p).owner, i = id(c.m[1]); const d = docs.detail(i); if (d) opened(me, "doc", i); return d ? J({ ...d, notes: notesTo(`/datei/${i}`, me) }) : fail(404, "Das gibt es nicht (mehr)."); });
 route("PATCH", "/api/docs/(\\d+)", async c => {
   const p = browser(c.p), b = await body<DocPatch>(c.req);
   return J(docs.patch(p.owner, id(c.m[1]), b));
@@ -371,11 +372,15 @@ route("PATCH", "/api/folders/(\\d+)", async c => { const p = browser(c.p), b = a
 route("DELETE", "/api/folders/(\\d+)", c => { folders.deleteFolder(browser(c.p).owner, id(c.m[1])); return J({ ok: true }); });
 route("POST", "/api/move", async c => { const p = browser(c.p); folders.move(p.owner, await body(c.req, 4 << 20)); return J({ ok: true }); });
 
+/* ---------- what someone did on a day (docs/activity.md) ---------- */
+route("GET", "/api/activity", c => { const p = need(c.p); if (p.kind !== "browser") scope(p, "activity"); return J(activity(p.owner, c.url.searchParams.get("day"))); });
+route("POST", "/api/activity/time", async c => { const p = browser(c.p); addTime(p.owner, (await body(c.req)).ms); return J({ ok: true }); });
+
 /* ---------- people and search ---------- */
 route("GET", "/api/people", c => J(people(lib_(c))));
-route("POST", "/api/people/merge", async c => { const b = await body(c.req); mergePeople(browser(c.p).owner, Number(b.from), Number(b.into)); return J({ ok: true }); });
+route("POST", "/api/people/merge", async c => { const b = await body(c.req); mergePeople(browser(c.p).owner, Number(b.from), Number(b.into)); record(browser(c.p).owner, "merged", "person", Number(b.into), null); return J({ ok: true }); });
 route("POST", "/api/people/(\\d+)", async c => { editPerson(browser(c.p).owner, id(c.m[1]), await body(c.req)); return J({ ok: true }); });
-route("POST", "/api/faces/(\\d+)", async c => { const b = await body(c.req); moveFace(browser(c.p).owner, id(c.m[1]), b.personId == null ? null : Number(b.personId)); return J({ ok: true }); });
+route("POST", "/api/faces/(\\d+)", async c => { const b = await body(c.req); moveFace(browser(c.p).owner, id(c.m[1]), b.personId == null ? null : Number(b.personId)); record(browser(c.p).owner, "corrected", "face", id(c.m[1]), null); return J({ ok: true }); });
 // `everyone: true` searches the whole household; without it, the library being looked at
 const searchOwners = (c: Ctx, everyone: unknown) => everyone === true ? house.ownerIds() : [lib_(c)];
 route("POST", "/api/search/parse", async c => { const b = await body(c.req); return J(search.parse(searchOwners(c, b.everyone), b.q)); });
@@ -509,7 +514,9 @@ export async function handle(req: Request, peer = "127.0.0.1"): Promise<Response
       // Keep assistant devices out of the upload, backup and browser routes,
       // including any future route that checks only for a signed-in principal.
       if (p?.scopes.has("babelfisch") && !url.pathname.startsWith("/api/babelfisch/")) return secure(fail(403, "Das ist nicht erlaubt."));
-      return secure(await h({ req, url, p, m, ip }));
+      if (p?.scopes.has("activity") && !(url.pathname === "/api/activity" && method === "GET")) return secure(fail(403, "Das ist nicht erlaubt."));
+      const run = () => h({ req, url, p, m, ip });
+      return secure(await (p?.kind === "browser" && STATE_CHANGING.has(req.method) ? logged(p, run) : run()));
     }
     if (req.method === "GET" && !url.pathname.startsWith("/api/") && !url.pathname.startsWith("/media/") && !url.pathname.startsWith("/models/")) return secure(spa(req, url.pathname));
     return secure(fail(404, "Das gibt es nicht."));
@@ -534,7 +541,7 @@ if (import.meta.main) {
     const out = await accounts.cli(argv);
     if (out != null) { console.log(`\n${out}\n`); process.exit(0); }
   } catch (e) { console.error((e as Error).message); process.exit(2); }
-  together.installTogether();
+  together.installTogether(); installLog();
   const n = loadPlaces();
   const requeued = search.requeueOtherModels(); if (requeued) console.log(`${requeued} items analysed by an older image model: queued again for ${search.CLIP_MODEL}`);
   const freed = releaseWeak(); if (freed) console.log(`faces: ${freed} unsure faces taken out of groups without a name`);
@@ -554,8 +561,8 @@ if (import.meta.main) {
     .finally(() => docs.sweepDocs().then(k => k && console.log(`sweep: rendered ${k} pending files`)).catch(e => console.error("sweep docs:", e))
       .finally(() => together.sweepTogether().then(r => (r.dated || r.reindexed) && console.log(`together: dated ${r.dated} files, reindexed ${r.reindexed}, ${r.stacks} stacks`)).catch(e => console.error("sweep together:", e))));
   setInterval(() => void together.relinkAll().catch(e => console.error("relink:", e)), 6 * 3600_000).unref();
-  lib.purge(); versions.pruneVersions();
-  setInterval(() => { lib.purge(); versions.pruneVersions(); }, 6 * 3600_000).unref();
+  lib.purge(); versions.pruneVersions(); pruneLog();
+  setInterval(() => { lib.purge(); versions.pruneVersions(); pruneLog(); }, 6 * 3600_000).unref();
   zoom.evict(); setInterval(() => zoom.evict(), 6 * 3600_000).unref();
   const parts = () => { const k = evictParts(); if (k) console.log(`uploads: removed ${k} unfinished uploads untouched for a day`); };
   parts(); setInterval(parts, 6 * 3600_000).unref();

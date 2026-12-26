@@ -3,7 +3,7 @@
 set -euo pipefail
 # libvips makes thumbnails and reads HEIC and PDF, ffmpeg handles video, unzip and rsync are for GeoNames and the models,
 # poppler-utils gives the text of documents, LibreOffice turns documents, sheets and slides into PDF and CSV
-# (docs/files.md). kaleve-home is a laptop with the desktop LibreOffice: the nogui packages only where there is none.
+# (docs/files.md). A server may already have the desktop LibreOffice: the nogui packages only where there is none.
 need=""; for p in libvips-tools ffmpeg unzip rsync poppler-utils; do dpkg -s $p >/dev/null 2>&1 || need="$need $p"; done
 command -v soffice >/dev/null || need="$need libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui"
 [ -z "$need" ] || apt-get install -y -qq --no-install-recommends $need >/dev/null

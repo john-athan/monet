@@ -42,13 +42,15 @@ export function evictParts(at = Date.now()): number {
   return n;
 }
 
-export function check(owner: number, hashes: unknown) {
+export function check(owner: number, hashes: unknown, device = false) {
   const list = (Array.isArray(hashes) ? hashes : []).filter((h): h is string => typeof h === "string" && SHA.test(h)).slice(0, 2000);
   // soft-deleted items count as present: a photo deleted on purpose must not come back from the next sync; files likewise
   const have = new Set<string>();
   for (let i = 0; i < list.length; i += 500) {
     const part = list.slice(i, i + 500), marks = part.map(() => "?").join(",");
     for (const t of ["item", "doc"]) for (const r of db.query(`SELECT sha256 FROM ${t} WHERE owner_id = ? AND sha256 IN (${marks})`).all(owner, ...part) as { sha256: string }[]) have.add(r.sha256);
+    // erased for good after its days in the trash: a phone that still holds the file is told Monet has it, a person who picks it in the browser gets it back
+    if (device) for (const r of db.query(`SELECT sha256 FROM gone WHERE owner_id = ? AND sha256 IN (${marks})`).all(owner, ...part) as { sha256: string }[]) have.add(r.sha256);
   }
   return { missing: list.filter(h => !have.has(h)) };
 }

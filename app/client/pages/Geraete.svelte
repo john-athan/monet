@@ -44,7 +44,7 @@
   ].map(x => ({ ...x, pct: x.total ? Math.max(0, Math.min(100, Math.floor((x.done / x.total) * 1000) / 10)) : 0 })) : []);
   const dr = $derived($darkroomStatus);
   const drText = $derived(dr.state === "working" ? `Arbeitet: ${num(dr.pending)} ${dr.files ? (dr.pending === 1 ? "Datei wartet" : "Dateien warten") : dr.pending === 1 ? "Foto wartet" : "Fotos warten"}, ${num(dr.done)} fertig` : dr.state === "loading" ? "Lädt die Modelle" : dr.state === "paused" ? "Pausiert, solange die Seite im Hintergrund ist" : dr.state === "error" ? "Hat ein Problem, versucht es später wieder" : app.wide ? "Wartet auf neue Fotos" : "Läuft nur auf dem Computer, solange die Seite offen ist");
-  const roles = (d: DeviceOut) => [d.scopes.includes("upload") ? "lädt hoch" : "", d.scopes.includes("index") ? "analysiert" : "", d.kind === "mac" ? "zweite Kopie" : "", d.scopes.includes("babelfisch") ? "nur lesen" : ""].filter(Boolean);
+  const roles = (d: DeviceOut) => [d.scopes.includes("upload") ? "lädt hoch" : "", d.scopes.includes("index") ? "analysiert" : "", d.kind === "mac" ? "zweite Kopie" : "", d.scopes.includes("babelfisch") || d.scopes.includes("activity") ? "nur lesen" : ""].filter(Boolean);
   const seen = (d: DeviceOut) => d.lastSeenAt && now - d.lastSeenAt < 120_000 ? "gerade aktiv" : ago(d.lastSeenAt);
 
   // On Android the backup lives in the Monet app (it opens this page full screen); its backup screen is one tap away.
@@ -112,10 +112,10 @@
         <div class="list">
           {#each live as d (d.id)}
             <div class="dev">
-              <span class="ic"><Icon name={d.scopes.includes("babelfisch") ? "verbinden" : d.kind === "mac" ? "laptop" : "telefon"} size={20} /></span>
+              <span class="ic"><Icon name={d.scopes.includes("babelfisch") || d.scopes.includes("activity") ? "verbinden" : d.kind === "mac" ? "laptop" : "telefon"} size={20} /></span>
               <span class="tx">
                 <span class="nm"><b>{d.name}</b><span class="tnum m s">{seen(d)}</span></span>
-                <span class="d">{d.scopes.includes("babelfisch") ? "Babelfisch liest deine eigene Bibliothek." : d.uploads ? `${count(d.uploads, "Datei", "Dateien")} hochgeladen.` : "Hat noch nichts hochgeladen."}</span>
+                <span class="d">{d.scopes.includes("babelfisch") ? "Babelfisch liest deine eigene Bibliothek." : d.scopes.includes("activity") ? "Liest, was du an einem Tag in Monet gemacht hast." : d.uploads ? `${count(d.uploads, "Datei", "Dateien")} hochgeladen.` : "Hat noch nichts hochgeladen."}</span>
                 <span class="roles">{#each roles(d) as r}<span>{r}</span>{/each}</span>
               </span>
               {#if asking === `d${d.id}`}<button type="button" class="danger" onclick={() => remove("devices", d.id)}>Wirklich entfernen</button>{:else}<button type="button" class="quiet ic1" onclick={() => ask(`d${d.id}`)} aria-label="{d.name} entfernen" title="Entfernen"><Icon name="papierkorb" size={20} /></button>{/if}
