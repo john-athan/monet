@@ -1,7 +1,7 @@
 {
   "applicationId": "dev.kaleve.monet",
-  "versionName": "0.8",
-  "versionCode": 8,
+  "versionName": "0.9",
+  "versionCode": 9,
   "minSdk": 36,
   "targetSdk": 36,
   "compileSdk": "36",

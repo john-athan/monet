@@ -13,6 +13,7 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 - The Android app no longer uses any library beside the Kotlin standard library. It looks and backs up as before; the backup runs as jobs of the system itself.
 
 ### Fixed
+- Android 0.9: the app no longer closes on every start while "Nur beim Laden" is switched on, as 0.8 did.
 - Android 0.8: once a day the app asks Monet again whether everything it backed up is still there, and sends what is missing. Until now a photo counted as backed up forever, even when the server no longer had it.
 - A photo you deleted in Monet stays deleted after its 30 days in the trash, even while your phone still holds it.
 
