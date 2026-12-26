@@ -3,8 +3,6 @@ package dev.kaleve.monet.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.content.edit
-import androidx.core.net.toUri
 import java.io.File
 import java.util.UUID
 import org.json.JSONArray
@@ -19,14 +17,14 @@ class ReplicaPreferences(private val ctx: Context) {
     var enabled: Boolean
         get() = store.getBoolean("enabled",false)
         set(value) = synchronized(store) {
-            store.edit { putBoolean("enabled",value); putLong("revision",revision+1) }
+            store.edit().putBoolean("enabled",value).putLong("revision",revision+1).apply()
         }
     var budget: Int
         get() = store.getInt("budget",2)
-        set(value) { store.edit { putInt("budget",value) } }
+        set(value) { store.edit().putInt("budget",value).apply() }
     var report: String
         get() = store.getString("report","").orEmpty()
-        set(value) { store.edit { putString("report",value) } }
+        set(value) { store.edit().putString("report",value).apply() }
     var sources: List<PhoneSource>
         get() = JSONArray(store.getString("sources","[]")).objects().map {
             PhoneSource(it.getString("id"),it.getString("name"),it.getString("uri"),it.getBoolean("tree"))
@@ -36,7 +34,7 @@ class ReplicaPreferences(private val ctx: Context) {
             value.forEach {
                 a.put(JSONObject().put("id",it.id).put("name",it.name).put("uri",it.uri).put("tree",it.tree))
             }
-            store.edit { putString("sources",a.toString()); putLong("revision",revision+1) }
+            store.edit().putString("sources",a.toString()).putLong("revision",revision+1).apply()
         }
 
     fun add(uri: Uri, tree: Boolean, reviewed: String, expectedRevision: Long, server: String) {
@@ -51,7 +49,7 @@ class ReplicaPreferences(private val ctx: Context) {
 
     fun remove(source: PhoneSource) = synchronized(store) {
         sources = sources.filterNot { it.id == source.id }
-        try { ctx.contentResolver.releasePersistableUriPermission(source.uri.toUri(),Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        try { ctx.contentResolver.releasePersistableUriPermission(Uri.parse(source.uri),Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         catch (_: SecurityException) { /* already revoked */ }
     }
 

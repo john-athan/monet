@@ -5,7 +5,6 @@ import android.net.Uri
 import android.util.JsonWriter
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
-import androidx.core.net.toUri
 import dev.kaleve.monet.core.BrokenReplica
 import dev.kaleve.monet.core.PrivateReview
 import dev.kaleve.monet.core.PRIVATE_BLOCK
@@ -76,7 +75,7 @@ class ReplicaTrees(private val cr: ContentResolver) {
 
     fun publish(source: PhoneSource, client: ReplicaClient, index: File) {
         client.check()
-        val tree = source.uri.toUri()
+        val tree = Uri.parse(source.uri)
         val start = single(if (source.tree) root(tree) else tree)
         val buffer = ByteArray(PRIVATE_BLOCK)
         try {

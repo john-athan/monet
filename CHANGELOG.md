@@ -10,6 +10,7 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ### Changed
 - Monet reads spreadsheets itself (xlsx, xls, ods, Numbers). Numbers formulas show the results Numbers saved instead of errors.
+- The Android app no longer uses any library beside the Kotlin standard library. It looks and backs up as before; the backup runs as jobs of the system itself.
 
 ### Fixed
 - Android 0.8: once a day the app asks Monet again whether everything it backed up is still there, and sends what is missing. Until now a photo counted as backed up forever, even when the server no longer had it.

@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name">Monet</string>
     <string name="restore_shortcut">Wiederherstellen</string>
-    <string name="mark_desc">Zeichen von %1$s</string>
     <string name="channel_name">Sicherung</string>
     <string name="notif_title">Monet sichert Fotos</string>
     <string name="sichert_von">%1$d von %2$d</string>

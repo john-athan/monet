@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Bundle
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -16,9 +17,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.FileProvider
+import android.window.OnBackInvokedDispatcher
 import dev.kaleve.device.WebApp
 import dev.kaleve.monet.R
 import dev.kaleve.monet.data.Settings
@@ -33,7 +32,7 @@ import kotlin.concurrent.thread
  * every request to https://monet.viewer/ answered by [Router]. Nothing reaches the network and nothing is uploaded until
  * the page asks for the action. The task has its own affinity, so Back closes the viewer and returns to the sender.
  */
-class ViewerActivity : ComponentActivity() {
+class ViewerActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var files: FileAccess
     private lateinit var library: Library
@@ -41,11 +40,10 @@ class ViewerActivity : ComponentActivity() {
     private lateinit var editor: Editor
     private val webApp by lazy { WebApp(this) }
 
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) granted(tree) }
-
-    private val creator = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val uri = if (r.resultCode == Activity.RESULT_OK) r.data?.data else null
-        thread(name = "viewer-create") {
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val uri = data?.data.takeIf { resultCode == RESULT_OK }
+        if (requestCode == PICK) uri?.let(::granted)
+        else if (requestCode == CREATE) thread(name = "viewer-create") {
             val ok = editor.finishPending(uri)
             runOnUiThread { if (ok && !isDestroyed) web.evaluateJavascript("window.monetViewer && window.monetViewer.reload()", null) }
         }
@@ -58,7 +56,7 @@ class ViewerActivity : ComponentActivity() {
 
         override fun launchCreate(name: String, mime: String) {
             val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name)
-            runOnUiThread { try { creator.launch(i) } catch (_: Exception) { editor.finishPending(null) } }
+            runOnUiThread { try { startActivityForResult(i, CREATE) } catch (_: Exception) { editor.finishPending(null) } }
         }
     }
 
@@ -72,9 +70,7 @@ class ViewerActivity : ComponentActivity() {
         library = Library(this, uris, selection)
         router = Router(Bridge())
         editor = Editor(this, library, host)
-        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = askClose()
-        })
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { askClose() }
 
         // a debug build can be inspected (timings, console); a release build never
         WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
@@ -207,7 +203,11 @@ class ViewerActivity : ComponentActivity() {
         override fun widen(): Act {
             if (!library.row().canWiden) return Act.no(getString(R.string.viewer_widen_fehler))
             val start = library.pickerStart()
-            runOnUiThread { picker.launch(start) }
+            runOnUiThread {
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                start?.let { pick.putExtra(DocumentsContract.EXTRA_INITIAL_URI, it) }
+                try { startActivityForResult(pick, PICK) } catch (_: android.content.ActivityNotFoundException) {}
+            }
             return Act.ok("pending" to true)
         }
 
@@ -215,7 +215,7 @@ class ViewerActivity : ComponentActivity() {
             val item = library.row().items.getOrNull(i) ?: return Act.no(Router.MSG_UNREADABLE)
             val own = item.ref as? Uri ?: return Act.no(Router.MSG_UNREADABLE)
             // a temporary file of ours has no Uri another app could read
-            val uri = if (library.isSelection(own)) FileProvider.getUriForFile(this@ViewerActivity, "$packageName.auswahl", File(own.path!!)) else own
+            val uri = if (library.isSelection(own)) AuswahlProvider.uriFor(this@ViewerActivity, File(own.path!!)) else own
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, files.mimeOf(uri, item.name))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             view.clipData = ClipData.newRawUri("", uri)
@@ -241,6 +241,8 @@ class ViewerActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val PICK = 1
+        const val CREATE = 2
         val STYLES = setOf("monet", "ernst", "magritte")
         val REASONS = mapOf(200 to "OK", 206 to "Partial Content", 403 to "Forbidden", 404 to "Not Found", 500 to "Internal Server Error")
     }

@@ -1,7 +1,7 @@
 package dev.kaleve.monet.work
 
+import android.app.job.JobInfo
 import android.content.Context
-import androidx.work.*
 import dev.kaleve.device.ApiError
 import dev.kaleve.device.Unauthorized
 import dev.kaleve.monet.core.ReplicaDisk
@@ -11,26 +11,19 @@ import java.io.File
 import dev.kaleve.monet.data.*
 import java.text.DateFormat
 import java.util.Date
-import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import java.util.concurrent.CancellationException
 
-class ReplicaWorker(private val ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,params) {
-    override suspend fun doWork() = withContext(Dispatchers.IO) {
-        guard.withLock { transfer() }
-    }
-
-    private fun transfer(): Result {
+/** One round of private copies: send what was chosen on this phone, receive what was granted to it. */
+class ReplicaTask(private val ctx: Context, private val job: Run) {
+    /** True when it has to be tried again. */
+    fun run(): Boolean {
         val prefs = ReplicaPreferences(ctx)
         val revision = prefs.revision
-        if (!prefs.enabled) return Result.success()
+        if (!prefs.enabled) return false
         val settings = Settings(ctx)
-        val connection = settings.connection() ?: return Result.success()
-        fun stopped() = isStopped || !prefs.enabled || prefs.revision != revision || settings.generation != connection.generation
-        if (stopped()) return Result.success()
+        val connection = settings.connection() ?: return false
+        fun stopped() = job.stopped || !prefs.enabled || prefs.revision != revision || settings.generation != connection.generation
+        if (stopped()) return false
         val client = ReplicaClient(connection.api,::stopped)
         prefs.report = "Sicherung läuft …"
         return try {
@@ -55,14 +48,12 @@ class ReplicaWorker(private val ctx: Context, params: WorkerParameters) : Corout
             val time = DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date())
             prefs.report = if (selections.isEmpty() && sources.isEmpty()) "Wähle unter Geräte aus, was dieses Telefon sichern soll."
                 else "$time · ${sources.size} gesendet, ${selections.size} geprüft"
-            Result.success()
-        } catch (e: CancellationException) {
-            throw e
+            false
         } catch (_: Unauthorized) {
             BackupState.rejected(settings,connection)
-            Result.failure()
+            false
         } catch (e: Exception) {
-            if (stopped()) return Result.success()
+            if (stopped()) return false
             prefs.report = when (e) {
                 is ReplicaLimit -> {
                     val missing = android.text.format.Formatter.formatFileSize(ctx,e.shortfall)
@@ -78,37 +69,34 @@ class ReplicaWorker(private val ctx: Context, params: WorkerParameters) : Corout
                 }
                 else -> "Sicherung unvollständig. Der letzte Stand bleibt erhalten."
             }
-            if (e is ReplicaLimit || e is ReviewLimit || e is SecurityException || e is ApiError && e.status in 400..499) Result.failure()
-            else Result.retry()
+            !(e is ReplicaLimit || e is ReviewLimit || e is SecurityException || e is ApiError && e.status in 400..499)
         }
     }
 
     companion object {
-        private val guard = Mutex()
-        private const val PERIOD = "replica-periodic"
-        private const val ONCE = "replica-now"
-        private fun constraints(ctx: Context): Constraints {
+        private fun job(ctx: Context, id: Int): JobInfo.Builder {
             val s = Settings(ctx)
-            return Constraints.Builder().setRequiresCharging(s.chargingOnly)
-                .setRequiredNetworkType(if (s.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-                .setRequiresStorageNotLow(true).build()
+            return Jobs.builder(ctx, id).setRequiresCharging(s.chargingOnly)
+                .setRequiredNetworkType(if (s.wifiOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
+                .setRequiresStorageNotLow(true)
         }
-        fun schedule(ctx: Context, policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.UPDATE) {
-            val wm = WorkManager.getInstance(ctx)
+        /** [keep] leaves existing jobs alone, see Scheduler.start. */
+        fun schedule(ctx: Context, keep: Boolean = false) {
             if (!ReplicaPreferences(ctx).enabled) {
-                if (policy != ExistingPeriodicWorkPolicy.KEEP) {
-                    wm.cancelUniqueWork(PERIOD)
-                    wm.cancelUniqueWork(ONCE)
+                if (!keep) {
+                    Jobs.of(ctx).cancel(Jobs.REPLICA_PERIODIC)
+                    Jobs.of(ctx).cancel(Jobs.REPLICA_NOW)
+                    Run.cancel(Jobs.REPLICA_PERIODIC, Jobs.REPLICA_NOW)
                 }
                 return
             }
-            wm.enqueueUniquePeriodicWork(PERIOD,policy,PeriodicWorkRequestBuilder<ReplicaWorker>(6,TimeUnit.HOURS)
-                .setConstraints(constraints(ctx)).build())
+            Scheduler.every6Hours(ctx, job(ctx, Jobs.REPLICA_PERIODIC), keep)
         }
+        /** A run that is waiting or under way starts over. */
         fun now(ctx: Context) {
             if (!ReplicaPreferences(ctx).enabled) return
-            WorkManager.getInstance(ctx).enqueueUniqueWork(ONCE,ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<ReplicaWorker>().setConstraints(constraints(ctx)).build())
+            Run.cancel(Jobs.REPLICA_NOW)
+            Jobs.of(ctx).schedule(job(ctx, Jobs.REPLICA_NOW).setPersisted(true).build())
         }
     }
 }

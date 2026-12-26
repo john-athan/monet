@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the screen's scroll view, found again after a rebuild -->
+    <item name="scroll" type="id" />
+</resources>

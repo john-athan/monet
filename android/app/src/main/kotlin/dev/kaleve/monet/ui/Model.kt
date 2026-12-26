@@ -5,10 +5,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import dev.kaleve.device.*
 import dev.kaleve.monet.core.*
 import dev.kaleve.monet.data.*
@@ -16,16 +16,10 @@ import dev.kaleve.monet.work.BackupState
 import dev.kaleve.monet.work.Engine
 import dev.kaleve.monet.work.Scheduler
 import dev.kaleve.monet.R
-import android.os.SystemClock
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Calendar
+import java.util.concurrent.CancellationException
+import kotlin.properties.Delegates
 
 data class Status(
     val folders: List<Folder> = emptyList(),
@@ -40,38 +34,45 @@ enum class PairError { Code, Server, Network, Rate }
 class FreeRequest(val request: PendingIntent, val ids: List<Long>)
 class CheckedPhotos(val generation: Long, val review: PhoneReview, val expires: Long)
 
-/** Everything the screens read. Written on the main thread, computed on IO. */
-class Model(private val ctx: Context) {
+/** Everything the screens read. Written on the main thread, computed off it; [changed] follows every change. */
+class Model(private val ctx: Context, private val changed: () -> kotlin.Unit) {
+    private fun <T> state(initial: T) = Delegates.observable(initial) { _, old, new -> if (old != new) changed() }
+
     val settings = Settings(ctx)
     private var store = SqlHashStore(ctx)
+    private val main = Handler(Looper.getMainLooper())
 
-    var style by mutableStateOf(Styles.of(settings.style))
-    var paired by mutableStateOf(settings.connection() != null)
-    var hasAccess by mutableStateOf(Media.hasAccess(ctx))
+    var style by state(Styles.of(settings.style))
+    var paired by state(settings.connection() != null)
+    var hasAccess by state(Media.hasAccess(ctx))
     /** Only the photos the user picked (Android 14+). */
-    var partial by mutableStateOf(hasAccess && !Media.hasFullAccess(ctx))
+    var partial by state(hasAccess && !Media.hasFullAccess(ctx))
     /** Android no longer shows the permission dialog; only the app settings can grant access. */
-    var blocked by mutableStateOf(false)
-    var status by mutableStateOf(Status())
-    var folderRevision by mutableStateOf(0L)
+    var blocked by state(false)
+    var status by state(Status())
+    var folderRevision by state(0L)
         private set
-    var wifiOnly by mutableStateOf(settings.wifiOnly)
-    var chargingOnly by mutableStateOf(settings.chargingOnly)
-    var lastBackupAt by mutableStateOf(settings.lastBackupAt)
+    var wifiOnly by state(settings.wifiOnly)
+    var chargingOnly by state(settings.chargingOnly)
+    var lastBackupAt by state(settings.lastBackupAt)
     /** null while unknown */
-    var connected by mutableStateOf<Boolean?>(null)
-    var message by mutableStateOf<Int?>(null)
-    var freeing by mutableStateOf(false)
-    var review by mutableStateOf<CheckedPhotos?>(null)
+    var connected by state<Boolean?>(null)
+    var message by state<Int?>(null)
+    var freeing by state(false)
+    var review by state<CheckedPhotos?>(null)
         private set
-    var progress by mutableStateOf<Pair<Int,Int>?>(null)
+    var progress by state<Pair<Int,Int>?>(null)
         private set
-    private var cleanup: Job? = null
+    private var cleanup: Cleanup? = null
+    private var asked = 0
 
-    suspend fun pair(serverRaw: String, codeRaw: String, choices: Set<String>): PairError? {
-        val server = normalizeServer(serverRaw) ?: return PairError.Server
+    /** A running check of the photos; cancelled when the user leaves or changes what it is about. */
+    private class Cleanup { @Volatile var cancelled = false }
+
+    fun pair(serverRaw: String, codeRaw: String, choices: Set<String>, done: (PairError?) -> kotlin.Unit) {
+        val server = normalizeServer(serverRaw) ?: return done(PairError.Server)
         val generation = settings.generation
-        val err = withContext(Dispatchers.IO) {
+        Bg.load({
             try {
                 val token = Api(server).claim(normalizeCode(codeRaw))
                 check(settings.changePairing(generation, server, token, choices))
@@ -81,14 +82,16 @@ class Model(private val ctx: Context) {
             } catch (_: Exception) {
                 PairError.Network
             }
+        }) { err ->
+            if (err == null) {
+                store = SqlHashStore(ctx)
+                clearStatus()
+                BackupState.unauthorized.value = false
+                paired = true
+                Scheduler.configure(ctx); Scheduler.kick(ctx)
+            }
+            done(err)
         }
-        if (err != null) return err
-        store = SqlHashStore(ctx)
-        clearStatus()
-        BackupState.unauthorized.value = false
-        paired = true
-        Scheduler.configure(ctx); Scheduler.kick(ctx)
-        return null
     }
 
     private fun clearStatus() {
@@ -101,12 +104,13 @@ class Model(private val ctx: Context) {
         freeing = false
     }
 
-    suspend fun unpair() {
+    fun unpair() {
         val generation = settings.generation
         Scheduler.cancelAll(ctx)
-        withContext(Dispatchers.IO) { settings.changePairing(generation) }
-        clearStatus()
-        paired = false
+        Bg.load({ settings.changePairing(generation) }) {
+            clearStatus()
+            paired = false
+        }
     }
 
     fun setFolder(f: Folder, on: Boolean) {
@@ -119,30 +123,38 @@ class Model(private val ctx: Context) {
     fun setWifi(v: Boolean) { wifiOnly = v; settings.wifiOnly = v; Scheduler.configure(ctx) }
     fun setCharging(v: Boolean) { chargingOnly = v; settings.chargingOnly = v; Scheduler.configure(ctx) }
 
-    suspend fun checkServer() {
+    fun checkServer() {
         val connection = settings.connection() ?: return
-        var theme = ""
-        val result = withContext(Dispatchers.IO) {
-            try { theme = connection.api.status().optString("theme"); true }
-            catch (_: Unauthorized) { BackupState.rejected(settings,connection); false }
-            catch (_: Exception) { false }
-        }
-        settings.whileCurrent(connection.generation) {
-            connected = result
-            if (theme.isNotEmpty()) { settings.style = theme; style = Styles.of(theme) }
+        Bg.load({
+            var theme = ""
+            val result = try { theme = connection.api.status().optString("theme"); true }
+                catch (_: Unauthorized) { BackupState.rejected(settings,connection); false }
+                catch (_: Exception) { false }
+            result to theme
+        }) { (result, theme) ->
+            settings.whileCurrent(connection.generation) {
+                connected = result
+                if (theme.isNotEmpty()) { settings.style = theme; style = Styles.of(theme) }
+            }
         }
     }
 
-    suspend fun refresh() {
+    /** Only the latest of several asks lands. */
+    fun refresh(then: () -> kotlin.Unit = {}) {
+        val mine = ++asked
         val generation = settings.generation
         val revision = folderRevision
         hasAccess = Media.hasAccess(ctx)
         partial = hasAccess && !Media.hasFullAccess(ctx)
         if (Media.hasFullAccess(ctx)) blocked = false
         lastBackupAt = settings.lastBackupAt
-        if (!paired) return
-        val updated = withContext(Dispatchers.IO) { compute(store, generation) }
-        if (settings.generation == generation && revision == folderRevision) status = updated
+        if (!paired) return then()
+        val current = store
+        Bg.load({ compute(current, generation) }) { updated ->
+            if (mine != asked) return@load
+            if (settings.generation == generation && revision == folderRevision) status = updated
+            then()
+        }
     }
 
     private fun compute(store: SqlHashStore, generation: Long): Status {
@@ -172,97 +184,100 @@ class Model(private val ctx: Context) {
     }
 
     fun cancelReview() {
-        cleanup?.cancel()
+        cleanup?.cancelled = true
         cleanup = null
         progress = null
         review = null
     }
 
     /** Review first. On confirmation, run the checks again for exactly that selection. */
-    fun checkPhotos(scope: CoroutineScope, choice: CheckedPhotos? = null, includeSingle: Boolean = false,
+    fun checkPhotos(choice: CheckedPhotos? = null, includeSingle: Boolean = false,
                     open: ((FreeRequest) -> kotlin.Unit)? = null) {
         if (freeing || !paired || cleanup != null || review !== choice) return
         val current = store
+        val job = Cleanup()
+        cleanup = job
         review = null
         message = null
         progress = 0 to 0
-        cleanup = scope.launch {
-            try {
-                val connection = withContext(Dispatchers.IO) { settings.connection() } ?: throw IOException()
-                fun active() {
-                    ensureActive()
-                    if (settings.generation != connection.generation) throw CancellationException()
+        Bg.load({ runCatching { examine(job, current, choice, includeSingle) } }) { outcome ->
+            if (job.cancelled || cleanup !== job) return@load
+            cleanup = null
+            progress = null
+            outcome.onSuccess { result ->
+                when (result) {
+                    is CheckedPhotos -> review = result
+                    is FreeRequest -> if (paired) open?.invoke(result) else message = R.string.frei_erneut
+                    is Int -> message = result
                 }
-                active()
-                val engine = Engine(ctx.contentResolver,settings,current,connection.api)
-                fun server(ids: List<String>): PhotoReceipts {
-                    active()
-                    return connection.api.recoverable(ids)
-                }
-                fun hash(local: Local): String? {
-                    active()
-                    return try { engine.hash(local, requireOriginal=true, check=::active) }
-                    catch (_: IOException) { null }
-                    catch (_: SecurityException) { null }
-                    catch (_: UnsupportedOperationException) { null }
-                }
-                fun tick(i: Int, total: Int) {
-                    active()
-                    progress = i to total
-                }
-                if (choice == null) {
-                    val result = withContext(Dispatchers.IO) {
-                        val locals = Media.scan(ctx.contentResolver)
-                        val enabled = locals.distinctBy { it.bucketId }.filter { settings.folderOn(it.bucketId, it.bucket) }
-                            .map { it.bucketId }.toSet()
-                        val conf = confirmed(locals,current,enabled).take(MAX_DELETE)
-                        var left = MAX_BYTES
-                        val batch = conf.takeWhile { (file,_) ->
-                            val include = left == MAX_BYTES || file.size <= left
-                            left -= file.size
-                            include
-                        }
-                        tick(0,batch.size)
-                        reviewPhone(batch,::server,::hash) { tick(it,batch.size) }
-                    }
-                    active()
-                    if (result.files.isEmpty()) message = R.string.frei_nichts
-                    else review = CheckedPhotos(connection.generation,result,SystemClock.elapsedRealtime()+90_000)
-                } else {
-                    val req = withContext(Dispatchers.IO) {
-                        if (choice.generation != connection.generation || SystemClock.elapsedRealtime() >= choice.expires)
-                            return@withContext null
-                        val n = choice.review.selected(includeSingle).size
-                        tick(0,n)
-                        val selected = choice.review.confirm(includeSingle,::server,::hash) { tick(it,n) }
-                            ?: return@withContext null
-                        val live = Media.scan(ctx.contentResolver).associateBy { it.id }
-                        if (selected.any { live[it.id] != it || !settings.folderOn(it.bucketId,it.bucket) })
-                            return@withContext null
-                        active()
-                        val pi = MediaStore.createDeleteRequest(ctx.contentResolver, selected.map(Media::uriOf))
-                        FreeRequest(pi,selected.map { it.id })
-                    }
-                    active()
-                    if (req == null || !paired) message = R.string.frei_erneut
-                    else open?.invoke(req)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ApiError) {
-                message = if (e.status == 404) R.string.frei_alt else R.string.frei_offline
-            } catch (_: Exception) {
-                message = R.string.frei_offline
-            } finally {
-                if (cleanup == coroutineContext[Job]) {
-                    cleanup = null
-                    progress = null
-                }
+            }.onFailure { e ->
+                message = if (e is ApiError && e.status == 404) R.string.frei_alt else R.string.frei_offline
             }
         }
     }
 
-    suspend fun finishFree(ids: List<Long>) { withContext(Dispatchers.IO) { store.remove(ids) }; refresh() }
+    /** A [CheckedPhotos] to show, a [FreeRequest] to ask Android with, or the message to say. */
+    private fun examine(job: Cleanup, current: SqlHashStore, choice: CheckedPhotos?, includeSingle: Boolean): Any {
+        val connection = settings.connection() ?: throw IOException()
+        fun active() {
+            if (job.cancelled || settings.generation != connection.generation) throw CancellationException()
+        }
+        active()
+        val engine = Engine(ctx.contentResolver,settings,current,connection.api)
+        fun server(ids: List<String>): PhotoReceipts {
+            active()
+            return connection.api.recoverable(ids)
+        }
+        fun hash(local: Local): String? {
+            active()
+            return try { engine.hash(local, requireOriginal=true, check=::active) }
+            catch (e: CancellationException) { throw e }
+            catch (_: IOException) { null }
+            catch (_: SecurityException) { null }
+            catch (_: UnsupportedOperationException) { null }
+        }
+        fun tick(i: Int, total: Int) {
+            active()
+            main.post { if (!job.cancelled) progress = i to total }
+        }
+        if (choice == null) {
+            val locals = Media.scan(ctx.contentResolver)
+            val enabled = locals.distinctBy { it.bucketId }.filter { settings.folderOn(it.bucketId, it.bucket) }
+                .map { it.bucketId }.toSet()
+            val conf = confirmed(locals,current,enabled).take(MAX_DELETE)
+            var left = MAX_BYTES
+            val batch = conf.takeWhile { (file,_) ->
+                val include = left == MAX_BYTES || file.size <= left
+                left -= file.size
+                include
+            }
+            tick(0,batch.size)
+            val result = reviewPhone(batch,::server,::hash) { tick(it,batch.size) }
+            active()
+            return if (result.files.isEmpty()) R.string.frei_nichts
+                else CheckedPhotos(connection.generation,result,SystemClock.elapsedRealtime()+90_000)
+        }
+        if (choice.generation != connection.generation || SystemClock.elapsedRealtime() >= choice.expires)
+            return R.string.frei_erneut
+        val n = choice.review.selected(includeSingle).size
+        tick(0,n)
+        val selected = choice.review.confirm(includeSingle,::server,::hash) { tick(it,n) }
+            ?: return R.string.frei_erneut
+        val live = Media.scan(ctx.contentResolver).associateBy { it.id }
+        if (selected.any { live[it.id] != it || !settings.folderOn(it.bucketId,it.bucket) })
+            return R.string.frei_erneut
+        active()
+        val pi = MediaStore.createDeleteRequest(ctx.contentResolver, selected.map(Media::uriOf))
+        return FreeRequest(pi,selected.map { it.id })
+    }
+
+    fun expireReview(check: CheckedPhotos) {
+        if (review !== check) return
+        cancelReview()
+        message = R.string.frei_erneut
+    }
+
+    fun finishFree(ids: List<Long>) { val current = store; Bg.load({ current.remove(ids) }) { refresh() } }
 
     companion object {
         private const val MAX_DELETE = 1000

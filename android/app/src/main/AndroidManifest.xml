@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -14,6 +14,8 @@
     <!-- Long uploads run as a data sync foreground service (Android 14+). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- The jobs are scheduled again after a reboot (work/Jobs.kt). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Android 11+ hides other apps by default: BrowseActivity has to see the browsers that can host a Trusted Web
          Activity, or it finds none and falls back to an ordinary browser tab. -->
@@ -222,21 +224,32 @@
 
         <!-- "In anderer App öffnen" for a selected text or an attachment: only the one file, only while it is asked for. -->
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".viewer.AuswahlProvider"
             android:authorities="${applicationId}.auswahl"
             android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/auswahl_paths" />
-        </provider>
+            android:grantUriPermissions="true" />
 
-        <!-- The browser binds this to carry messages between the app and its open page (OpenPage). -->
+        <!-- The browser binds this, by this name, to carry messages between the app and its open page (OpenPage). -->
         <service
             android:name="androidx.browser.customtabs.PostMessageService"
             android:exported="true" />
 
+        <!-- Backup and private copies run as system jobs (work/Jobs.kt); the service keeps a long upload going. -->
         <service
-            android:name="androidx.work.impl.foreground.SystemForegroundService"
-            android:foregroundServiceType="dataSync"
-            tools:node="merge" />
+            android:name=".work.MonetJobs"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".work.BackupService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <receiver
+            android:name=".work.Restart"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

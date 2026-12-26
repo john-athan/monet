@@ -20,7 +20,7 @@ app/        Bun server + Svelte PWA (the peppermint pattern, see ~/sideprojects/
   deploy/   deploy.sh, nginx.sh, monet.service
   vendor/   vendored third-party files (onnxruntime-web dist), pinned with sha256 in vendor/README.md
 mac/        Swift menu bar agent (SwiftPM, Makefile, like ~/sideprojects/sesam)
-android/    Kotlin + Compose uploader (Gradle wrapper, like ~/sideprojects/nonius)
+android/    Kotlin uploader, framework views (Gradle wrapper, like ~/sideprojects/nonius)
 design/     the design canvas
 ```
 
@@ -29,8 +29,8 @@ library's style (`theme` in `/api/status`) from copies generated out of shared/s
 writes android/.../ui/Styles.kt, mac/Sources/Panel/Styles.swift and the marks as PNGs; tests/styles.test.ts fails
 while a copy is stale). Native code switches on a technique (underline, card, sun), never on a style's name.
 
-Rules for everyone: no new packages (app: only `svelte`; Swift: Apple frameworks only; Android: AndroidX and
-Kotlin stdlib only). Never commit, push or branch: the lead commits. No U+2012 to U+2015 dashes anywhere (a hook
+Rules for everyone: no new packages (app: only `svelte`; Swift: Apple frameworks only; Android: the Kotlin
+standard library only). Never commit, push or branch: the lead commits. No U+2012 to U+2015 dashes anywhere (a hook
 rejects them). German strings follow the design canvas wording exactly where a string exists there.
 
 ## Server runtime

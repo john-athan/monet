@@ -9,18 +9,18 @@ import android.os.BatteryManager
 import android.os.Bundle
 import android.util.Base64
 import android.util.Size
-import androidx.browser.customtabs.CustomTabsCallback
-import androidx.browser.customtabs.CustomTabsService
-import androidx.browser.customtabs.CustomTabsSession
+import dev.kaleve.device.TabCallback
+import dev.kaleve.device.TabSession
 import dev.kaleve.device.TokenVault
 import dev.kaleve.monet.core.*
 import dev.kaleve.monet.data.*
 import dev.kaleve.monet.work.BackupState
-import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The open library page, and what only the phone can tell it: which photos wait for their backup. The page shows them
@@ -28,55 +28,68 @@ import java.io.ByteArrayOutputStream
  * assetlinks.json names this app with use_as_origin. While the page is open the browser also holds on to our process,
  * so the ContentObserver of [MonetApp] sees a new photo at once.
  */
-object OpenPage : CustomTabsCallback() {
+object OpenPage : TabCallback() {
     /** The page shows the newest ones; behind them the backup screen has the count. */
     private const val MAX = 60
     private const val PREVIEW = 360
 
     private lateinit var app: Context
     private lateinit var origin: Uri
-    private var session: CustomTabsSession? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val changes = Channel<Unit>(Channel.CONFLATED)
-    private var feed: Job? = null
+    @Volatile private var session: TabSession? = null
 
-    fun opened(ctx: Context, page: Uri, s: CustomTabsSession) {
+    /** One thread tells the page, so messages keep their order. */
+    private val teller = Executors.newSingleThreadScheduledExecutor()
+    private val due = AtomicBoolean()
+    /** The versions this page has a preview of; null while no page listens. Touched on [teller] only. */
+    private var sent: HashSet<String>? = null
+    private var progress: AutoCloseable? = null
+
+    fun opened(ctx: Context, page: Uri, s: TabSession) {
         app = ctx.applicationContext; session = s
         origin = Uri.Builder().scheme(page.scheme).encodedAuthority(page.encodedAuthority).build()
     }
 
     /** Something on the phone is different: a photo, a finished upload. Cheap, and nothing happens without a page. */
-    fun changed() { changes.trySend(Unit) }
+    fun changed() {
+        // several changes close together are told once
+        if (due.compareAndSet(false, true)) teller.schedule({ due.set(false); tell() }, 400, TimeUnit.MILLISECONDS)
+    }
 
     override fun onNavigationEvent(event: Int, extras: Bundle?) {
-        if (event == NAVIGATION_FINISHED) session?.requestPostMessageChannel(origin, origin, Bundle())
+        if (event == NAVIGATION_FINISHED) session?.requestPostMessageChannel(origin, origin)
         if (event == TAB_SHOWN) changed()
     }
 
     /** Also after a reload: a new page knows nothing, so everything is told again. */
     override fun onMessageChannelReady(extras: Bundle?) {
-        feed?.cancel()
-        feed = scope.launch {
-            launch { BackupState.running.collect { changed() } }
-            val sent = HashSet<String>()
-            while (tell(sent)) { changes.receive(); delay(400) }
-            coroutineContext.cancelChildren()
+        teller.execute {
+            sent = HashSet()
+            if (progress == null) progress = BackupState.running.watch { changed() }
+            tell()
         }
     }
 
-    /** False once the page is gone. */
-    private suspend fun tell(sent: MutableSet<String>): Boolean {
-        val waiting = waiting()
-        val list = JSONObject().put("ids", JSONArray(waiting.map { it.id })).put("why", why())
-        if (!post(list)) return false
-        for (l in waiting) {
-            if (l.version in sent) continue
-            currentCoroutineContext().ensureActive()
-            val pic = preview(l) ?: continue  // still being written: the next change brings it
-            if (!post(pic)) return false
-            sent += l.version
+    private fun tell() {
+        val known = sent ?: return
+        try {
+            val waiting = waiting()
+            val list = JSONObject().put("ids", JSONArray(waiting.map { it.id })).put("why", why())
+            if (!post(list)) return gone()
+            for (l in waiting) {
+                if (l.version in known) continue
+                val pic = preview(l) ?: continue  // still being written: the next change brings it
+                if (!post(pic)) return gone()
+                known += l.version
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("Monet", "telling the open page failed", e)
         }
-        return true
+    }
+
+    private fun gone() {
+        sent = null
+        progress?.close()
+        progress = null
     }
 
     private fun waiting(): List<Local> {
@@ -102,6 +115,5 @@ object OpenPage : CustomTabsCallback() {
             .put("src", "data:image/webp;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
     } catch (_: Exception) { null }
 
-    private fun post(o: JSONObject): Boolean =
-        try { session?.postMessage(o.toString(), null) == CustomTabsService.RESULT_SUCCESS } catch (_: Exception) { false }
+    private fun post(o: JSONObject): Boolean = session?.postMessage(o.toString()) == TabSession.MESSAGE_SENT
 }

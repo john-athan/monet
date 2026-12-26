@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // The release key stays outside the repo (~/.config/monet-android). Its fingerprint is in the server's
@@ -12,8 +11,7 @@ val releaseKeys = File(System.getProperty("user.home"), ".config/monet-android/k
 
 android {
     namespace  = "dev.kaleve.monet"
-    // androidx.compose 1.13 needs API 37 minor 1; targetSdk stays where the app was tested
-    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "dev.kaleve.monet"
@@ -51,26 +49,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    buildFeatures { compose = true }
     sourceSets["main"].java.srcDir("src/main/kotlin")
     sourceSets["test"].java.srcDir("src/test/kotlin")
 }
 
+// The app uses the platform and Kotlin's standard library (which AGP adds itself), nothing else.
 dependencies {
-    val bom = platform("androidx.compose:compose-bom:2026.12.00")
-    implementation(bom)
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("androidx.work:work-runtime:2.12.0")
-    // Trusted Web Activity: the app shows the web app in Chrome's engine (BrowseActivity)
-    implementation("androidx.browser:browser:1.10.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-
-    // Everything under core/ is plain Kotlin: planner, resume, light, formats.
     testImplementation("junit:junit:4.13.2")
 }
 
