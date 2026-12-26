@@ -125,7 +125,7 @@ describe("face clustering", () => {
     expect(ppl.storeFaces(1, i, [null as any, face(0, 6)])).toBe(1);
   });
   test("people: unnamed groups need two faces; naming moves a person to the named list", () => {
-    const a = personOf(add(0, 4)); add(2, 4); add(300, 5); // one stray face elsewhere
+    const a = personOf(add(0, 4)); add(40, 4); add(300, 5); // one stray face elsewhere
     const out = ppl.people(1);
     expect(out.named).toEqual([]);
     expect(out.unnamed.every(u => u.count >= 2)).toBe(true);
@@ -135,10 +135,35 @@ describe("face clustering", () => {
     expect(after.named).toEqual([{ id: a, name: "Oma", count: 2, face: expect.any(Number) }]);
     expect(after.unnamed.some(u => u.id === a)).toBe(false);
   });
+  test("people: copies of one picture and the takes of one stack count once; a group of nothing else is not asked about", () => {
+    const of = (id: number) => ppl.people(1).unnamed.find(u => u.id === id);
+    const a = personOf(add(0, 17)); add(2, 17);          // the same face in the same place, in two files
+    expect(of(a)).toBeUndefined();
+    const moved = item({ at: ++n });                     // as alike, but elsewhere in the picture: another photo
+    ppl.storeFaces(1, moved, [{ ...face(1, 17), x: 0.6 }]);
+    expect(of(a)).toMatchObject({ count: 2 }); expect(of(a)!.faces).toHaveLength(2);
+
+    const i1 = add(0, 18), i2 = add(40, 18), b = personOf(i1);
+    expect(of(b)).toMatchObject({ count: 2 });
+    db.query("UPDATE item SET burst_id = ? WHERE id IN (?, ?)").run(i1, i1, i2);
+    expect(of(b)).toBeUndefined();
+  });
+  test("people: named people come with the most photos first, equal counts by name", () => {
+    const mk = (name: string, plane: number, k: number) => { const id = personOf(add(0, plane)); for (let j = 1; j < k; j++) add(j, plane); ppl.editPerson(1, id, { name }); return id; };
+    const ids = [mk("Anna", 19, 1), mk("Zoe", 20, 3), mk("Carla", 21, 1)];
+    expect(ppl.people(1).named.filter(p => ids.includes(p.id)).map(p => p.name)).toEqual(["Zoe", "Anna", "Carla"]);
+  });
   test("a suggestion appears for an unnamed group between 0.30 and 0.42 of a named person, not for a farther one", () => {
     const named = personOf(add(0, 6)); add(1, 6); ppl.editPerson(1, named, { name: "Opa" });
-    const close = personOf(add(70.5, 6)); add(71, 6);   // cos about 0.34 to the centroid of Opa
-    const far = personOf(add(0, 8)); add(1, 8);          // another plane: cos 0
+    // two different pictures, both 70.5 degrees from Opa and 38 from each other: cos about 0.35 to his centroid
+    const off = (phi: number) => {
+      const v = new Float32Array(128), a = 70.5 * Math.PI / 180, b = phi * Math.PI / 180, i = item({ at: ++n });
+      v[12] = Math.cos(a); v[13] = Math.sin(a) * Math.cos(b); v[120] = Math.sin(a) * Math.sin(b);
+      ppl.storeFaces(1, i, [{ ...face(0), vec: Buffer.from(v.buffer).toString("base64") }]);
+      return i;
+    };
+    const close = personOf(off(0)); expect(personOf(off(40))).toBe(close);
+    const far = personOf(add(0, 8)); add(40, 8);          // another plane: cos 0
     expect(close).not.toBe(named); expect(far).not.toBe(named);
     const s = ppl.people(1).suggestions;
     expect(s.find(g => g.unnamed === close)).toEqual({ named, unnamed: close, count: 2 });
