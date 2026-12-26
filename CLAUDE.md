@@ -24,6 +24,7 @@ checkout as it is, and a deploy from anything older overwrites newer work on the
 | `mac/` | `make test` | macOS, swiftc |
 | `android/` | `android/tools/validate.sh` | JDK 21, the Android SDK |
 | `android/` waking up | `android/tools/test-wake.sh`, by hand after changing `work/` or `MonetApp.kt` | a phone on adb with a paired Monet |
+| `android/` after a reboot | `android/tools/test-boot.sh`, by hand after changing `work/` or `MonetApp.kt` | an emulator with a paired Monet |
 
 Test photos are not in the repo. The end-to-end tests and `app/tools/dev-mock.ts` read the folder `MONET_TESTDATA`
 names and skip or stop with a message when it is unset.

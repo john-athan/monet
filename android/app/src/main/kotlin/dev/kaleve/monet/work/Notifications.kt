@@ -48,8 +48,15 @@ class BackupService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(Notifications.ID, Notifications.build(this, 0, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         instance = this
+        try {
+            startForeground(Notifications.ID, Notifications.build(this, 0, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (_: IllegalStateException) {
+            // Refused only here, after startForegroundService went through: a process woken by BOOT_COMPLETED may not
+            // start a dataSync service (Android 15+). Uncaught, this ends the app and Android stops running its jobs.
+            holding?.held = false
+            holding = null
+        }
         if (holding == null) end()
         return START_NOT_STICKY
     }
