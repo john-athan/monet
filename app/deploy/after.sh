@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Monet's helper commands, written by the template's install.sh before the restart. HOST_NAME comes from app.env.
 set -euo pipefail
+# the LibreOffice that was unpacked for Monet alone, until Monet read Numbers files itself (2026-12-26). Here and not
+# in setup.sh: the build and the unit that used it are replaced by now.
+rm -rf /opt/monet-libreoffice
 # recovery: monet-reset-passkeys [name] prints a one-time link (one hour) that replaces that person's passkeys. Runs as the service user, so the database stays its own.
 cat > /usr/local/bin/monet-reset-passkeys <<WRAP
 #!/usr/bin/env bash
