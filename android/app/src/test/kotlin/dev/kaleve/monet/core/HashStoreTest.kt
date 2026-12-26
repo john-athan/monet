@@ -68,6 +68,24 @@ class HashStoreTest {
         assertEquals(listOf(1L), c.map { it.first.id }); assertEquals("aa", c[0].second.sha256)
     }
 
+    @Test fun aPhotoTheServerLostIsPendingAgain() {
+        val s = MemoryHashStore()
+        s.put(Seen(1, 10, 5, "aa", true, 7, false)); s.put(Seen(2, 10, 5, "bb", true, 7, false)); s.put(Seen(3, 10, 5, "cc", true, 7, false))
+        val locals = listOf(local(1), local(2), local(3, bucket = 9))
+        val asked = mutableListOf<String>()
+        assertEquals(1, recheck(locals, setOf(1L), s) { asked += it; setOf("bb", "cc") })
+        assertEquals(listOf("aa", "bb"), asked)  // a folder that is off is not asked about
+        assertEquals(listOf(2L), pending(locals, setOf(1L), s).map { it.id })
+    }
+
+    @Test fun manyPhotosAreAskedAboutInParts() {
+        val s = MemoryHashStore()
+        val locals = (1L..2500L).map { s.put(Seen(it, 10, 5, "h$it", true, 7, false)); local(it) }
+        val sizes = mutableListOf<Int>()
+        assertEquals(0, recheck(locals, setOf(1L), s) { sizes += it.size; emptySet() })
+        assertEquals(listOf(1000, 1000, 500), sizes)
+    }
+
     @Test fun removeForgets() {
         val s = MemoryHashStore(); s.put(Seen(1, 10, 5, "aa", true, 1, false)); s.remove(listOf(1L))
         assertTrue(s.all().isEmpty())

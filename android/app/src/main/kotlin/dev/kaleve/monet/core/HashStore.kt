@@ -67,6 +67,21 @@ fun photoFolders(locals: List<Local>, saved: Map<Long, String>, enabled: (Long, 
 fun pending(locals: List<Local>, enabled: Set<Long>, store: HashStore): List<Local> =
     locals.filter { it.bucketId in enabled && store.get(it.id, it.size, it.modified)?.onServer != true }
 
+/** How often the server is asked again about what it once had. */
+const val RECHECK_MS = 20 * 3_600_000L
+
+/** "On the server" is what the server said once. It can lose a photo later, so ask again about everything in the
+ * enabled folders; what [missing] names is pending again. What the owner deleted there on purpose the server still
+ * calls present, so this brings nothing back that was meant to go. Returns how many rows are pending again. */
+fun recheck(locals: List<Local>, enabled: Set<Long>, store: HashStore, missing: (List<String>) -> Set<String>): Int {
+    var lost = 0
+    for (part in confirmed(locals, store, enabled).map { it.second }.chunked(1000)) {
+        val gone = missing(part.map { it.sha256 }.distinct())
+        for (s in part) if (s.sha256 in gone) { store.put(s.copy(onServer = false)); lost++ }
+    }
+    return lost
+}
+
 /** Rows whose current state the store has confirmed on the server: candidates for freeing space. */
 fun confirmed(locals: List<Local>, store: HashStore, enabled: Set<Long>): List<Pair<Local, Seen>> =
     locals.mapNotNull { l ->

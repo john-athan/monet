@@ -5,6 +5,13 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Added
+- A feed that tells a program of yours what you did in Monet on a day: what was added, changed, opened and deleted, and for how long you used it. You make its token on the server with `monet-connect activity`; it reads nothing else. It warns when many photos were deleted at once, and again before they are erased.
+
+### Fixed
+- Android 0.8: once a day the app asks Monet again whether everything it backed up is still there, and sends what is missing. Until now a photo counted as backed up forever, even when the server no longer had it.
+- A photo you deleted in Monet stays deleted after its 30 days in the trash, even while your phone still holds it.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

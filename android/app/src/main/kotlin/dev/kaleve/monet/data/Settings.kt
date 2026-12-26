@@ -39,6 +39,7 @@ class Settings(context: Context) {
             val editor = p.edit().apply {
                 p.all.keys.filter { it.startsWith("folder:") || it.startsWith("f") && it.drop(1).toLongOrNull() != null }.forEach { remove(it) }
                 remove("lastBackupAt")
+                remove("recheckedAt")
                 remove("style")
                 putLong("generation", expected + 1)
                 putBoolean("pairedAgain", p.contains("server"))
@@ -61,6 +62,11 @@ class Settings(context: Context) {
     var lastBackupAt: Long
         get() = p.getLong("lastBackupAt", 0)
         set(v) = p.edit().putLong("lastBackupAt", v).apply()
+
+    /** When the server was last asked again about everything it once had (core/recheck). */
+    var recheckedAt: Long
+        get() = p.getLong("recheckedAt", 0)
+        set(v) = p.edit().putLong("recheckedAt", v).apply()
 
     /** A folder nobody has switched yet follows [onByDefault]. */
     fun folderOn(bucketId: Long, bucketName: String): Boolean =

@@ -104,6 +104,12 @@ class Engine(
             while (rounds++ < 5) {
                 val locals = Media.scan(cr)
                 val enabled = locals.groupBy { it.bucketId }.filter { (id, l) -> settings.folderOn(id, l.first().bucket) }.keys
+                val asked = System.currentTimeMillis()
+                // a clock set back must not switch the check off
+                if (rounds == 1 && asked - settings.recheckedAt !in 0 until RECHECK_MS) {
+                    recheck(locals, enabled, store) { if (stopped()) throw IOException("stopped"); api.check(it) }
+                    settings.recheckedAt = asked
+                }
                 val todo = pending(locals, enabled, store).filter { it.id !in refused }
                 if (todo.isEmpty()) break
                 var done = 0
