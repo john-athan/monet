@@ -428,4 +428,17 @@ suite("spreadsheets and iWork without soffice", () => {
     const bad = await upDoc(zipWrite([{ name: "Index/Document.iwa", data: "not iwa either" }]), "Leer.pages");
     expect((await done(bad.doc.id)).state).toBe("failed");
   }, 300_000);
+  (haveSoffice ? test : test.skip)("a workbook whose formulas have no results is handed to soffice, which computes them", async () => {
+    const z = zipWrite([
+      { name: "[Content_Types].xml", data: `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>` },
+      { name: "_rels/.rels", data: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+      { name: "xl/workbook.xml", data: `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Summe" sheetId="1" r:id="r1"/></sheets></workbook>` },
+      { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>` },
+      { name: "xl/worksheets/sheet1.xml", data: `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>40</v></c><c r="B1"><f>A1+2</f></c></row></sheetData></worksheet>` },
+    ]);
+    const r = await upDoc(z, "Summe.xlsx");
+    const d = await done(r.doc.id);
+    expect(d.state).toBe("ok");
+    expect((await j(await srv.fetch(`/api/docs/${d.id}/sheet/0`, { cookie }))).rows[0]).toEqual(["40", "42"]);
+  }, 300_000);
 });

@@ -24,6 +24,7 @@ const MAIL_READ_MAX = 100 << 20; // a mail is read whole, and the server has lit
 const SOFFICE = process.env.MONET_SOFFICE ?? "soffice";
 const SOFFICE_MS = 180_000;
 const SHEET_MS = 180_000;
+const SHEET_CSV_FILTER = "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1";
 
 /* ---------- paths ---------- */
 const derivedDir = (sha: string) => join(DATA, "d", sha.slice(0, 2));
@@ -581,17 +582,37 @@ async function csvToSheet(path: string, out: SheetOut, delim: string | null, for
   reader?.end();
 }
 
+/** One CSV per sheet by LibreOffice: "Writing sheet <name> -> <path>" on stdout, in the order of the workbook. */
+async function sofficeSheets(d: Row, orig: string, work: string): Promise<{ name: string; path: string }[]> {
+  const src = join(work, `${d.sha256}.${d.format}`), out = join(work, "lo-csv");
+  mkdirSync(out);
+  symlinkSync(resolve(orig), src);
+  const log = await soffice(["--convert-to", SHEET_CSV_FILTER, "--outdir", out, src]);
+  let files = log.split(/\r?\n/).flatMap(l => {
+    const k = l.startsWith("Writing sheet ") ? l.lastIndexOf(" -> ") : -1;
+    return k >= 0 ? [{ name: l.slice("Writing sheet ".length, k), path: l.slice(k + 4).trim() }] : [];
+  });
+  if (!files.length) files = readdirSync(out).filter(f => f.endsWith(".csv")).sort().map(f => ({ name: f.replace(/\.csv$/, ""), path: join(out, f) }));
+  if (!files.length || files.some(f => !existsSync(f.path))) throw new Error("soffice wrote no csv");
+  return files.slice(0, 100);
+}
+
 async function renderSheet(d: Row, work: string): Promise<Rendered> {
   mkdirSync(derivedDir(d.sha256), { recursive: true });
   const orig = join(ORIGINALS, d.orig_path);
   const sources: { name: string; path: string; delim: string | null }[] = [];
   if (d.format === "csv" || d.format === "tsv") sources.push({ name: "Tabelle 1", path: orig, delim: null });
   else {
-    // Monet reads spreadsheets itself, in a process of its own (server/office/sheets.ts)
+    // Monet reads spreadsheets itself, in a process of its own (server/office/sheets.ts); what it cannot, soffice does
     const out = join(work, "csv");
     mkdirSync(out);
     const main = Bun.main.includes("$bunfs") ? [process.execPath] : [process.execPath, join(import.meta.dir, "main.ts")];
-    const files = JSON.parse(await runText([...main, "sheets-read", d.format, resolve(orig), out], SHEET_MS)) as { name: string; path: string }[];
+    let files: { name: string; path: string }[];
+    try { files = JSON.parse(await runText([...main, "sheets-read", d.format, resolve(orig), out], SHEET_MS)); }
+    catch (e) {
+      console.error(`sheets of doc ${d.id}, handed to soffice:`, (e as Error).message);
+      files = await sofficeSheets(d, orig, work);
+    }
     for (const f of files) sources.push({ name: f.name || "Tabelle", path: f.path, delim: "," });
   }
   const outs: SheetOut[] = [], parts: string[] = [];

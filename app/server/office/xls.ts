@@ -1,14 +1,16 @@
 // The old binary Excel workbook (BIFF8, and the little of BIFF5 that differs): a stream of records inside an OLE file.
 // Formulas carry their last result, which is what is shown.
 import { openCfb } from "../../viewer/read/cfb";
-import { builtinFormat, compileFormat, general } from "../../viewer/read/numfmt";
+import { builtinFormat } from "../../viewer/read/numfmt";
 import { unreadable } from "../../viewer/read/util";
+import { bool, byCode, german, number } from "./shown";
 import type { TableOut } from "./numbers";
 
 const BOF = 0x809, EOF = 0x0a, BOUNDSHEET = 0x85, SST = 0xfc, CONTINUE = 0x3c, FORMAT = 0x41e, XF = 0xe0, DATEMODE = 0x22, FILEPASS = 0x2f;
 const LABELSST = 0xfd, LABEL = 0x204, RSTRING = 0xd6, NUMBER = 0x203, RK = 0x27e, MULRK = 0xbd, FORMULA = 0x06, STRING = 0x207, BOOLERR = 0x205;
 const MAX_CELLS = 4_000_000, MAX_STRINGS = 2_000_000;
 const ERRORS: Record<number, string> = { 0: "#NULL!", 7: "#DIV/0!", 15: "#WERT!", 23: "#BEZUG!", 29: "#NAME?", 36: "#ZAHL!", 42: "#NV" };
+const EN_ERRORS: Record<number, string> = { ...ERRORS, 15: "#VALUE!", 23: "#REF!", 36: "#NUM!", 42: "#N/A" };
 const latin = new TextDecoder("windows-1252"), wide = new TextDecoder("utf-16le");
 
 type Rec = { id: number; at: number; data: Uint8Array };
@@ -80,7 +82,11 @@ export function xlsTables(file: Uint8Array): TableOut[] {
       strings = sharedStrings(chunks);
     }
   }
-  const fmts = xfs.map(id => { const code = codes.get(id) ?? builtinFormat(id); return code && code !== "General" ? compileFormat(code, date1904).fmt : general; });
+  const fmts = xfs.map(id => {
+    const own = codes.get(id) ?? builtinFormat(id), code = own && own !== "General" ? own : undefined;
+    return (n: number) => byCode(n, code, date1904);
+  });
+  const error = (c: number) => (german() ? ERRORS : EN_ERRORS)[c] ?? (german() ? "#WERT!" : "#VALUE!");
   let cells = 0;
   const out: TableOut[] = [];
   for (const s of sheets.slice(0, 100)) {
@@ -95,7 +101,7 @@ export function xlsTables(file: Uint8Array): TableOut[] {
       row[c] = v;
       rows = Math.max(rows, r + 1); cols = Math.max(cols, c + 1);
     };
-    const show = (xf: number, n: number) => (fmts[xf] ?? general)(n);
+    const show = (xf: number, n: number) => (fmts[xf] ?? number)(n);
     for (let p = s.at, r = record(b, p); r; r = record(b, p)) {
       p = r.at + 4 + r.data.length;
       const d = r.data, v = view(d);
@@ -110,12 +116,12 @@ export function xlsTables(file: Uint8Array): TableOut[] {
       else if (r.id === NUMBER && d.length >= 14) set(y, x, show(xf, v.getFloat64(6, true)));
       else if (r.id === RK && d.length >= 10) set(y, x, show(xf, rk(v.getInt32(6, true))));
       else if (r.id === MULRK) for (let k = 0, at = 4; at + 6 <= d.length - 2; k++, at += 6) set(y, x + k, show(v.getUint16(at, true), rk(v.getInt32(at + 2, true))));
-      else if (r.id === BOOLERR && d.length >= 8) set(y, x, d[7] ? ERRORS[d[6]] ?? "#WERT!" : d[6] ? "WAHR" : "FALSCH");
+      else if (r.id === BOOLERR && d.length >= 8) set(y, x, d[7] ? error(d[6]) : bool(d[6]));
       else if (r.id === FORMULA && d.length >= 14) {
         if (v.getUint16(12, true) !== 0xffff) set(y, x, show(xf, v.getFloat64(6, true)));
         else if (d[6] === 0) pending = [y, x]; // the text follows in a STRING record
-        else if (d[6] === 1) set(y, x, d[8] ? "WAHR" : "FALSCH");
-        else if (d[6] === 2) set(y, x, ERRORS[d[8]] ?? "#WERT!");
+        else if (d[6] === 1) set(y, x, bool(d[8]));
+        else if (d[6] === 2) set(y, x, error(d[8]));
       }
     }
     out.push({ name: s.name, rows, cols, row: k => grid.get(k) ?? [] });

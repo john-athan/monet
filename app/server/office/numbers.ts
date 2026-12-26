@@ -1,7 +1,7 @@
 // The tables of a Numbers file (docs/files.md, "Rendering"): sheet by sheet, table by table, every cell as the text it shows.
 // Numbers stores the result of a formula in the cell, so nothing is computed here.
-import { general } from "../../viewer/read/numfmt";
 import { fields, num, raws, refs, str, sub, type Msg, type Obj } from "./iwa";
+import { bool, date, duration, german, number, percent, time } from "./shown";
 
 const SHEET = 2, TABLE_INFO = 6000, TABLE_MODEL = 6001, TILE = 6002, DATA_LIST = 6005, LIST_SEGMENT = 6011, RICH_TEXT = 6218;
 const MAX_ROWS = 1_000_000, MAX_COLS = 1000, MAX_CELLS = 8_000_000;
@@ -21,52 +21,13 @@ function dataList(o: Objects, store: Msg, no: number): Map<number, Msg> {
   return out;
 }
 
-/* ---------- how a value is shown ---------- */
-const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-const DAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
-const SYMBOL: Record<string, string> = { EUR: "€", USD: "$", GBP: "£", JPY: "¥" };
-const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-/** A Unicode date pattern ("d. MMMM yyyy HH:mm") on a UTC instant; Numbers keeps wall-clock time as if it were UTC. */
-function datePattern(d: Date, pattern: string): string {
-  const y = d.getUTCFullYear(), mo = d.getUTCMonth(), day = d.getUTCDate(), h = d.getUTCHours();
-  return pattern.slice(0, 80).replace(/'([^']*)'|y+|M+|L+|d+|E+|H+|h+|m+|s+|a+/g, (t, lit: string | undefined) => {
-    if (lit !== undefined) return lit || "'";
-    const n = t.length;
-    switch (t[0]) {
-      case "y": return n === 2 ? pad(y % 100) : String(y);
-      case "M": case "L": return n >= 4 ? MONTHS[mo] : n === 3 ? MONTHS[mo].slice(0, 3) : pad(mo + 1, n);
-      case "d": return pad(day, n);
-      case "E": return n >= 4 ? DAYS[d.getUTCDay()] : DAYS[d.getUTCDay()].slice(0, 2);
-      case "H": return pad(h, n);
-      case "h": return pad(h % 12 || 12, n);
-      case "m": return pad(d.getUTCMinutes(), n);
-      case "s": return pad(d.getUTCSeconds(), n);
-      default: return h < 12 ? "AM" : "PM";
-    }
-  });
-}
-function decimal(v: number, places: number, thousands: boolean): string {
-  if (places > 15) return thousands ? v.toLocaleString("de-DE", { maximumFractionDigits: 10 }) : general(v);
-  return v.toLocaleString("de-DE", { minimumFractionDigits: places, maximumFractionDigits: places, useGrouping: thousands });
-}
-function showNumber(v: number, f: Msg | undefined, currency: boolean): string {
-  if (!f) return general(v);
-  const type = num(f, 1), places = num(f, 2, 253), thousands = !!num(f, 5);
-  if (type === 256) return decimal(v, places, thousands);
-  if (type === 257 || currency) { const code = str(f, 3); return `${decimal(v, places > 15 ? 2 : places, thousands)} ${SYMBOL[code] ?? code}`.trim(); }
-  if (type === 258) return `${decimal(v * 100, places, thousands)} %`;
-  if (type === 263) return v ? "WAHR" : "FALSCH";
-  return general(v);
-}
-const showDate = (seconds: number, f: Msg | undefined): string => {
-  const d = new Date(Date.UTC(2001, 0, 1) + Math.round(seconds * 1000));
-  if (!Number.isFinite(d.getTime())) return "";
-  const p = f ? str(f, 14) : "";
-  return datePattern(d, p || (d.getUTCHours() || d.getUTCMinutes() ? "dd.MM.yyyy HH:mm" : "dd.MM.yyyy"));
-};
-function showDuration(s: number): string {
-  const t = Math.round(Math.abs(s));
-  return `${s < 0 ? "-" : ""}${Math.floor(t / 3600)}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+/* ---------- how a value is shown (./shown.ts) ---------- */
+/** Seconds since 2001 and the cell's date pattern ("d. MMMM yyyy HH:mm"); Numbers keeps wall-clock time as if it were UTC. */
+function showDate(seconds: number, f: Msg | undefined): string {
+  const ms = Date.UTC(2001, 0, 1) + seconds * 1000, p = (f ? str(f, 14) : "").replace(/'[^']*'/g, "");
+  if (!Number.isFinite(ms) || Math.abs(ms) > 8e15) return "";
+  if (/[Hhs]/.test(p) && !/[yd]/.test(p)) return time(((seconds % 86400) + 86400) % 86400);
+  return date(ms, { time: p ? /[Hhs]/.test(p) : seconds % 86400 !== 0, iso: /^y+-M+-d+/.test(p) });
 }
 
 /** Numbers' 16 byte decimal: a 113 bit coefficient and a power of ten. */
@@ -94,12 +55,12 @@ function cell(o: Objects, b: Uint8Array, at: number, lists: Lists): string {
   for (let bit = 0x20; bit <= 0x40000; bit <<= 1) if (has(bit, 4)) ids[bit] = dv.getUint32(p - 4, true);
   const format = (bit: number) => { const e = ids[bit] === undefined ? undefined : lists.formats.get(ids[bit]); return e ? sub(e, 6) ?? undefined : undefined; };
   switch (type) {
-    case 2: case 10: return value === null ? "" : showNumber(value, format(type === 10 ? 0x4000 : 0x2000), type === 10);
+    case 2: case 10: { const f = format(0x2000); return value === null ? "" : type === 2 && f && num(f, 1) === 258 ? percent(value) : number(value); }
     case 3: { const e = sid === null ? undefined : lists.strings.get(sid); return e ? str(e, 3) : ""; }
     case 5: return seconds === null ? "" : showDate(seconds, format(0x8000));
-    case 6: return value ? "WAHR" : "FALSCH";
-    case 7: return value === null ? "" : showDuration(value);
-    case 8: return "#FEHLER";
+    case 6: return bool(value ?? 0);
+    case 7: return value === null ? "" : duration(value);
+    case 8: return german() ? "#FEHLER" : "#ERROR!";
     case 9: {
       const e = rid === null ? undefined : lists.rich.get(rid);
       const payload = e && follow(o, e, 9, RICH_TEXT), storage = payload && follow(o, payload, 1);

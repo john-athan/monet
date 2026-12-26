@@ -9,9 +9,11 @@ import { parseCsv } from "../server/docsniff";
 import { iwaObjects, iwaText, unsnappy } from "../server/office/iwa";
 import { numbersTables } from "../server/office/numbers";
 import { odsTables } from "../server/office/ods";
+import { byCode, german } from "../server/office/shown";
 import { boundedZip, sheetsToCsv } from "../server/office/sheets";
 import { xlsTables } from "../server/office/xls";
 
+process.env.LANG = "de_DE.UTF-8"; delete process.env.LC_ALL; delete process.env.LC_CTYPE; // the German side; the English one below
 const dir = mkdtempSync(join(tmpdir(), "monet-sheets-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const fixture = (name: string) => join(import.meta.dir, "fixtures", name);
@@ -27,13 +29,13 @@ describe.each(["ods", "xls"])("the household workbook as %s", format => {
     const [kasse, liste] = await read(format, fixture(`kasse.${format}`));
     expect([kasse.name, liste.name]).toEqual(["Haushaltskasse", "Liste"]);
     expect(kasse.rows[0]).toEqual(["Datum", "Posten", "Betrag", "Anteil", "Bezahlt"]);
-    expect(kasse.rows[1][0]).toBe("10.03.2026");
+    expect(kasse.rows[1][0]).toBe("10.03.2026"); // a German server (LANG above)
     expect(kasse.rows[1][1]).toBe("Bäckerei");
-    expect(kasse.rows[1][2]).toMatch(/^24[.,]95 €$/);
+    expect(kasse.rows[1][2]).toBe("24,95"); // the number as stored, without the currency sign, as before
     expect(kasse.rows[2][1]).toBe("Strom, Wasser");
     expect(kasse.rows[3][1]).toBe('Zoo "Tageskarte"');
     expect(kasse.rows[4][1]).toBe("Schulheft\nkariert");
-    expect(kasse.rows[6][2]).toMatch(/^374[.,]33 €$/);
+    expect(kasse.rows[6][2]).toBe("374,33");
     // long and non-Latin strings (in xls they run on through CONTINUE records)
     expect(liste.rows).toHaveLength(130);
     for (const i of [0, 1, 77, 129]) expect(liste.rows[i]).toEqual([`Eintrag ${i} ` + (i % 3 ? "Äpfel und Birnen " : "Ünicode Ωμέγα ").repeat(6), String(i)]);
@@ -136,5 +138,42 @@ describe("broken and hostile files", () => {
   test("an xlsx that is none", async () => {
     await expect(read("xlsx", put(zipWrite([{ name: "xl/other.xml", data: "<x/>" }])))).rejects.toThrow();
     await expect(read("xlsx", put(new TextEncoder().encode("not a zip at all")))).rejects.toThrow();
+  });
+});
+
+describe("cells are written as LibreOffice wrote them", () => {
+  const english = <T>(f: () => T) => { const was = process.env.LANG; process.env.LANG = "en_US.UTF-8"; try { return f(); } finally { process.env.LANG = was; } };
+  test("German only with a de locale", () => {
+    expect([german({ LANG: "de_DE.UTF-8" }), german({ LANG: "en_US.UTF-8" }), german({}), german({ LC_ALL: "C", LANG: "de_DE" })]).toEqual([true, false, false, false]);
+  });
+  test("numbers, percentages, dates and times by their format (values taken from LibreOffice 26.8, en_US)", () => {
+    for (const [v, code, want] of [
+      [1234567.891, undefined, "1234567.891"], [1 / 3, undefined, "0.333333333333333"], [1e20, "0.00", "1E+020"], [-1234.5, "#,##0.00", "-1234.5"],
+      [1234.5, '#,##0.00 "€"', "1234.5"], [0.123456789, "0%", "12.3456789%"], [46091, "dd\\.mm\\.yyyy", "03/10/2026"], [46091, "yyyy-mm-dd", "2026-03-10"],
+      [46091.5, "dd.mm.yyyy h:mm", "03/10/2026 12:00:00"], [0.25, "h:mm AM/PM", "06:00:00 AM"], [1.5, "[h]:mm:ss", "36:00:00"], [0.0123, "mm:ss", "17:42.72"],
+    ] as const) expect([code, english(() => byCode(v, code))]).toEqual([code, want]);
+    expect([byCode(0.1234, "0.00%"), byCode(46091, "d. mmmm yyyy"), byCode(0.75, "h:mm:ss")]).toEqual(["12,34%", "10.03.2026", "18:00:00"]);
+  });
+  test("an xls on an English server", async () => {
+    process.env.LANG = "en_US.UTF-8";
+    try {
+      const [kasse] = await read("xls", fixture("kasse.xls"));
+      expect(kasse.rows[1].slice(0, 4)).toEqual(["03/10/2026", "Bäckerei", "24.95", "10%"]);
+    } finally { process.env.LANG = "de_DE.UTF-8"; }
+  });
+});
+
+describe("formulas saved without a result", () => {
+  test("ods: handed back, never an empty cell", async () => {
+    const z = zipWrite([{ name: "content.xml", data: `<a><table:table table:name="t"><table:table-row><table:table-cell table:formula="of:=1+1"/></table:table-row></table:table></a>` }]);
+    await expect(read("ods", put(z))).rejects.toThrow("without a result");
+  });
+  test("xlsx: the same", async () => {
+    const z = zipWrite([
+      { name: "xl/workbook.xml", data: `<workbook><sheets><sheet name="t" r:id="r1"/></sheets></workbook>` },
+      { name: "xl/_rels/workbook.xml.rels", data: `<Relationships><Relationship Id="r1" Target="s.xml"/></Relationships>` },
+      { name: "xl/s.xml", data: `<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><f>A1+1</f></c></row></sheetData></worksheet>` },
+    ]);
+    await expect(read("xlsx", put(z))).rejects.toThrow("without a result");
   });
 });

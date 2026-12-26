@@ -2,14 +2,16 @@
 // file can take that process with it, not the server.
 import { closeSync, openSync, readSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { T_BOOL, type Grid } from "../../viewer/read/grid";
 import { openXlsx } from "../../viewer/read/xlsx";
 import { openZip } from "../../viewer/read/zip";
 import { unreadable } from "../../viewer/read/util";
 import type { Bytes, Zip } from "../../viewer/types";
 import { SHEET_MAX_COLS, SHEET_MAX_ROWS } from "../docsniff";
 import { iwaObjects } from "./iwa";
+import { bool, byCode, german } from "./shown";
 import { numbersTables, type TableOut } from "./numbers";
-import { odsTables } from "./ods";
+import { NoResult, odsTables } from "./ods";
 import { xlsTables } from "./xls";
 
 const MAX_INFLATED = 1 << 30, MAX_ENTRIES = 20_000, MAX_XLS = 64 << 20;
@@ -52,14 +54,22 @@ async function* tables(format: string, path: string): AsyncGenerator<TableOut> {
   }
   const zip = await boundedZip(src); // also before xlsx, which opens the zip again itself
   if (format === "ods") yield* await odsTables(zip);
-  else if (format === "numbers") yield* numbersTables(await iwaObjects(zip));
+  else if (format === "numbers") yield* numbersTables(await iwaObjects(zip)); // iWork '09 has no .iwa: it throws
   else {
-    const book = await openXlsx(src);
+    const book = await openXlsx(src), date1904 = /date1904="(1|true)"/.test((await zip.text("xl/workbook.xml")) ?? "");
     for (let i = 0; i < Math.min(book.sheets.length, 100); i++) {
       const s = await book.load(i);
       yield { name: s.name, rows: s.rows, cols: s.cols, row: r => {
         const out: string[] = [];
-        for (let c = 0; c < Math.min(s.cols, SHEET_MAX_COLS + 1); c++) out.push(s.cell(r, c)?.v ?? "");
+        for (let c = 0; c < Math.min(s.cols, SHEET_MAX_COLS + 1); c++) {
+          const cell = s.cell(r, c), grid = s as Grid;
+          // some programs write formulas without what they came to, and nothing here computes
+          if (!cell?.v && grid.hasFormula(r, c)) throw new NoResult("xlsx: a formula without a result");
+          // a number as ./shown.ts writes it; booleans come from the reader in German; text stands as typed
+          if (!cell) out.push("");
+          else if (cell.n !== undefined) out.push(byCode(cell.n, grid.fmtCodes[cell.s ?? 0], date1904));
+          else out.push(!german() && grid.rawAt(r, c)?.t === T_BOOL ? bool(cell.v === "WAHR") : cell.v);
+        }
         return out;
       } };
     }
