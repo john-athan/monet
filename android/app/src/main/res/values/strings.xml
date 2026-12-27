@@ -58,6 +58,8 @@
     <string name="jetzt_mobil">Jetzt über mobile Daten senden</string>
 
     <string name="ordner_titel">Gesicherte Ordner</string>
+    <string name="ordner_keine">Zurzeit wird kein Ordner gesichert.</string>
+    <string name="ordner_waehlen">Ordner wählen</string>
     <string name="kamera">Kamera</string>
     <string name="keine_ordner">Auf diesem Telefon liegen noch keine Fotos.</string>
     <string name="nicht_gesichert">, Sicherung aus</string>

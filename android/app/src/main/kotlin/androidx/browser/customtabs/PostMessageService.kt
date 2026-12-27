@@ -10,9 +10,9 @@ import android.os.IBinder
 import android.os.Parcel
 
 /**
- * The browser says here that the message channel of the open page is ready (IPostMessageService), naming the session's
- * callback; this hands it on to that callback (dev.kaleve.device.WebApp), which lives in the same process. The page
- * only listens, so what it might send itself is dropped.
+ * The browser says here that the message channel of the open page is ready, and what the page posts on it
+ * (IPostMessageService). Both name the session's callback; this hands them on to it (dev.kaleve.device.WebApp), which
+ * lives in the same process. Another app that binds here gets nowhere: only the browser holds that callback.
  */
 class PostMessageService : Service() {
     private val binder = object : Binder() {
@@ -20,18 +20,27 @@ class PostMessageService : Service() {
             if (code != CHANNEL_READY && code != MESSAGE) return super.onTransact(code, data, reply, flags)
             data.enforceInterface(SERVICE)
             val callback = data.readStrongBinder()
-            if (code == CHANNEL_READY && callback != null) ready(callback, data.readTypedObject(Bundle.CREATOR))
+            if (callback != null) {
+                if (code == CHANNEL_READY) {
+                    val extras = data.readTypedObject(Bundle.CREATOR)
+                    hand(callback, ON_MESSAGE_CHANNEL_READY) { it.writeTypedObject(extras, 0) }
+                } else {
+                    val message = data.readString()
+                    val extras = data.readTypedObject(Bundle.CREATOR)
+                    hand(callback, ON_POST_MESSAGE) { it.writeString(message); it.writeTypedObject(extras, 0) }
+                }
+            }
             reply?.writeNoException()
             return true
         }
 
-        private fun ready(callback: IBinder, extras: Bundle?) {
+        private fun hand(callback: IBinder, code: Int, write: (Parcel) -> Unit) {
             val out = Parcel.obtain()
             val answer = Parcel.obtain()
             try {
                 out.writeInterfaceToken(CALLBACK)
-                out.writeTypedObject(extras, 0)
-                callback.transact(ON_MESSAGE_CHANNEL_READY, out, answer, 0)
+                write(out)
+                callback.transact(code, out, answer, 0)
             } finally {
                 out.recycle()
                 answer.recycle()
@@ -47,5 +56,6 @@ class PostMessageService : Service() {
         const val CHANNEL_READY = 2
         const val MESSAGE = 3
         const val ON_MESSAGE_CHANNEL_READY = 4
+        const val ON_POST_MESSAGE = 5
     }
 }

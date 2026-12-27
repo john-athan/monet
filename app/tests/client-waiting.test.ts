@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fromApp, isWaiting, keyOf, merge, read, type Waiting } from "../client/lib/waiting";
+import { fromApp, isWaiting, keyOf, merge, moved, read, type PhoneApp, type Waiting } from "../client/lib/waiting";
 
 const now = new Date(2026, 11, 25, 12, 0, 0), at = (d: number, h: number, s = 0) => new Date(2026, 11, d, h, 0, s).getTime();
 const real = (id: number, takenAt: number) => ({ id, kind: "photo" as const, w: 3, h: 4, color: "#888888", takenAt, favorite: false });
@@ -33,4 +33,18 @@ test("only the app's own messages are understood", () => {
   expect(read(JSON.stringify({ ids: [4, "5", "x"], why: "wifi" }))).toEqual({ ids: [4, 5], why: "wifi" });
   expect(read(JSON.stringify({ ids: [], why: "constructor" }))).toEqual({ ids: [], why: "" });
   for (const bad of ["", "First message", "{", 7, null, "{}", JSON.stringify({ id: 1, at: 1, w: 1, h: 1, src: "https://evil.example/x.png" }), JSON.stringify({ id: 1, at: 1, w: 1, h: 1, src: "data:image/svg+xml;base64,AAAA" })]) expect(read(bad)).toBeNull();
+});
+
+const told0 = { device: 5, access: "all", folders: [{ id: "-1739773001", name: "Camera", photos: 3, videos: 1, on: true }, { id: "7", name: "WhatsApp Images", photos: 254, videos: 0, on: false }],
+  wifi: true, power: false, copies: false, private: [{ id: "a", name: "Steuer" }], report: "" };
+test("the app's switches are read, and a switch shows at once where it leads", () => {
+  const a = (read(JSON.stringify({ phone: told0 })) as { app: PhoneApp }).app;
+  expect(a).toEqual(told0 as PhoneApp);
+  expect(moved(a, { what: "folder", id: "7", on: true }).folders.map(f => f.on)).toEqual([true, true]);
+  expect(moved(a, { what: "wifi", on: false })).toEqual({ ...a, wifi: false });
+  expect(moved(a, { what: "forget", id: "a" }).private).toEqual([]);
+  expect(a.folders[1].on).toBe(false);           // the state before is kept, to go back to it
+  expect(read(JSON.stringify({ phone: null }))).toEqual({ app: null });    // not paired any more
+  expect(read(JSON.stringify({ phone: { folders: "x" } }))).toEqual({ app: null });
+  expect((read(JSON.stringify({ phone: { folders: [], access: "root", device: "5" } })) as { app: PhoneApp }).app).toMatchObject({ access: "none", device: 0, wifi: false });
 });

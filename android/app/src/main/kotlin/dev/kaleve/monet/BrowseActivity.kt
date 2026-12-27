@@ -13,8 +13,9 @@ import dev.kaleve.monet.data.Settings
  * The launcher: the app is the web app. It opens the paired server as a Trusted Web Activity (Chrome's engine, full
  * screen, the same passkeys and session as Chrome), so everything you look at is the one web codebase. Chrome shows
  * it without an address bar once the server's /.well-known/assetlinks.json names this app's signing key.
- * Native stays only what a browser cannot do: the backup, set up in [MainActivity] (pairing on first start, later
- * through the icon's long-press shortcut "Sicherung" or the link in the web app's place). The TWA plumbing is the
+ * Native stays only what a browser cannot do: pairing, permissions, choosing private folders, freeing space and
+ * restoring, all in [MainActivity] (on first start, later from the page Geräte or the icon's long-press shortcut
+ * "Sicherung"). The switches for the backup are on that page ([OpenPage]). The TWA plumbing is the
  * shared WebApp (oss-kit android-device).
  */
 class BrowseActivity : Activity() {
@@ -27,7 +28,10 @@ class BrowseActivity : Activity() {
             // backup screen back to the front forever instead of starting this activity again
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish(); return
         }
-        web.open(Uri.parse(Settings(this).server)) { finish() }
+        val settings = Settings(this)
+        settings.pageHasSwitches = false  // until the page speaks: it may be an older one, or a browser without the channel
+        val server = Uri.parse(settings.server)
+        web.open(if (intent.getBooleanExtra(DEVICES, false)) server.buildUpon().path("/geraete").build() else server) { finish() }
     }
 
     override fun onDestroy() {
@@ -36,8 +40,11 @@ class BrowseActivity : Activity() {
     }
 
     companion object {
-        /** From the backup screen: the library in the web app. CLEAR_TASK, because a plain start only brings the
-         *  launcher's task to the front and this activity would not run at all. */
-        fun start(ctx: Context) = ctx.startActivity(Intent(ctx, BrowseActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        private const val DEVICES = "devices"
+
+        /** From the backup screen: the library in the web app, or its page with the switches. CLEAR_TASK, because a plain
+         *  start only brings the launcher's task to the front and this activity would not run at all. */
+        fun start(ctx: Context, devices: Boolean = false) = ctx.startActivity(Intent(ctx, BrowseActivity::class.java).putExtra(DEVICES, devices)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
     }
 }

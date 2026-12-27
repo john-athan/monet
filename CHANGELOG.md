@@ -5,6 +5,13 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Added
+- Choose which folders your phone backs up right in the library, at the top of Geräte und Sicherung, together with "Nur über WLAN" and "Nur beim Laden". Needs Android 0.10; with an older app a button leads to its own screen.
+
+### Changed
+- Private folders have a section of their own. On the phone one tap allows them and opens the folder dialog; that took three separate settings before.
+- "Sicherungen auf deinen Geräten" is now "Zusätzliche Kopien" and says what it is for: keeping an album, a folder or the whole library a second time on a Mac or phone.
+
 ### Fixed
 - Mac: a click on Monet in the Dock or in Spotlight opens the library again while Monet runs in the menu bar. It did nothing, because the hidden window that analyses photos counted as an open one.
 

@@ -41,6 +41,7 @@ class Settings(context: Context) {
                 remove("lastBackupAt")
                 remove("recheckedAt")
                 remove("style")
+                remove("device")
                 putLong("generation", expected + 1)
                 putBoolean("pairedAgain", p.contains("server"))
                 putStringSet("automatic", if (p.contains("server")) emptySet() else choices)
@@ -62,6 +63,16 @@ class Settings(context: Context) {
     var lastBackupAt: Long
         get() = p.getLong("lastBackupAt", 0)
         set(v) = p.edit().putLong("lastBackupAt", v).apply()
+
+    /** This phone's number among the account's devices; 0 while unknown. */
+    var device: Long
+        get() = p.getLong("device", 0)
+        set(v) = p.edit().putLong("device", v).apply()
+
+    /** The page opened last speaks with the app, so it carries the switches and the backup screen leads there. */
+    var pageHasSwitches: Boolean
+        get() = p.getBoolean("pageHasSwitches", false)
+        set(v) = p.edit().putBoolean("pageHasSwitches", v).apply()
 
     /** When the server was last asked again about everything it once had (core/recheck). */
     var recheckedAt: Long

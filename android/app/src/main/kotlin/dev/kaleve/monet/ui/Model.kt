@@ -54,6 +54,8 @@ class Model(private val ctx: Context, private val changed: () -> kotlin.Unit) {
         private set
     var wifiOnly by state(settings.wifiOnly)
     var chargingOnly by state(settings.chargingOnly)
+    /** The switches are on the page Geräte; this screen only leads there. */
+    var onPage by state(settings.pageHasSwitches)
     var lastBackupAt by state(settings.lastBackupAt)
     /** null while unknown */
     var connected by state<Boolean?>(null)
@@ -148,6 +150,8 @@ class Model(private val ctx: Context, private val changed: () -> kotlin.Unit) {
         partial = hasAccess && !Media.hasFullAccess(ctx)
         if (Media.hasFullAccess(ctx)) blocked = false
         lastBackupAt = settings.lastBackupAt
+        // the page may have moved the switches meanwhile
+        wifiOnly = settings.wifiOnly; chargingOnly = settings.chargingOnly; onPage = settings.pageHasSwitches
         if (!paired) return then()
         val current = store
         Bg.load({ compute(current, generation) }) { updated ->

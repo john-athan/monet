@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        recovery = intent.action == "dev.kaleve.monet.RESTORE"
+        recovery = intent.action == RESTORE
         if (recovery) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         model = Model(applicationContext, ::invalidate)
         forms = Forms(model, savedInstanceState)
@@ -93,6 +93,24 @@ class MainActivity : Activity() {
         observers += BackupState.running.watch { main.post(::invalidate) }
         observers += BackupState.unauthorized.watch { main.post(::invalidate) }
         render()
+        if (savedInstanceState == null) follow(intent)
+    }
+
+    /** The page Geräte leads to one thing on this screen (app/docs/phone.md). */
+    private fun follow(link: Intent) {
+        if (recovery || !model.paired) return
+        when (link.data?.path) {
+            "/ordner" -> panel.choose(file = false)
+            "/datei" -> panel.choose(file = true)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // restoring is a screen of its own: it starts afresh
+        if ((intent.action == RESTORE) != recovery) { finish(); startActivity(intent); return }
+        setIntent(intent)
+        follow(intent)
     }
 
     private fun invalidate() {
@@ -124,7 +142,7 @@ class MainActivity : Activity() {
         window.insetsController?.setSystemBarsAppearance(if (p.dark) 0 else bars, bars)
         val s = Scope(this, p, model.style)
         scope = s
-        val host = Host(::invalidate, ::askPermissions, ::free) { BrowseActivity.start(this) }
+        val host = Host(::invalidate, ::askPermissions, ::free, { BrowseActivity.start(this) }, { BrowseActivity.start(this, devices = true) })
         val view = if (recovery) s.recoveryScreen(forms, panel) else s.root(model, forms, panel, host)
         frame.removeAllViews()
         frame.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -216,6 +234,7 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         resumes++
+        panel.reread()
         invalidate()
     }
 
@@ -227,6 +246,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         main.removeCallbacks(tick)
+        OpenPage.changed()  // back to the page: it shows what was changed here
         super.onStop()
     }
 
@@ -249,5 +269,6 @@ class MainActivity : Activity() {
     private companion object {
         const val PERMISSIONS = 1
         const val DELETE = 2
+        const val RESTORE = "dev.kaleve.monet.RESTORE"
     }
 }

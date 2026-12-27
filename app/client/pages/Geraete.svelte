@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Geräte und Sicherung per Desktop-Geraete: where the photos live, which devices send them, how far the analysis is.
+  // Geräte und Sicherung: what this phone backs up, private folders, where the photos live, the devices, extra copies,
+  // how far the analysis is. On a phone its own switches come first; the app around the page answers for them.
   import type { DeviceOut } from "../../shared/types";
   import type { AccountLink, AccountPairing, AccountPasskey, AccountSession } from "../../shared/accounts";
   import { api, post } from "../lib/api";
@@ -12,7 +13,11 @@
   import SettingsHeader from "../components/SettingsHeader.svelte";
   import Sheet from "../components/Sheet.svelte";
   import ImportSheet from "../components/ImportSheet.svelte";
-  import ReplicaSettings from "../components/ReplicaSettings.svelte";
+  import ExtraCopies from "../components/ExtraCopies.svelte";
+  import PhoneBackup from "../components/PhoneBackup.svelte";
+  import PrivateFolders from "../components/PrivateFolders.svelte";
+  import ServerCheck from "../components/ServerCheck.svelte";
+  import { onAndroid, phone } from "../lib/phone.svelte";
 
   let devices = $state<DeviceOut[]>([]), sessions = $state<AccountSession[]>([]), creds = $state<AccountPasskey[]>([]);
   let importing = $state(false), asking = $state<string | null>(null), pair = $state<AccountPairing | null>(null), now = $state(Date.now());
@@ -47,10 +52,7 @@
   const roles = (d: DeviceOut) => [d.scopes.includes("upload") ? "lädt hoch" : "", d.scopes.includes("index") ? "analysiert" : "", d.kind === "mac" ? "zweite Kopie" : "", d.scopes.includes("babelfisch") || d.scopes.includes("activity") ? "nur lesen" : ""].filter(Boolean);
   const seen = (d: DeviceOut) => d.lastSeenAt && now - d.lastSeenAt < 120_000 ? "gerade aktiv" : ago(d.lastSeenAt);
 
-  // On Android the backup lives in the Monet app (it opens this page full screen); its backup screen is one tap away.
-  // Without the app installed, Chrome stays on this page instead of going to the store.
-  const android = /Android/.test(navigator.userAgent);
-  const backupLink = `intent://sicherung#Intent;scheme=monet;package=dev.kaleve.monet;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
+  const here = $derived(onAndroid || !!phone.app);
   let babelfisch = $state(false), pairingBusy = $state(false), pairing = $state(false);
   let opener = $state<HTMLButtonElement>();
   const title = $derived(babelfisch ? "Babelfisch verbinden" : "Gerät verbinden");
@@ -95,6 +97,7 @@
 <main class="settings-page">
   <SettingsHeader devices />
   {#if loadError}<p class="problem" role="alert">{loadError}<button type="button" class="secondary" onclick={load}>Erneut versuchen</button></p>{/if}
+  {#if here}<div class="cols"><PhoneBackup /><PrivateFolders {devices} /></div>{/if}
   <section aria-label="Wo deine Fotos liegen" class="chain">
     {#each chain as c}
       <div class="blk" style="--pigment:var({c.c})">
@@ -105,17 +108,17 @@
       </div>
     {/each}
   </section>
+  <ServerCheck />
   <div class="cols">
       <section aria-label="Geräte" class="col">
-        <ReplicaSettings {devices} />
         <div class="hh"><h2 class="h">Geräte</h2><button type="button" class="primary connect" aria-label="Gerät verbinden" title="Gerät verbinden" disabled={pairingBusy} onclick={e => newPair(false, e.currentTarget)}><Icon name="plus" size={18} sw={1.9} />Verbinden</button></div>
         <div class="list">
           {#each live as d (d.id)}
             <div class="dev">
               <span class="ic"><Icon name={d.scopes.includes("babelfisch") || d.scopes.includes("activity") ? "verbinden" : d.kind === "mac" ? "laptop" : "telefon"} size={20} /></span>
               <span class="tx">
-                <span class="nm"><b>{d.name}</b><span class="tnum m s">{seen(d)}</span></span>
-                <span class="d">{d.scopes.includes("babelfisch") ? "Babelfisch liest deine eigene Bibliothek." : d.scopes.includes("activity") ? "Liest, was du an einem Tag in Monet gemacht hast." : d.uploads ? `${count(d.uploads, "Datei", "Dateien")} hochgeladen.` : "Hat noch nichts hochgeladen."}</span>
+                <span class="nm"><b>{d.name}</b>{#if d.id === phone.app?.device}<span class="tag">dieses Telefon</span>{/if}<span class="tnum m s">{seen(d)}</span></span>
+                <span class="d">{d.scopes.includes("babelfisch") ? "Babelfisch liest deine eigene Bibliothek." : d.scopes.includes("activity") ? "Liest, was du an einem Tag in Monet gemacht hast." : d.uploads ? `${count(d.uploads, "Datei", "Dateien")} hochgeladen.` : "Hat noch nichts hochgeladen."}{d.kind === "android" && d.id !== phone.app?.device ? " Seine Ordner wählst du in Monet auf dem Telefon, auf dieser Seite." : ""}</span>
                 <span class="roles">{#each roles(d) as r}<span>{r}</span>{/each}</span>
               </span>
               {#if asking === `d${d.id}`}<button type="button" class="danger" onclick={() => remove("devices", d.id)}>Wirklich entfernen</button>{:else}<button type="button" class="quiet ic1" onclick={() => ask(`d${d.id}`)} aria-label="{d.name} entfernen" title="Entfernen"><Icon name="papierkorb" size={20} /></button>{/if}
@@ -123,12 +126,15 @@
           {:else}{#if !loadError}<p class="m pad">{loading ? "Geräte werden geladen …" : "Noch kein Gerät verbunden."}</p>{/if}{/each}
           <div class="dev">
             <span class="ic"><Icon name="tablet" size={20} /></span>
-            <span class="tx"><span class="nm"><b>Dieser Browser</b></span><span class="d">Zum Ansehen und Importieren. Die Suche läuft auf dem Server.</span><span class="roles"><button type="button" class="chipb" aria-label="Fotos importieren" title="Fotos importieren" onclick={() => (importing = true)}><Icon name="cloud" size={18} />Importieren</button>{#if android}<a class="chipb" href={backupLink}>Sicherung auf diesem Telefon</a>{/if}</span></span>
+            <span class="tx"><span class="nm"><b>Dieser Browser</b></span><span class="d">Zum Ansehen und Importieren. Die Suche läuft auf dem Server.</span><span class="roles"><button type="button" class="chipb" aria-label="Fotos importieren" title="Fotos importieren" onclick={() => (importing = true)}><Icon name="cloud" size={18} />Importieren</button></span></span>
           </div>
         </div>
         <div class="hh helper"><span class="m">Babelfisch darf deine Bibliothek durchsuchen, Texte lesen und Vorschaubilder abrufen.</span><button type="button" class="secondary ic1" aria-label="Babelfisch verbinden" title="Babelfisch verbinden" disabled={pairingBusy} onclick={e => newPair(true, e.currentTarget)}><Icon name="verbinden" size={20} sw={1.9} /></button></div>
+        <ExtraCopies {devices} />
       </section>
 
+      <div class="col wide">
+      {#if !here}<PrivateFolders {devices} />{/if}
       <section aria-label="Bildanalyse" class="col">
         <h2 class="h">Bildanalyse</h2>
         <div class="box">
@@ -145,6 +151,7 @@
           <p class="m small">Gesichter, Dinge und Dateien erkennt ein Browser mit offener Monet-Seite oder das MacBook, Gesprochenes schreibt das MacBook mit. Text in Bildern liest der Server selbst, dazu übernimmt er die Suche und das Gruppieren der Gesichter.</p>
         </div>
       </section>
+      </div>
     </div>
 
     <div class="cols">
@@ -226,6 +233,7 @@
   .blk p.m { font-size: 13.5px; padding-top: 6px; margin-top: auto; }
   .cols { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); align-items: start; gap: clamp(24px, 3vw, 36px); }
   .col { min-width: 0; display: flex; flex-direction: column; gap: 13px; }
+  .wide { gap: clamp(24px, 3vw, 36px); }
   .hh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .h { font-size: clamp(26px, 2.4vw, 32px); line-height: 42px; }
   .helper { font-size: 14px; }
@@ -237,7 +245,7 @@
   .chipb { gap: 5px; }
   .roles { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 2px; }
   .roles > span, .tag { height: 24px; padding: 0 9px; display: inline-flex; align-items: center; border-radius: var(--control); background: var(--surface-2); font-size: 12.5px; font-weight: 600; }
-  .chipb { display: inline-flex; align-items: center; color: inherit; text-decoration: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--surface-2); font-size: 13px; font-weight: 650; } .chipb:hover { background: var(--surface-3); }
+  .chipb { display: inline-flex; align-items: center; color: inherit; min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--surface-2); font-size: 13px; font-weight: 650; } .chipb:hover { background: var(--surface-3); }
   .quiet { min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--pill); background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; } .quiet:hover { background: var(--surface-2); color: var(--ink); }
   .danger { min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--pill); background: var(--sun); color: var(--deep); font-weight: 700; font-size: 14px; }
   .out { align-self: flex-start; }

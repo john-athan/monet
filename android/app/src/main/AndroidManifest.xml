@@ -47,11 +47,12 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Backup: pairing, folders, conditions, free space. Opened by the shortcut, the notification, or
-             monet://sicherung from the web app. -->
+        <!-- What the page Geräte cannot do itself: pairing, permissions, private folders, free space, restoring.
+             Opened by the shortcut, the notification, or monet://sicherung from the page. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:taskAffinity="dev.kaleve.monet.sicherung"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|uiMode">
             <intent-filter>

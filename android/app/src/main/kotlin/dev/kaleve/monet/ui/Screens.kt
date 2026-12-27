@@ -78,6 +78,7 @@ class Host(
     val requestPermissions: () -> kotlin.Unit,
     val free: () -> kotlin.Unit,
     val openLibrary: () -> kotlin.Unit,
+    val openDevices: () -> kotlin.Unit,
 )
 
 fun Scope.root(model: Model, forms: Forms, panel: ReplicaPanel, host: Host): View =
@@ -240,35 +241,50 @@ private fun Scope.statusScreen(model: Model, forms: Forms, panel: ReplicaPanel, 
     content.addView(slot(key = { model.status.pending > 0 }) { box, any -> if (any) box.addView(queueCard(model)) })
     content.addView(with(panel) { view(paired = true) })
 
-    content.addView(column(6f).apply {
-        addView(label(ctx.getString(R.string.ordner_titel), 22f, display = true, lineHeight = 1.2f).apply {
-            setPadding(ctx.dp(4), ctx.dp(6), ctx.dp(4), 0)
-        })
-        addView(card().apply {
-            // rows are only made again for other folders, so a switch keeps the focus while its count changes
-            addView(slot(key = { model.status.folders.map { it.copy(on = false) } }) { box, folders ->
-                folders.forEachIndexed { i, f ->
-                    fun now() = model.status.folders.firstOrNull { it.id == f.id } ?: f
-                    val title = if (f.name == "Camera") ctx.getString(R.string.kamera) else f.name
-                    fun count(on: Boolean): String =
-                        if (f.photos + f.videos == 0) "Zurzeit keine sichtbaren Fotos oder Videos"
-                        else if (on) ctx.kinds(f.photos, f.videos)
-                        else (if (f.videos == 0) ctx.plural(R.plurals.n_bilder, f.photos, num(f.photos)) else ctx.kinds(f.photos, f.videos)) + ctx.getString(R.string.nicht_gesichert)
-                    val line = switchRow(title, count(now().on), { now().on }, i == 0) { model.setFolder(f, it) } as ViewGroup
-                    val sub = (line.getChildAt(0) as ViewGroup).getChildAt(1) as android.widget.TextView
-                    bind { sub.say(count(now().on)) }
-                    box.addView(line)
-                }
-                if (folders.isEmpty()) box.addView(label(ctx.getString(R.string.keine_ordner), 14f, p.muted).apply {
-                    setPadding(ctx.dp(16), ctx.dp(16), ctx.dp(16), ctx.dp(16))
+    // One place for the switches: the page Geräte, once it has shown that it can move them (OpenPage). Until then, and
+    // where the page cannot be reached, they are here.
+    content.addView(slot(16f, key = { model.onPage }) { box, onPage ->
+        if (onPage) {
+            box.addView(card().apply {
+                addView(column(4f).apply {
+                    setPadding(ctx.dp(16), ctx.dp(14), ctx.dp(16), ctx.dp(6))
+                    addView(label(ctx.getString(R.string.ordner_titel), 22f, display = true, lineHeight = 1.2f))
+                    addView(live(text(14f, p.muted)) { model.status.folders.filter { it.on }.joinToString { if (it.name == "Camera") ctx.getString(R.string.kamera) else it.name }.ifEmpty { ctx.getString(R.string.ordner_keine) } })
+                    addView(link(ctx.getString(R.string.ordner_waehlen)) { host.openDevices() }, WRAP, WRAP)
+                })
+            })
+            return@slot
+        }
+        box.addView(column(6f).apply {
+            addView(label(ctx.getString(R.string.ordner_titel), 22f, display = true, lineHeight = 1.2f).apply {
+                setPadding(ctx.dp(4), ctx.dp(6), ctx.dp(4), 0)
+            })
+            addView(card().apply {
+                // rows are only made again for other folders, so a switch keeps the focus while its count changes
+                addView(slot(key = { model.status.folders.map { it.copy(on = false) } }) { box, folders ->
+                    folders.forEachIndexed { i, f ->
+                        fun now() = model.status.folders.firstOrNull { it.id == f.id } ?: f
+                        val title = if (f.name == "Camera") ctx.getString(R.string.kamera) else f.name
+                        fun count(on: Boolean): String =
+                            if (f.photos + f.videos == 0) "Zurzeit keine sichtbaren Fotos oder Videos"
+                            else if (on) ctx.kinds(f.photos, f.videos)
+                            else (if (f.videos == 0) ctx.plural(R.plurals.n_bilder, f.photos, num(f.photos)) else ctx.kinds(f.photos, f.videos)) + ctx.getString(R.string.nicht_gesichert)
+                        val line = switchRow(title, count(now().on), { now().on }, i == 0) { model.setFolder(f, it) } as ViewGroup
+                        val sub = (line.getChildAt(0) as ViewGroup).getChildAt(1) as android.widget.TextView
+                        bind { sub.say(count(now().on)) }
+                        box.addView(line)
+                    }
+                    if (folders.isEmpty()) box.addView(label(ctx.getString(R.string.keine_ordner), 14f, p.muted).apply {
+                        setPadding(ctx.dp(16), ctx.dp(16), ctx.dp(16), ctx.dp(16))
+                    })
                 })
             })
         })
-    })
 
-    content.addView(card().apply {
-        addView(switchRow(ctx.getString(R.string.nur_wlan), null, { model.wifiOnly }, true) { model.setWifi(it) })
-        addView(switchRow(ctx.getString(R.string.nur_laden), null, { model.chargingOnly }, false) { model.setCharging(it) })
+        box.addView(card().apply {
+            addView(switchRow(ctx.getString(R.string.nur_wlan), null, { model.wifiOnly }, true) { model.setWifi(it) })
+            addView(switchRow(ctx.getString(R.string.nur_laden), null, { model.chargingOnly }, false) { model.setCharging(it) })
+        })
     })
     content.addView(disconnectCard(model, forms, host))
     val inside = freeCard(model, host)

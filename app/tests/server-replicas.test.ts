@@ -18,13 +18,13 @@ afterEach(async () => { await srv.stop(); });
 
 test("only the owner can explicitly allow a destination, and withdrawing it is immediate", async () => {
   const assistant = await pairDevice(srv, cookie, "babelfisch");
-  expect(await data(await get("plans"))).toEqual({ selections: [], publish: false });
+  expect(await data(await get("plans"))).toEqual({ device: phone.deviceId, selections: [], publish: false });
   expect((await post("grants", { device: phone.deviceId, selection: "library", enabled: true })).status).toBe(403);
   expect((await set(assistant.deviceId, "library", true)).status).toBe(404);
   expect((await get("plans", assistant.token)).status).toBe(403);
   expect((await set(phone.deviceId, "folder:999", true)).status).toBe(404);
   await data(await set(phone.deviceId, "library", true));
-  expect(await data(await get("plans"))).toEqual({ selections: ["library"], publish: false });
+  expect(await data(await get("plans"))).toEqual({ device: phone.deviceId, selections: ["library"], publish: false });
   await data(await set(phone.deviceId, "library", false));
   expect((await data(await get("plans"))).selections).toEqual([]);
 });
@@ -103,7 +103,7 @@ test("a new receiver can recover exactly one earlier private version without acc
   expect((await post("prepare",{selection:key},mac.token)).status).toBe(403);
   expect((await set(mac.deviceId,"saved:"+digest("unknown"),true)).status).toBe(404);
   await data(await set(mac.deviceId,key,true));
-  expect(await data(await get("plans",mac.token))).toEqual({selections:[key],publish:false});
+  expect(await data(await get("plans",mac.token))).toEqual({device:mac.deviceId,selections:[key],publish:false});
   expect((await data(await post("prepare",{selection:key},mac.token))).digest).toBe(first.digest);
   expect(await (await get("data/"+first.digest+"/"+digest("first"),mac.token)).text()).toBe("first");
   expect((await get("data/"+first.digest+"/"+digest("last"),mac.token)).status).toBe(404);

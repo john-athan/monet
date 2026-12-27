@@ -15,11 +15,37 @@ export const WHY: Record<Why, string> = {
 /** The browser signs the app's messages with our host under a scheme no web page can have. */
 export const fromApp = (origin: string, host: string) => origin === `android-app://${host}`;
 
-/** What the app says: the ids that wait and why, or one of their pictures. Anything else is null. */
-export type Told = { ids: number[]; why: Why } | { photo: Waiting };
+export type PhoneFolder = { id: string; name: string; photos: number; videos: number; on: boolean };
+/** What this phone backs up, as its app last said. `device`: its number under /api/devices, 0 while unknown. */
+export type PhoneApp = {
+  device: number; access: "all" | "some" | "none"; folders: PhoneFolder[]; wifi: boolean; power: boolean;
+  copies: boolean; private: { id: string; name: string }[]; report: string;
+};
+/** One switch the page moves. The app answers with everything as it is then. */
+export type PhoneSet = { what: "folder"; id: string; on: boolean } | { what: "wifi" | "power" | "copies"; on: boolean } | { what: "forget"; id: string };
+/** The state a switch leads to, shown until the app answers. */
+export function moved(a: PhoneApp, s: PhoneSet): PhoneApp {
+  if (s.what === "folder") return { ...a, folders: a.folders.map(f => f.id === s.id ? { ...f, on: s.on } : f) };
+  if (s.what === "forget") return { ...a, private: a.private.filter(x => x.id !== s.id) };
+  return { ...a, [s.what]: s.on };
+}
+function appOf(a: any): PhoneApp | null {
+  if (!a || !Array.isArray(a.folders)) return null;
+  const n = (v: unknown) => Number.isSafeInteger(v) && (v as number) > 0 ? v as number : 0;
+  return {
+    device: n(a.device), access: a.access === "all" || a.access === "some" ? a.access : "none",
+    folders: a.folders.map((f: any) => ({ id: String(f.id), name: String(f.name), photos: n(f.photos), videos: n(f.videos), on: f.on === true })),
+    wifi: a.wifi === true, power: a.power === true, copies: a.copies === true,
+    private: (Array.isArray(a.private) ? a.private : []).map((x: any) => ({ id: String(x.id), name: String(x.name) })), report: String(a.report ?? ""),
+  };
+}
+
+/** What the app says: its switches, the ids that wait and why, or one of their pictures. Anything else is null. */
+export type Told = { ids: number[]; why: Why } | { photo: Waiting } | { app: PhoneApp | null };
 export function read(data: unknown): Told | null {
   if (typeof data !== "string" || !data.startsWith("{")) return null;
   let m: any; try { m = JSON.parse(data); } catch { return null; }
+  if ("phone" in m) return { app: appOf(m.phone) };
   if (Array.isArray(m.ids)) return { ids: m.ids.map(Number).filter(Number.isFinite), why: Object.hasOwn(WHY, m.why) ? m.why : "" };
   const src = String(m.src ?? "");
   if (!Number.isFinite(m.id) || !Number.isFinite(m.at) || !(m.w > 0) || !(m.h > 0) || !/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(src)) return null;

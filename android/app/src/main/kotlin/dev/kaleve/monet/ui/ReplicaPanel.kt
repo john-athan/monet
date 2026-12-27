@@ -155,7 +155,7 @@ class ReplicaPanel(private val activity: Activity, private val recovery: Boolean
     }
 
     private fun add(uri: Uri?, tree: Boolean, paired: Boolean) {
-        if (uri == null || !expanded || !enabled || !paired || walking != null || saving) return
+        if (uri == null || !expanded || !paired || walking != null || saving) return
         val revision = prefs.revision
         val host = Settings(context).server
         message = ""
@@ -178,12 +178,24 @@ class ReplicaPanel(private val activity: Activity, private val recovery: Boolean
     }
 
     private fun confirm(source: ProposedSource) {
-        if (pending !== source || !expanded || !enabled || saving) return
+        if (pending !== source || !expanded || saving) return
         pending = null
         saving = true
         changed()
-        Bg.load({ runCatching { prefs.add(source.uri, source.tree, source.review.name, source.revision, source.server) }.isSuccess }) { ok ->
+        Bg.load({
+            runCatching {
+                var revision = source.revision
+                if (!prefs.enabled) {  // the first private folder switches the private copies on
+                    check(prefs.revision == revision)
+                    prefs.enabled = true
+                    revision = prefs.revision
+                }
+                prefs.add(source.uri, source.tree, source.review.name, revision, source.server)
+            }.isSuccess
+        }) { ok ->
             saving = false
+            enabled = prefs.enabled
+            ReplicaTask.schedule(context)
             if (ok) {
                 sources = prefs.sources
                 message = ""
@@ -196,6 +208,16 @@ class ReplicaPanel(private val activity: Activity, private val recovery: Boolean
     }
 
     private var pairedNow = false
+
+    /** The page Geräte sent the user here to choose a private folder or file: straight to Android's picker. */
+    fun choose(file: Boolean) {
+        expanded = true
+        changed()
+        pick(if (file) FILE else FOLDER)
+    }
+
+    /** What the page may have changed while this screen was in the background. */
+    fun reread() { enabled = prefs.enabled; sources = prefs.sources; changed() }
 
     /** The pickers' answers; false for a request that is not the panel's. */
     fun onResult(request: Int, result: Int, data: Intent?): Boolean {
@@ -331,13 +353,13 @@ class ReplicaPanel(private val activity: Activity, private val recovery: Boolean
     }
 
     private fun Scope.sending(box: ViewGroup) {
-        box.addView(switchRow("Lokale Kopien", "Auswahl in Monet unter Geräte", { enabled }, true) {
+        box.addView(switchRow("Private Ordner und zusätzliche Kopien", "Was dazugehört, steht in Monet unter Geräte.", { enabled }, true) {
             enabled = it; prefs.enabled = it
             if (!it) cancelReview()
             ReplicaTask.schedule(context)
             changed()
         })
-        box.addView(slot(4f, key = { enabled }) { inner, on ->
+        box.addView(slot(4f, key = { enabled || saving || walking != null || pending != null }) { inner, on ->
             if (!on) return@slot
             inner.addView(label("Deine privaten Dateien bleiben außerhalb der Mediathek. Für Kopien vom Server gelten WLAN und Laden wie für Fotos.", 14f, p.muted))
             inner.addView(action({ "Speichergrenze ändern · $budget GiB" }) {

@@ -262,7 +262,7 @@
         <dt>Standort</dt><dd><a href={point.href} rel="noreferrer">In Imhof oder einer Karten-App öffnen</a></dd>
       {/if}
       <dt>Gesichert</dt><dd class:ok={!!d.backup.verifiedAt}>{#if d.backup.verifiedAt}<Icon name="check" size={15} sw={2.4} />{/if}{backed}</dd>
-      {#if mine}<dt>Kopien</dt><dd><a href="/geraete?sichern=item:{id}">Auf Geräten sichern</a></dd>{/if}
+      {#if mine}<dt>Kopien</dt><dd><a href="/geraete?sichern=item:{id}">Auf einem Gerät behalten</a></dd>{/if}
       <dt>Herkunft</dt><dd>{origin}</dd>
     </dl>
   {:else if error}

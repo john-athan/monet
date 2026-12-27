@@ -3,11 +3,11 @@
   // what it waits for and leads to the app's backup screen.
   import { WHY, type Waiting } from "../lib/waiting";
   import { phone } from "../lib/phone.svelte";
-  import { toast } from "../lib/state.svelte";
+  import { go, toast } from "../lib/state.svelte";
   import { shortDate } from "../lib/format";
   import Icon from "./Icon.svelte";
   let { item }: { item: Waiting } = $props();
-  const tell = () => toast(`${WHY[phone.why]}.`, { ms: 6000, action: { label: "Sicherung", run: () => { location.href = "monet://sicherung"; } } });
+  const tell = () => toast(`${WHY[phone.why]}.`, { ms: 6000, action: { label: "Sicherung", run: () => go("/geraete") } });
 </script>
 <button type="button" class="waiting" class:running={phone.why === "running"} aria-label="{item.kind === 'video' ? 'Video' : 'Foto'}, {shortDate(item.takenAt)}, {WHY[phone.why]}" onclick={tell}>
   <img src={item.local} alt="" draggable="false" />

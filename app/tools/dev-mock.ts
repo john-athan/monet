@@ -98,6 +98,7 @@ let devices = [
   { id: 1, name: "MacBook Pro", kind: "mac", scopes: ["upload", "index"], createdAt: Date.now() - 40 * 86400000, lastSeenAt: Date.now() - 30_000, revokedAt: null, uploads: 5210, lastUpload: Date.now() - 600_000 },
   { id: 2, name: "Pixel 9", kind: "android", scopes: ["upload"], createdAt: Date.now() - 30 * 86400000, lastSeenAt: Date.now() - 240_000, revokedAt: null, uploads: 41208, lastUpload: Date.now() - 240_000 },
 ];
+let grants: any[] = [{ device: 1, selection: "publish", label: "Private Dateien senden" }, { device: 1, selection: "album:4", label: "Hochzeit", digest: "a", head: "a", pending: null, verifiedAt: Date.now() - 2 * 86400000, files: 412, bytes: 3.1e9, created: 1, failedAt: null, fixedAt: null }];
 let sessions = [{ id: "s1", kind: "browser", device: null, createdAt: Date.now() - 86400000, lastSeenAt: Date.now(), userAgent: "Chrome, macOS", current: true }, { id: "s2", kind: "browser", device: null, createdAt: Date.now() - 6 * 86400000, lastSeenAt: Date.now() - 86400000, userAgent: "Safari, iPad", current: false }];
 let creds = [{ id: "c1", name: "Monet", createdAt: Date.now() - 20 * 86400000, lastUsedAt: Date.now() - 3600_000 }];
 
@@ -222,6 +223,15 @@ Bun.serve({
         theme: household.members[owner - 1].theme, secondCopy: { n: 2117, last: Date.now() - 40_000_000 },
         files: { done: 0, total: 0 }, speech: { done: 0, total: 0 }, docs: { n: 0, pending: 0 },
         stages: { thumbs: { done: items.length - 3, total: items.length }, clip: { done: items.length - 200, total: items.length }, faces: { done: items.length - 3, total: items.length }, ocr: { done: items.length - 3, total: items.length }, labels: { done: items.length - 200, total: items.length } }, devices: devices.length, lastUpload: Date.now() - 30 * 60_000 });
+      if (p === "/api/replicas/health") return json({ total: 12006, verified: 12006, missing: 0, issues: [], last: Date.now() - 3 * 60_000 });
+      if (p === "/api/replicas/grants" && m === "POST") {
+        const b = await req.json(); grants = grants.filter(g => g.device !== b.device || g.selection !== b.selection);
+        if (b.enabled) grants.push({ device: b.device, selection: b.selection, label: b.selection === "library" ? "Ganze Mediathek" : "Chiemsee 2026", digest: null, verifiedAt: null, pending: null, head: null, files: null, bytes: null, created: null, failedAt: null, fixedAt: null });
+        return json({ ok: true });
+      }
+      if (p === "/api/replicas/grants") return json(grants);
+      if (p === "/api/replicas/options") return json(["Chiemsee 2026", "Hochzeit", "Balkon"].map((label, i) => ({ selection: `${u.searchParams.get("kind")}:${i + 1}`, label })));
+      if (p === "/api/replicas/preview") return json({ label: "Chiemsee 2026", files: 214, bytes: 1.4e9, extra: 1.1e9, rules: [], current: false, coverage: { without: 150, one: 64, several: 0, sample: ["Chiemsee/IMG_2041.jpg"], devices: devices.map(d => ({ device: d.id, files: d.id === 1 ? 64 : 0, current: false })) } });
       if (p === "/api/devices/pair") return json({ code: "K7M2QX4P", expiresAt: Date.now() + 10 * 60_000 });
       if ((r = /^\/api\/devices\/(\d+)$/.exec(p)) && m === "DELETE") { devices = devices.filter(d => d.id !== Number(r![1])); return json({ ok: true }); }
       if (p === "/api/devices") return json(devices);

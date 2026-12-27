@@ -4,6 +4,7 @@ import android.app.job.JobInfo
 import android.content.Context
 import dev.kaleve.device.ApiError
 import dev.kaleve.device.Unauthorized
+import dev.kaleve.monet.OpenPage
 import dev.kaleve.monet.core.ReplicaDisk
 import dev.kaleve.monet.core.ReplicaLimit
 import dev.kaleve.monet.core.ReviewLimit
@@ -16,7 +17,9 @@ import java.util.concurrent.CancellationException
 /** One round of private copies: send what was chosen on this phone, receive what was granted to it. */
 class ReplicaTask(private val ctx: Context, private val job: Run) {
     /** True when it has to be tried again. */
-    fun run(): Boolean {
+    fun run(): Boolean = try { round() } finally { OpenPage.changed() }
+
+    private fun round(): Boolean {
         val prefs = ReplicaPreferences(ctx)
         val revision = prefs.revision
         if (!prefs.enabled) return false

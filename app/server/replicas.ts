@@ -17,9 +17,10 @@ export function destination(p: Principal): number {
 }
 
 export function plans(p: Principal) {
+  const device = destination(p);
   const keys = (db.query("SELECT selection FROM replica_grant WHERE device_id = ? ORDER BY selection")
-    .all(destination(p)) as { selection: string }[]).map(r => r.selection);
-  return { selections: keys.filter(k => k !== "publish"), publish: keys.includes("publish") };
+    .all(device) as { selection: string }[]).map(r => r.selection);
+  return { device, selections: keys.filter(k => k !== "publish"), publish: keys.includes("publish") };
 }
 
 export function allowed(p: Principal, key: string) {
