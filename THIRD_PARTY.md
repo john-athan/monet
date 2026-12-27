@@ -1,7 +1,16 @@
 # Third-party material
 
-This file records findings of the provenance gate that were looked into. Dependencies are pinned in `app/bun.lock`; the
-Android app has none beside the Kotlin standard library, which comes with the compiler pinned in `android/tools/apk.pin`.
+| What | Where | Source | License |
+| --- | --- | --- | --- |
+| Svelte | `app/`, pinned in `app/bun.lock`, compiled into the page | <https://svelte.dev> | MIT, Copyright (c) 2016-2026 Svelte Contributors |
+| clsx, esm-env | `app/tools/build-app.ts` | <https://github.com/lukeed/clsx>, <https://github.com/benmccann/esm-env> | MIT, Copyright (c) Luke Edwards, (c) Benjamin McCann |
+| onnxruntime-web | `app/vendor/ort/` | see `app/vendor/README.md` | MIT, Copyright (c) Microsoft Corporation |
+| Kotlin standard library | the Android app, with the compiler pinned in `android/tools/apk.pin` | <https://kotlinlang.org> | Apache-2.0 |
+
+The paintings in `app/client/art/` and `mac/Resources/` are original images made for Monet with an image generator, none
+is a reproduction: `app/docs/artwork.md` tells how. The marks next to them are drawn by this repository.
+
+Below are findings of the provenance gate that were looked into.
 
 ## Reviewed and cleared
 
