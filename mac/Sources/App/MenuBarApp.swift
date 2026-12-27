@@ -66,8 +66,14 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
 
     /// The Dock icon, Spotlight or the Finder on a Monet that runs already.
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { openLibrary() }
+        if !Self.showsWindow(app.windows) { openLibrary() }
         return true
+    }
+
+    /// `hasVisibleWindows` counts the indexer's window, parked off the screen for as long as Monet runs. Only a
+    /// window with a title bar is one the owner can see.
+    static func showsWindow(_ windows: [NSWindow]) -> Bool {
+        windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }
     }
 
     private func openLibrary(_ url: URL? = nil) {

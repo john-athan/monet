@@ -5,6 +5,9 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+### Fixed
+- Mac: a click on Monet in the Dock or in Spotlight opens the library again while Monet runs in the menu bar. It did nothing, because the hidden window that analyses photos counted as an open one.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added
