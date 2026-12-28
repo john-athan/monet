@@ -1,6 +1,6 @@
 // Which viewer shows a file: the table of docs/viewer.md "What is shown how", by extension, case-insensitive.
 import { extOf } from "../../server/docsniff";
-import type { Kind } from "../types";
+import type { FileRef, Kind } from "../types";
 
 const OF: Record<string, Kind> = {};
 const put = (k: Kind, list: string) => { for (const e of list.split(" ")) OF[e] = k; };
@@ -20,3 +20,5 @@ export function kindOf(name: string): Kind {
   const e = extOf(name.replace(/^.*[\\/]/, ""));
   return (e && Object.hasOwn(OF, e) ? OF[e] : "other");
 }
+/** The same for a file of the row. */
+export const kindOfFile = (f: FileRef): Kind => f.k ?? kindOf(f.name);

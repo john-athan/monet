@@ -664,11 +664,11 @@ export async function pageFile(d: Row, k: "p" | "t", n: number): Promise<string 
 // straight from the original, not from the rendered pages, and are cached under the content's hash.
 const sizesOf = new Map<string, [number, number][]>();
 /** Every page's size in PDF points, from pdfinfo; when that fails, the first page's size (vips) for all of them. */
-export async function pdfSizes(d: Row): Promise<[number, number][] | null> {
-  if (d.format !== "pdf") return null;
-  const hit = sizesOf.get(d.sha256);
+export const pdfSizes = async (d: Row) => d.format === "pdf" ? sizesOfPdf(d.sha256, join(ORIGINALS, d.orig_path)) : null;
+/** The page sizes of the PDF at `pdf`; `key` names its content. */
+export async function sizesOfPdf(key: string, pdf: string): Promise<[number, number][] | null> {
+  const hit = sizesOf.get(key);
   if (hit) return hit;
-  const pdf = join(ORIGINALS, d.orig_path);
   let out: [number, number][] = [];
   try {
     const t = await runText(["pdfinfo", "-f", "1", "-l", "100000", pdf], 30_000);
@@ -684,25 +684,44 @@ export async function pdfSizes(d: Row): Promise<[number, number][] | null> {
   }
   if (!out.length) return null;
   if (sizesOf.size > 64) sizesOf.delete(sizesOf.keys().next().value!);
-  sizesOf.set(d.sha256, out);
+  sizesOf.set(key, out);
   return out;
 }
 /** Page `p` (0-based) at about `w` pixels wide (rounded up to 200, at most 2400), as webp; null when there is none. */
-export async function pdfPageAt(d: Row, p: number, w: number): Promise<string | null> {
-  const sizes = await pdfSizes(d);
+export const pdfPageAt = async (d: Row, p: number, w: number) =>
+  d.format === "pdf" ? pageOfPdf(d.sha256, join(ORIGINALS, d.orig_path), p, w, wq => derived(d.sha256, `-e${p}-${wq}.webp`)) : null;
+/** The same of the PDF at `pdf`, whose content `key` names; `to` says where the picture of a width is kept. */
+export async function pageOfPdf(key: string, pdf: string, p: number, w: number, to: (wq: number) => string): Promise<string | null> {
+  const sizes = await sizesOfPdf(key, pdf);
   if (!sizes || !Number.isInteger(p) || p < 0 || p >= sizes.length) return null;
   const wq = Math.min(2400, Math.max(200, Math.ceil((Number.isFinite(w) ? w : 1200) / 200) * 200));
-  const out = derived(d.sha256, `-e${p}-${wq}.webp`);
-  if (existsSync(out)) return out;
+  return makeOnce(to(wq), out => vipsWebp(`${pdf}[page=${p}]`, out, `${wq}x`, 85));
+}
+/** The file `out`, made by `make` in the queue when it is not there yet; requests at the same time make it once. null: it cannot be made. */
+export function makeOnce(out: string, make: (out: string) => Promise<unknown>): Promise<string | null> {
+  if (existsSync(out)) return Promise.resolve(out);
   let job = inflight.get(out);
   if (!job) {
-    job = enqueue(async () => { if (!existsSync(out)) await vipsWebp(`${join(ORIGINALS, d.orig_path)}[page=${p}]`, out, `${wq}x`, 85); return out; })
-      .catch((e): null => { console.error(`editor page ${p} of doc ${d.id}:`, (e as Error).message); return null; })
+    job = enqueue(async () => { if (!existsSync(out)) await make(out); return out; })
+      .catch((e): null => { console.error(`${basename(out)}:`, (e as Error).message); return null; })
       .finally(() => inflight.delete(out));
     inflight.set(out, job);
   }
   return job;
 }
+/** A picture at most `w` pixels on its longest side, turned upright. */
+export const pictureAt = (path: string, w: number, out: string) => makeOnce(out, o => vipsWebp(path, o, `${w}x${w}>`, 85));
+/** An office file at `src` (its name ends in its format) as a PDF at `out`. */
+export const officeToPdf = (src: string, out: string) => makeOnce(out, async o => {
+  const work = join(DATA, "up", `pdf-${process.pid}-${now()}`);
+  mkdirSync(work, { recursive: true });
+  try {
+    await soffice(["--convert-to", "pdf", "--outdir", work, resolve(src)]);
+    const made = readdirSync(work).find(f => f.endsWith(".pdf"));
+    if (!made) throw new Error("soffice wrote no pdf");
+    place(join(work, made), o);
+  } finally { rmSync(work, { recursive: true, force: true }); }
+});
 
 /* ---------- sheets ---------- */
 /** rows [from, from + n) of sheet i, n at most 1000: read from the NDJSON by seeking to the nearest indexed row before `from` */

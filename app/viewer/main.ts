@@ -1,6 +1,6 @@
 // The viewer page: the bar, the content of one file at a time, the strip, the Lichttisch, the keys. docs/viewer.md.
 import type { FileRef, Kind, Row } from "./types";
-import { kindOf } from "./read/kind";
+import { kindOfFile } from "./read/kind";
 import { act, blockCache, fileBytes, getRow, params, platform, writeFile } from "./ui/bridge";
 import { copyName } from "./edit/editor";
 import { blankFile, freshName, type BlankFormat } from "./edit/blank";
@@ -93,7 +93,7 @@ function renderBar() {
   if (macLike) acts.append(iconBtn("ordner-suche", "Im Finder zeigen", () => { void act("reveal", { i: it.i }); }));
   if (row.canWiden) acts.append(iconBtn("ordner", "Ganzen Ordner zeigen", () => { void act("widen", { i: it.i }); }));
   if (many) acts.append(iconBtn("fotos", "Lichttisch", toggleTisch));
-  if (it) acts.append(more.el);
+  if (it && !row.ro) acts.append(more.el);
 }
 function ask(p: Prompt | null) { prompt = p; renderBar(); }
 const cancelPrompt = () => { const p = prompt; if (!p) return; p.buttons[p.buttons.length - 1].on(); };
@@ -327,7 +327,7 @@ async function show(i: number, t0 = performance.now(), restore = false) {
   idx = i;
   const it = row.items[i];
   if (!it) { content.replaceChildren(errorBox()); return; }
-  const kind = kindOf(it.name);
+  const kind = kindOfFile(it);
   setStatus("");
   void act("shown", { i: it.i });
   document.title = it.name;
@@ -361,7 +361,7 @@ function prepare(i: number) {
   for (const d of [1, -1]) {
     const it = row.items[i + d];
     if (!it) continue;
-    const kind = kindOf(it.name);
+    const kind = kindOfFile(it);
     if (kind === "image" || kind === "pdf") preloadMedia(it, kind);
     else if (DOC_KINDS.includes(kind)) entries.get(it, kind);
   }
@@ -379,7 +379,7 @@ function step(d: -1 | 1) { goto(idx + d); }
 function closeTisch(restore: boolean) {
   if (!tisch) return;
   tisch.destroy(); tisch.el.remove(); tisch = null;
-  if (restore && quickLook(kindOf(row.items[idx].name))) preview(true);
+  if (restore && quickLook(kindOfFile(row.items[idx]))) preview(true);
   view?.focus?.();
 }
 function toggleTisch() {

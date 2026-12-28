@@ -6,9 +6,12 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 ## [Unreleased]
 
 ### Added
+- Zip archives in the Ablage open like folders: walk through them, zips inside included, and open every file in the viewer it has elsewhere (pictures, PDFs, tables, texts, presentations, videos, sound). Nothing has to be unpacked, and any single file can be downloaded.
+- Notizen has its own tab in the phone's bar. Dinge moved beside Personen there. On Android (0.11) a long press on the icon starts a new note.
 - Choose which folders your phone backs up right in the library, at the top of Geräte und Sicherung, together with "Nur über WLAN" and "Nur beim Laden". Needs Android 0.10; with an older app a button leads to its own screen.
 
 ### Changed
+- The page with everything is called Mediathek instead of Fotos, since it shows files and notes as well.
 - Private folders have a section of their own. On the phone one tap allows them and opens the folder dialog; that took three separate settings before.
 - "Sicherungen auf deinen Geräten" is now "Zusätzliche Kopien" and says what it is for: keeping an album, a folder or the whole library a second time on a Mac or phone.
 

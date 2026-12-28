@@ -7,7 +7,7 @@
 
 <header>
   <nav aria-label="Einstellungen">
-    <Link href="/" class="back"><Icon name="back" size={18} sw={2} />Fotos</Link>
+    <Link href="/" class="back"><Icon name="back" size={18} sw={2} />Mediathek</Link>
     <div class="tools">
       <Link href={devices ? "/haushalt" : "/geraete"} class="other">
         <Icon name={devices ? "stil" : "cloud"} size={20} />

@@ -120,7 +120,7 @@ export function pageHtml(): { html: string; csp: string } | null {
   return page;
 }
 /** The query the viewer reads: the web platform, the bridge's path, the owner's style, where closing goes. */
-export function pageQuery(id: number, theme: string, back: string | null): string {
+export function pageQuery(id: number, theme: string, back: string | null, base = `/api/edit/${id}`): string {
   const b = back && /^\/(?![\/\\])[^\s]*$/.test(back) ? back : `/datei/${id}`;
-  return new URLSearchParams({ platform: "web", base: `/api/edit/${id}`, style: theme, back: b }).toString();
+  return new URLSearchParams({ platform: "web", base, style: theme, back: b }).toString();
 }

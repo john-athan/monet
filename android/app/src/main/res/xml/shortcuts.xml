@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long press on the icon: straight to the backup screen. -->
+<!-- Long press on the icon: a new note, the backup screen, restoring. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="notiz"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/notiz_kurz">
+        <intent
+            android:action="dev.kaleve.monet.NOTE"
+            android:targetPackage="dev.kaleve.monet"
+            android:targetClass="dev.kaleve.monet.BrowseActivity" />
+    </shortcut>
     <shortcut
         android:shortcutId="sicherung"
         android:enabled="true"

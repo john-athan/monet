@@ -464,7 +464,7 @@ export function pdfView(item: FileRef, ctx: Ctx): View {
   /** Parse after the first screen; the editor and the tool bar appear when the file is understood. */
   async function openDoc() {
     try {
-      if (item.size > EDIT_MAX) return;
+      if (item.size > EDIT_MAX || ctx.row.ro) return;
       const d = await PdfDoc.open(await readWhole(item));
       if (destroyed) return;
       doc = d;

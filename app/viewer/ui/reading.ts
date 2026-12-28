@@ -176,7 +176,7 @@ export function docxView(e: Entry, ctx?: Ctx): View {
       outline(d.outline.map(o => ({ target: els[o.block], level: o.level, text: o.text })));
     }
     applyKeep();
-    if (e.done && d.done && d.env && !arming && !armed) void arm(d);
+    if (e.done && d.done && d.env && !arming && !armed && !ctx?.row.ro) void arm(d);
     firstDone();
   }
 

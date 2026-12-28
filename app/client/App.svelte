@@ -78,7 +78,7 @@
     if ((m = /^\/datei\/(\d+)$/.exec(p))) return { name: "datei", id: Number(m[1]) };
     return { name: "fotos" };
   });
-  const TITLES: Record<string, string> = { notizen: "Notizen", notiz: "Notiz", setup: "Einrichten", login: "Anmelden", fenster: "Fenster freigeben", fotos: "Fotos", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", aufnahmen: "Aufnahmen", datei: "Datei" };
+  const TITLES: Record<string, string> = { notizen: "Notizen", notiz: "Notiz", setup: "Einrichten", login: "Anmelden", fenster: "Fenster freigeben", fotos: "Mediathek", suche: "Suche", foto: "Foto", personen: "Personen", person: "Person", dinge: "Dinge", orte: "Orte", ort: "Ort", alben: "Alben", album: "Album", serie: "Serie", momente: "Momente", moment: "Moment", geraete: "Geräte und Sicherung", haushalt: "Haushalt", ablage: "Ablage", dokumente: "Dokumente", tabellen: "Tabellen", praesentationen: "Präsentationen", buecher: "Bücher", audio: "Audio", aufnahmen: "Aufnahmen", datei: "Datei" };
   $effect(() => { document.title = `${TITLES[route.name]} · ${themeOf(theme()).brand}`; });
   $effect(() => {
     const color = tokens(themeOf(theme()).key, light()).ground;

@@ -205,6 +205,16 @@ export interface NoteSave { mtime: number; md?: string; title?: string | null; f
 export interface NoteSaved { mtime: number; title: string; versions: number }
 /** an EPUB: the reading order and the table of contents; href is a path inside the book, served at /media/doc/:id/book/<href> */
 export interface BookOut { spine: { href: string; title: string | null }[]; toc: { title: string; href: string; depth: number }[] }
+/** One folder inside a zip (docs/files.md, "Archives"). `chain` names a zip within the zip. */
+export interface ArchiveOut {
+  path: string; crumbs: { chain: string; name: string }[];
+  /** the whole archive: its files and their size */
+  total: number; totalBytes: number;
+  folders: { name: string; files: number; bytes: number }[];
+  files: { i: number; name: string; bytes: number; at: number; zip?: boolean; /** behind a password, or packed in a way Monet does not read */ locked?: boolean }[];
+  /** files of this folder that are not listed */
+  more: number;
+}
 export interface DocDetail extends Omit<DocSummary, "owner"> {
   owner: number; sha256: string; mime: string; origName: string | null; uploadedAt: number;
   /** why rendering failed, in German, when state is 'failed' */

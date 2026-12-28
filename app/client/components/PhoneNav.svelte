@@ -1,16 +1,14 @@
 <script lang="ts">
-  import { SECTIONS, sectionOf } from "../lib/nav";
+  import { PHONE, phoneTabOf } from "../lib/nav";
   import { local } from "../lib/state.svelte";
   import Link from "./Link.svelte";
   import Icon from "./Icon.svelte";
-  const cur = $derived(sectionOf(local()));
-  // one more tab: the Ablage, current on all four file pages
-  const TABS = [...SECTIONS, { key: "ablage", path: "/ablage", label: "Ablage", room: "--water" }];
+  const cur = $derived(phoneTabOf(local()));
 </script>
-<nav aria-label="Bereiche" data-vt="tabs" style="grid-template-columns:repeat({TABS.length}, minmax(max-content, 1fr))">
-  {#each TABS as s}
+<nav aria-label="Bereiche" data-vt="tabs" style="grid-template-columns:repeat({PHONE.length}, minmax(max-content, 1fr))">
+  {#each PHONE as s (s.key)}
     <Link href={s.path} class={s.key === cur ? "on" : "tab"} aria-current={s.key === cur ? "page" : undefined}>
-      <span class="icon" style="--room:var({s.room})"><Icon name={s.key} size={22} sw={s.key === cur ? 2 : 1.8} /></span>{s.label}
+      <span class="icon" style="--room:var({s.room})"><Icon name={s.key === "notizen" ? "notiz" : s.key} size={22} sw={s.key === cur ? 2 : 1.8} /></span>{s.label}
       {#if s.key === cur}<span class="mk" aria-hidden="true"><span class="dab stroke" style="inset:0;background:var({s.room});transform:rotate(-4deg)"></span></span>{/if}
     </Link>
   {/each}

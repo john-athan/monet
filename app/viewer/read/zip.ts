@@ -4,6 +4,14 @@ import { readRange } from "./util";
 import { localBytes } from "../../shared/bytes";
 
 const STEP = 1 << 20;
+/** Directories bigger than this are not read into memory. */
+const CD_MAX = 256 << 20;
+// Names are UTF-8 today, flagged or not; an old Windows or DOS packer wrote code page 437, where "ü" is 0x81.
+const CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0";
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+function nameOf(b: Uint8Array): string {
+  try { return utf8.decode(b); } catch { let s = ""; for (const c of b) s += c < 128 ? String.fromCharCode(c) : CP437[c - 128]; return s; }
+}
 const u64 = (dv: DataView, o: number) => Number(dv.getBigUint64(o, true));
 
 /** null for anything that is not a zip (also for a zip whose directory is damaged). */
@@ -35,10 +43,9 @@ async function open(src: Bytes): Promise<Zip | null> {
       if (r.length >= 56 && rv.getUint32(0, true) === 0x06064b50) { count = u64(rv, 32); cdSize = u64(rv, 40); cdOff = u64(rv, 48); }
     }
   }
-  if (cdOff + cdSize > src.size) return null;
+  if (cdSize > CD_MAX || cdOff + cdSize > src.size) return null;
   const cd = await readRange(src, cdOff, cdSize);
   const cv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength);
-  const dec = new TextDecoder();
   const entries = new Map<string, ZipEntry>();
   for (let p = 0, k = 0; k < count && p + 46 <= cd.length; k++) {
     if (cv.getUint32(p, true) !== 0x02014b50) return null;
@@ -46,7 +53,7 @@ async function open(src: Bytes): Promise<Zip | null> {
     let csize = cv.getUint32(p + 20, true), size = cv.getUint32(p + 24, true), off = cv.getUint32(p + 42, true);
     const nl = cv.getUint16(p + 28, true), xl = cv.getUint16(p + 30, true), cl = cv.getUint16(p + 32, true);
     if (p + 46 + nl + xl > cd.length) return null;
-    const name = dec.decode(cd.subarray(p + 46, p + 46 + nl));
+    const name = nameOf(cd.subarray(p + 46, p + 46 + nl));
     if (size === 0xffffffff || csize === 0xffffffff || off === 0xffffffff) { // zip64 extra field: only the maxed fields, in this order
       for (let x = p + 46 + nl, xe = x + xl; x + 4 <= xe;) {
         const id = cv.getUint16(x, true), len = cv.getUint16(x + 2, true);
@@ -60,13 +67,14 @@ async function open(src: Bytes): Promise<Zip | null> {
         x += 4 + len;
       }
     }
-    entries.set(name, { name, method, csize, size, off });
+    const locked = (cv.getUint16(p + 8, true) & 1) === 1;
+    entries.set(name, { name, method, csize, size, off, dos: cv.getUint32(p + 12, true), ...(locked ? { locked } : {}) });
     p += 46 + nl + xl + cl;
   }
 
   const stream = (name: string): ReadableStream<Uint8Array> | null => {
     const en = entries.get(name);
-    if (!en || (en.method !== 0 && en.method !== 8)) return null;
+    if (!en || en.locked || (en.method !== 0 && en.method !== 8)) return null;
     if (en.size === 0 && en.csize <= 2) return new ReadableStream({ start(c) { c.close(); } });
     let pos = -1, end = 0;
     const raw = new ReadableStream<Uint8Array<ArrayBuffer>>({

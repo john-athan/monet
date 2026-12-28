@@ -35,7 +35,7 @@
 <div class="p">
   {#if a?.notes.length}<div class="nts"><NoteStrip notes={a.notes} /></div>{/if}
   {#if error}<p class="m" role="alert">{error}</p>{:else if !a}<Loading />{:else if !a.items.length}<Empty title="Das Album ist noch leer" icon="alben" text={viewing() == null ? "Wähle Fotos in der Übersicht und tippe auf „Zum Album“." : ""}>
-    <Link href="/" class="secondary"><Icon name="fotos" size={18} />Zu den Fotos</Link>
+    <Link href="/" class="secondary"><Icon name="fotos" size={18} />Zur Mediathek</Link>
   </Empty>{:else}<Grid items={a.items} />{/if}
 </div>
 <style>

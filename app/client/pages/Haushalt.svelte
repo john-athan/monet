@@ -118,7 +118,7 @@
             <div class="row">
               <span class="portrait"><Painting theme={m.theme} /></span>
               <span class="tx"><b>{m.name}</b><span class="m small">{themeOf(m.theme).painter}{m.joined || m.count ? `, ${count(m.count, "Foto", "Fotos")}` : ""}{standing(m.id, m.joined)}</span></span>
-              {#if m.joined || m.count}<Link href={within("/", m.id)} raw class="chipb">{genitive(m.name)} Fotos</Link>{/if}
+              {#if m.joined || m.count}<Link href={within("/", m.id)} raw class="chipb">{genitive(m.name)} Mediathek</Link>{/if}
               {#if admin && a}
                 <span class="acts">
                   <button type="button" class="quiet" onclick={() => again(m.id, m.name)}>{a.status === "active" ? "Neuer Passkey" : "Neuer Link"}</button>

@@ -6,6 +6,7 @@
   import { toast, viewing } from "../lib/state.svelte";
   import { num, count } from "../lib/format";
   import PageHead from "../components/PageHead.svelte";
+  import PeopleTabs from "../components/PeopleTabs.svelte";
   import Link from "../components/Link.svelte";
   import Loading from "../components/Loading.svelte";
   import Empty from "../components/Empty.svelte";
@@ -53,6 +54,7 @@
   const nope = () => { if (sug) { no = [...no, `${sug.unnamed}-${sug.named}`]; save("monet-nein", no); } };
 </script>
 
+<PeopleTabs />
 <PageHead title="Personen" room="--esszimmer" sub={p ? `${num(p.named.length)} mit Namen, ${num(p.unnamed.length)} noch ohne` : ""} />
 {#if people.error}<p class="error" role="alert">{people.error}<button class="secondary" type="button" onclick={() => loadPeople(true)}>Erneut versuchen</button></p>{/if}
 {#if !p && !people.error}<Loading text="Die Gesichter kommen" />{:else if p}

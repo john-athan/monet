@@ -1,8 +1,8 @@
 // The contract between the readers (viewer/read/, pure, no DOM) and the UI (viewer/ui/). docs/viewer.md is the whole picture.
 
 /** One file of the row, as GET /row reports it. `w`: it can be written back (docs/viewer.md, "Editing"). */
-export interface FileRef { i: number; name: string; size: number; mtime: number; w?: boolean }
-export interface Row { items: FileRef[]; start: number; folder: string | null; canWiden: boolean }
+export interface FileRef { i: number; name: string; size: number; mtime: number; w?: boolean; /** how to show it, when the bridge knows better than the name */ k?: Kind }
+export interface Row { items: FileRef[]; start: number; folder: string | null; canWiden: boolean; /** nothing in it can be changed (the files inside an archive) */ ro?: boolean }
 
 /** A file seen through ranged reads (GET /f/<i>?o=&l= in the UI, a Uint8Array in tests). */
 export interface Bytes {

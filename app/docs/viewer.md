@@ -29,7 +29,7 @@ The viewer page and the files share one origin, so the page fetches relative pat
 | Mac | `monet-file://viewer` | `WKURLSchemeHandler` in the viewer window's WKWebView |
 | Android | `https://monet.viewer` | `WebViewClient.shouldInterceptRequest`; nothing reaches the network |
 | dev, tests | `http://127.0.0.1:<port>` | `app/tools/viewer-dev.ts` |
-| web | the site, under `base` | the server's `/api/edit/<id>/...` (docs/files.md, "Editing in the browser") |
+| web | the site, under `base` | the server's `/api/edit/<id>/...` (docs/files.md, "Editing in the browser"), `/api/archiv/...` for a file in a zip ("Archives") |
 
 `?base=<path>` puts every request below under that path (the web app has its own routes at the root); the apps and the
 dev server give none. `i` names a file: an index of the row on the Mac, Android and dev, the file's id on the web. The
@@ -40,7 +40,7 @@ Every response carries `Cache-Control: no-store` except page images, which may b
 | Request | Answer |
 |---|---|
 | `GET /viewer.html?style=<monet\|ernst\|magritte>&platform=<mac\|android\|dev>` | the page |
-| `GET /row` | `{items:[{i, name, size, mtime}], start, folder, canWiden}`: the files to move through, in order. `start` is the index to show first. `folder` is the folder's name when the row is a folder, else null. `canWiden` is true on Android while the row is a single file whose folder could be granted. `mtime` in ms. |
+| `GET /row` | `{items:[{i, name, size, mtime}], start, folder, canWiden}`: the files to move through, in order. `start` is the index to show first. `folder` is the folder's name when the row is a folder, else null. `canWiden` is true on Android while the row is a single file whose folder could be granted. `mtime` in ms. An item may name its `k` (the kind to show it as, when the bridge knows better than the name), and the row may be `ro` (nothing in it can be changed: a file in an archive, docs/files.md). |
 | `GET /f/<i>` | the file's bytes. `?o=<offset>&l=<length>` returns that slice (length capped at 16 MiB, cut at the end of the file). `application/octet-stream`. |
 | `GET /f/<i>/image?w=<px>` | the image decoded by the system, longest side at most `w`, EXIF orientation applied, as JPEG (PNG when it has alpha). 404 when the system cannot decode it. Mac: ImageIO (HEIC, RAW). Android: ImageDecoder. |
 | `GET /f/<i>/thumb?w=<px>` | a thumbnail, longest side at most `w`, or 404. Mac: QLThumbnailGenerator (every type). Android: images, the first PDF page and a frame of a video. |

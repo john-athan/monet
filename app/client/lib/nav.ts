@@ -1,6 +1,6 @@
 // The rooms of Giverny: each section has its colour. Dinge got the violet of the water lilies at dusk.
 export const SECTIONS = [
-  { key: "fotos", path: "/", label: "Fotos", room: "--teich" },
+  { key: "fotos", path: "/", label: "Mediathek", room: "--teich" },
   { key: "personen", path: "/personen", label: "Personen", room: "--esszimmer" },
   { key: "dinge", path: "/dinge", label: "Dinge", room: "--seerosen" },
   { key: "orte", path: "/orte", label: "Orte", room: "--garten" },
@@ -18,6 +18,12 @@ export const FILES = [
 ] as const;
 export type FileKey = (typeof FILES)[number]["key"];
 export type SectionKey = (typeof SECTIONS)[number]["key"] | "ablage";
+/** The phone's bar: a note is one tap away. Dinge has no tab there, it is the second tab of the page Personen. */
+export const PHONE = [SECTIONS[0], SECTIONS[1], FILES[0], SECTIONS[3], SECTIONS[4], FILES[1]];
+export function phoneTabOf(path: string): (typeof PHONE)[number]["key"] {
+  const s = sectionOf(path);
+  return s === "dinge" ? "personen" : s === "ablage" && /^\/notiz(en)?(\/|$)/.test(path) ? "notizen" : s;
+}
 /** The recordings, a tab of Audio with an address of its own. */
 export const RECORDINGS = "/audio/aufnahmen";
 /** Which of the file pages a path is (the Ablage owns its folders, Audio its recordings), null for anything else. */

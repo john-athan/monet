@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Fotos: the whole library as days. Phone per Phone-Fotos, desktop per Desktop-Fotos.
+  // Mediathek: the whole library as days, photos, videos, files and notes together.
   import { tick, onMount } from "svelte";
   import { app, sel, selectEnd, view, viewing, member, genitive } from "../lib/state.svelte";
   import { tl, loadMore, band, loadBand, status, lists, refreshTimeline, jumper } from "../lib/stores.svelte";
@@ -70,7 +70,7 @@
   const showBand = $derived(!app.wide && band.loaded && band.months.length > 1 && days.length > 0);
 </script>
 
-<h1 class="sr">{guest ? genitive(guest.name) + " Fotos" : "Meine Fotos"}</h1>
+<h1 class="sr">{guest ? genitive(guest.name) + " Mediathek" : "Meine Mediathek"}</h1>
 {#if !app.wide}
   <header>
     <div class="row">

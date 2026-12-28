@@ -107,6 +107,25 @@ Actions are POST on the web (the server refuses state changes by GET and from an
 `{ok:false, message[, conflict]}` with status 200, as the bridge expects. Saves are limited by the server's request
 size (40 MiB).
 
+## Archives
+
+A zip that is none of the formats above stays `kind = 'other'`, `format = 'zip'`. Its page lists what is inside, one
+folder at a time (client/components/ArchiveView.svelte; the place is in the address: `?in=` the zip within the zip,
+`?pfad=` the folder). A file opens in the viewer page, `/bearbeiten/archiv/<id>/<chain>/<i>`, with the read-only
+bridge of server/archive.ts under `/api/archiv/<id>/<chain>/<i>`. `<chain>` is `r`, or `r-12-5` for a zip in a zip (up to
+5 deep); `<i>` is the entry's number in the directory.
+
+| Rule | Why |
+|---|---|
+| Nothing is unpacked ahead; a file is inflated when it is opened, into `$MONET_DATA/ar/`, under a name made of the archive's hash and the entry's number | an archive can hold a million files, and a name like `../../x` never becomes a path |
+| The cache keeps 4 GB (`MONET_ARCHIVE_CACHE`) and nothing for more than 7 days unseen | the disk is shared; everything in it can be made again |
+| An entry that inflates to more than its directory says is dropped, as is one the disk has no room for | a zip bomb |
+| Over 2 GB: listed, only downloaded. Behind a password: listed only | the first would fill the cache, the second cannot be read |
+| `__MACOSX`, `._*`, `.DS_Store`, `Thumbs.db` are left out | packers put them there, people did not |
+| Names are UTF-8, else code page 437 | what old Windows packers wrote |
+| The row names the kind of each file (`k`): by its name, else text when its first bytes are; office files the viewer has no reader for come as a PDF by LibreOffice | "Makefile" and "main.tex" are read, a pptx is shown |
+| Nothing can be changed: the row says `ro`, a write is answered `{ok:false}` | a changed file would mean writing the archive again |
+
 ## Rendering (server/docs.ts)
 
 The upload answers as soon as the original is stored and the row is in (`state = 'pending'`). Rendering runs
@@ -217,6 +236,8 @@ GET  /api/docs/:id/versions       -> DocVersions  the current content first (id 
 POST /api/docs/:id/versions/:v/restore            -> {id, name, size, mtime}; the owner's
 GET  /media/doc/:id/v/:v          a version's original, as a download named "<title> (<day>).<format>"
 POST /api/docs/new NewDocIn       -> DocSummary   an empty file in a folder of your own (New files)
+GET  /api/archiv/:id/:chain/liste?pfad=   one folder of a zip (Archives); /api/archiv/:id/:chain/:i/... its files' bridge
+GET  /bearbeiten/archiv/:id/:chain/:i     a file of a zip in the viewer
 GET  /bearbeiten/:id              the editor page (Editing in the browser); /api/edit/:id/... its bridge
 ```
 DocDetail gains `editable` (the editor opens it) and `versions` (how many earlier contents it keeps).

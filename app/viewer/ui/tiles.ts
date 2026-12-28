@@ -1,7 +1,7 @@
 // The strip of thumbnails at the bottom and the Lichttisch: both are virtual, so a folder of thousands of files costs
 // a few dozen elements. A thumbnail the system cannot make (404) becomes the drawing of its kind.
 import type { FileRef, Kind } from "../types";
-import { kindOf } from "../read/kind";
+import { kindOfFile } from "../read/kind";
 import { h } from "./dom";
 import { icon, iconBtn } from "./icon";
 import { thumbUrl } from "./bridge";
@@ -11,7 +11,7 @@ import { stripRange } from "./gridmath";
 export const TILE = 62; // 56 px tile and 6 px gap
 
 function thumb(item: FileRef, w: number, big = false): HTMLElement {
-  const kind: Kind = kindOf(item.name);
+  const kind: Kind = kindOfFile(item);
   const box = h("div", { class: big ? "thumb big" : "thumb" });
   const img = h("img", { alt: "", draggable: false, decoding: "async" });
   img.src = thumbUrl(item.i, Math.round(w * (devicePixelRatio || 1)));
@@ -60,7 +60,7 @@ export function makeTisch(items: FileRef[], cur: number, open: (idx: number) => 
   /** indexes of the chosen tiles, in the order of choosing (⌘-click or Shift-click) */
   const chosen: number[] = [];
   let busy = false;
-  const pdfs = () => chosen.map(i => items[i]).filter(it => kindOf(it.name) === "pdf");
+  const pdfs = () => chosen.map(i => items[i]).filter(it => kindOfFile(it) === "pdf");
   const mergeBtn = iconBtn("zusammen", "Zu einem PDF zusammenfügen", async () => {
     if (busy || !merge) return;
     busy = true; mergeBtn.textContent = "…";

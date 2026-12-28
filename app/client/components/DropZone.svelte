@@ -23,7 +23,7 @@
   });
 </script>
 {#if over}
-  <div class="drop" role="status"><p>{dest.name ? `Zum Ablegen in „${dest.name}“ hier loslassen` : guest ? `Zum Importieren in ${genitive(guest.name)} Fotos hier loslassen` : "Zum Importieren hier loslassen"}</p></div>
+  <div class="drop" role="status"><p>{dest.name ? `Zum Ablegen in „${dest.name}“ hier loslassen` : guest ? `Zum Importieren in ${genitive(guest.name)} Mediathek hier loslassen` : "Zum Importieren hier loslassen"}</p></div>
 {/if}
 <style>
   .drop { position: fixed; inset: 12px; z-index: 50; border-radius: var(--radius); background: var(--glass); box-shadow: inset 0 0 0 2px var(--water); display: grid; place-items: center; pointer-events: none; backdrop-filter: blur(6px); }

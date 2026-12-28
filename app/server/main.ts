@@ -9,6 +9,8 @@ import { auditBatch, auditHealth } from "./replicaAudit";
 import * as docs from "./docs";
 import type { DocPatch } from "../shared/types";
 import * as edit from "./edit";
+import * as archive from "./archive";
+import { attachment, fileResponse, IMMUTABLE } from "./respond";
 import * as versions from "./versions";
 import * as notes from "./notes";
 import { notesTo, resolve, suggest } from "./refs";
@@ -91,23 +93,6 @@ const ownerOfItem = (item: number): number => (db.query("SELECT owner_id FROM it
 const ownerOfFolder = (folder: number): number => (db.query("SELECT owner_id FROM folder WHERE id = ?").get(folder) as { owner_id: number } | null)?.owner_id ?? 0;
 const ownerOfFace = (face: number): number => (db.query("SELECT i.owner_id FROM face f JOIN item i ON i.id = f.item_id WHERE f.id = ?").get(face) as { owner_id: number } | null)?.owner_id ?? 0;
 
-/* ---------- files with ETag and Range ---------- */
-const IMMUTABLE = "private, max-age=31536000, immutable";
-function fileResponse(req: Request, path: string, type: string, etag: string, cache = IMMUTABLE, extra: Record<string, string> = {}): Response {
-  if (!existsSync(path)) return fail(404, "Das gibt es nicht (mehr).");
-  const h: Record<string, string> = { "content-type": type, etag, "cache-control": cache, "accept-ranges": "bytes", ...extra };
-  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: h });
-  const f = Bun.file(path), size = f.size;
-  const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
-  if (r && (r[1] || r[2])) {
-    let a = r[1] ? Number(r[1]) : size - Number(r[2]), b = r[1] && r[2] ? Math.min(Number(r[2]), size - 1) : size - 1;
-    a = Math.max(0, a);
-    if (a > b || a >= size) return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
-    return new Response(f.slice(a, b + 1), { status: 206, headers: { ...h, "content-range": `bytes ${a}-${b}/${size}`, "content-length": String(b - a + 1) } });
-  }
-  return new Response(f, { headers: { ...h, "content-length": String(size) } });
-}
-
 function media(c: Ctx): Response {
   const itemId = id(c.m[1]), size = c.m[2];
   const p = need(c.p);
@@ -122,13 +107,6 @@ function media(c: Ctx): Response {
   return fileResponse(c.req, thumbPath(it.sha256, size as "s" | "m" | "l"), "image/webp", `"${it.sha256}-${size}"`);
 }
 
-/** Content-Disposition for the original of a file: ASCII fallback plus RFC 5987 filename*, no control characters. */
-function attachment(name: string): string {
-  const clean = name.replace(/[\u0000-\u001f\u007f]/g, "").trim() || "Datei";
-  const ascii = clean.replace(/[^\x20-\x7e]|["\\%;]/g, "_");
-  const star = encodeURIComponent(clean).replace(/['()*]/g, ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase());
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${star}`;
-}
 /** The file a media request names. A browser reads the whole household's; a device with scope index (the darkroom in
  *  the Mac's WebView, the Mac's transcription) reads its own owner's covers, small pages and recordings, nothing else. */
 function docOf(c: Ctx, what: string) {
@@ -353,14 +331,25 @@ route("GET", "/bearbeiten/(\\d+)", c => {
   if (c.p?.kind !== "browser") return new Response(null, { status: 302, headers: { location: "/" } });
   const i = id(c.m[1]);
   if (docs.rowById(i)?.kind === "note") return new Response(null, { status: 302, headers: { location: `/notiz/${i}` } });
+  return viewerPage(c, c.p, i);
+});
+/** The viewer page, told where its bridge is by a redirect to itself. */
+function viewerPage(c: Ctx, p: Principal, i: number, base?: string): Response {
   if (c.url.searchParams.get("platform") !== "web") {
-    const theme = (db.query("SELECT theme FROM owner WHERE id = ?").get(c.p.owner) as { theme: string } | null)?.theme ?? "monet";
-    return new Response(null, { status: 302, headers: { location: `/bearbeiten/${i}?${edit.pageQuery(i, theme, c.url.searchParams.get("back"))}` } });
+    const theme = (db.query("SELECT theme FROM owner WHERE id = ?").get(p.owner) as { theme: string } | null)?.theme ?? "monet";
+    return new Response(null, { status: 302, headers: { location: `${c.url.pathname}?${edit.pageQuery(i, theme, c.url.searchParams.get("back"), base)}` } });
   }
   const pg = edit.pageHtml();
   if (!pg) return fail(503, "Der Editor ist nicht gebaut (MONET_DIST).");
   return new Response(pg.html, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": pg.csp, "cache-control": "no-store" } });
-});
+}
+/* ---------- what is inside a zip (docs/files.md, "Archives") ---------- */
+const CHAIN = "(r(?:-\\d+)*)";
+route("GET", `/bearbeiten/archiv/(\\d+)/${CHAIN}/(\\d+)`, c => c.p?.kind !== "browser" ? new Response(null, { status: 302, headers: { location: "/" } })
+  : viewerPage(c, c.p, id(c.m[1]), `/api/archiv/${c.m[1]}/${c.m[2]}/${c.m[3]}`));
+route("GET", `/api/archiv/(\\d+)/${CHAIN}/liste`, async c => { browser(c.p); return J(await archive.list(id(c.m[1]), c.m[2], c.url.searchParams.get("pfad") ?? "")); });
+route("GET", `/api/archiv/(\\d+)/${CHAIN}/(\\d+)/(.+)`, c => { browser(c.p); return archive.get(c.req, c.url, id(c.m[1]), c.m[2], Number(c.m[3]), c.m[4]); });
+route("POST", `/api/archiv/(\\d+)/${CHAIN}/(\\d+)/(.+)`, c => { browser(c.p); return archive.post(id(c.m[1]), c.m[2], Number(c.m[3]), c.m[4], Number(c.url.searchParams.get("i"))); });
 route("GET", "/api/edit/(\\d+)/(.+)", c => edit.get(c.req, c.url, browser(c.p).owner, id(c.m[1]), c.m[2]));
 route("POST", "/api/edit/(\\d+)/(.+)", c => edit.post(c.req, c.url, browser(c.p).owner, id(c.m[1]), c.m[2]));
 route("GET", "/api/folders/(\\d+)", c => {
@@ -570,6 +559,7 @@ if (import.meta.main) {
   lib.purge(); versions.pruneVersions(); pruneLog();
   setInterval(() => { lib.purge(); versions.pruneVersions(); pruneLog(); }, 6 * 3600_000).unref();
   zoom.evict(); setInterval(() => zoom.evict(), 6 * 3600_000).unref();
+  archive.evict(); setInterval(() => archive.evict(), 6 * 3600_000).unref();
   const parts = () => { const k = evictParts(); if (k) console.log(`uploads: removed ${k} unfinished uploads untouched for a day`); };
   parts(); setInterval(parts, 6 * 3600_000).unref();
   setInterval(() => void auditBatch().catch(() => console.error("Could not check the original files.")), 60_000).unref();

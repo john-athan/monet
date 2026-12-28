@@ -6,20 +6,20 @@
   import Link from "./Link.svelte";
   import Painting from "./Painting.svelte";
   const guest = $derived(viewing() == null ? null : member(viewing()));
-  const title = $derived(guest ? genitive(guest.name) + " Fotos" : "Meine Fotos");
+  const title = $derived(guest ? genitive(guest.name) + " Mediathek" : "Meine Mediathek");
   const joined = $derived(house.members.filter(m => m.id === house.me || m.joined || m.count > 0));
 </script>
 <Disclosure label={title + ", Bibliothek wechseln"} illustrated>
   {#snippet trigger()}
     <span class="picture">
       <Painting />
-      <span class="title"><span>{#if guest}{title}{:else}<span class="mine">Meine&nbsp;</span>Fotos{/if}</span><span class="chev"><Icon name="chevron" size={16} sw={2.2} /></span></span>
+      <span class="title"><span>{#if guest}{title}{:else}<span class="mine">Meine&nbsp;</span>Mediathek{/if}</span><span class="chev"><Icon name="chevron" size={16} sw={2.2} /></span></span>
     </span>
   {/snippet}
   {#each joined as m (m.id)}
     <Link href={within("/", m.id)} raw class="option" aria-current={(viewing() ?? house.me) === m.id ? "true" : undefined}>
       <span class="mini"><Painting theme={m.theme}/></span>
-      <span class="name">{m.id === house.me ? "Meine Fotos" : genitive(m.name) + " Fotos"}<small class="tnum">{count(m.count, "Foto", "Fotos")}</small></span>
+      <span class="name">{m.id === house.me ? "Meine Mediathek" : genitive(m.name) + " Mediathek"}<small class="tnum">{count(m.count, "Foto", "Fotos")}</small></span>
       {#if (viewing() ?? house.me) === m.id}<Icon name="check" size={17} />{/if}
     </Link>
   {/each}
@@ -43,7 +43,7 @@
     .picture :global(img) { flex: none; width: 42px; height: 42px; border-radius: var(--control); }
     .title { position: static; min-width: 0; align-items: center; padding: 0; background: none; text-shadow: none; color: var(--ink); font: var(--slant) clamp(20px, 6.7vw, 28px)/1.2 var(--font-display); letter-spacing: var(--tracking); gap: 5px; }
   }
-  @media (max-width: 380px) { .mine { display: none; } }
+  @media (max-width: 460px) { .mine { display: none; } }
   @media (max-width: 354px), (min-width: 900px) and (max-height: 530px) {
     .picture,.title { gap: 3px; }
     .picture :global(img) { width: 33px; height: 33px; margin-right: 3px; }

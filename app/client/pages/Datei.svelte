@@ -20,6 +20,7 @@
   import AudioView from "../components/AudioView.svelte";
   import RecordingView from "../components/RecordingView.svelte";
   import MailView from "../components/MailView.svelte";
+  import ArchiveView from "../components/ArchiveView.svelte";
   import MoveSheet from "../components/MoveSheet.svelte";
   import NoteStrip from "../components/NoteStrip.svelte";
   import Versions from "../components/Versions.svelte";
@@ -252,6 +253,8 @@
       {#key d.id}<RecordingView detail={d} {mine} mark={wanted()} onchange={() => load(true)} />{/key}
     {:else if d.kind === "audio"}
       <AudioView detail={d} mark={wanted()} />
+    {:else if d.format === "zip"}
+      {#key d.id}<ArchiveView detail={d} />{/key}
     {:else if d.kind === "other"}
       {#if d.text}
         <TextView detail={d} plain q={finding ? searched : ""} {at} onfound={n => (textHits = n)} />

@@ -2,7 +2,7 @@
   // Notizen: every note a paper on the wall, the last changed first. Boxes are ticked right here.
   import { onMount, untrack } from "svelte";
   import type { DocSummary } from "../../shared/types";
-  import { app, viewing, within } from "../lib/state.svelte";
+  import { app, setQuery, viewing, within } from "../lib/state.svelte";
   import { KINDS, dayLabel, onUploaded } from "../lib/files.svelte";
   import { invalidateTimelines } from "../lib/stores.svelte";
   import { loadWall, moreWall, newNote, tickNote, wall } from "../lib/notes.svelte";
@@ -15,7 +15,8 @@
   import Loading from "../components/Loading.svelte";
   const mine = $derived(viewing() == null);
   let q = $state(wall.q), width = $state(0), busy = $state(false);
-  onMount(() => { loadWall(); });
+  // ?neu=1 (the phone's long press on the icon): a new note at once; the word goes first, so a reload makes no second one
+  onMount(() => { if (mine && new URLSearchParams(app.query).has("neu")) { setQuery(""); void make(); } loadWall(); });
   onUploaded(() => loadWall()); // a deleted note that came back
   $effect(() => { const v = q.trim(); if (v === untrack(() => wall.q)) return; const t = setTimeout(() => loadWall(v), 220); return () => clearTimeout(t); });
 

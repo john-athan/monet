@@ -2,7 +2,7 @@
 // viewer does not draw. The views are imageview.ts and pdfview.ts; both stand on the dark ground.
 import type { FileRef } from "../types";
 import { h, errorBox, debounce } from "./dom";
-import { imageUrl, pdfPageUrl, pdfUrl } from "./bridge";
+import { imageUrl, pdfPageUrl, pdfUrl, platform } from "./bridge";
 import type { Ctx, View } from "./view";
 
 export const dpr = () => devicePixelRatio || 1;
@@ -55,7 +55,8 @@ export function otherView(ctx: Ctx, card: boolean): View {
   if (!card) return { el: h("div", { class: "otherview" }), ready: Promise.resolve(), destroy() {} };
   const el = h("div", { class: "otherview" }, h("div", { class: "card" },
     h("p", { class: "lead" }, "Das zeigt Monet nicht selbst."),
-    h("button", { type: "button", class: "btn primary", onclick: () => ctx.upload() }, "In Monet hochladen und ansehen"),
-    h("button", { type: "button", class: "btn", onclick: () => ctx.edit() }, "Mit anderer App öffnen")));
+    ...(platform === "web" ? [h("button", { type: "button", class: "btn primary", onclick: () => ctx.edit() }, "Herunterladen")] : [
+      h("button", { type: "button", class: "btn primary", onclick: () => ctx.upload() }, "In Monet hochladen und ansehen"),
+      h("button", { type: "button", class: "btn", onclick: () => ctx.edit() }, "Mit anderer App öffnen")])));
   return { el, ready: Promise.resolve(), destroy() {} };
 }

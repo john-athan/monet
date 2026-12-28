@@ -237,7 +237,7 @@
 {:else}
   <header>
     <div class="bar">
-      <button type="button" class="back" aria-label="Zurück zu Fotos" title="Zurück zu Fotos" onclick={() => backOr("/")}><Icon name="back" size={22} sw={2} /></button>
+      <button type="button" class="back" aria-label="Zurück zur Mediathek" title="Zurück zur Mediathek" onclick={() => backOr("/")}><Icon name="back" size={22} sw={2} /></button>
       <div class="field">
         <Icon name="suche" size={19} sw={1.9} />
         <!-- the keyboard comes up only for an empty search: one that arrives with a query (a tile in Dinge, a place,

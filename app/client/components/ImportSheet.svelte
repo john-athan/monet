@@ -29,7 +29,7 @@
 <Sheet bind:open label="Importieren">
   <h2>Importieren</h2>
   {#if guest || dest.name}
-    <p class="target">{guest ? genitive(guest.name) + " Fotos" : "Meine Fotos"}{dest.name ? " · " + dest.name : ""}</p>
+    <p class="target">{guest ? genitive(guest.name) + " Mediathek" : "Meine Mediathek"}{dest.name ? " · " + dest.name : ""}</p>
   {/if}
   <p>Wähle Fotos, Videos und Dateien von diesem Gerät. Was schon da ist, wird übersprungen.</p>
   <button type="button" class="primary" onclick={() => pick(files)}><Icon name="cloud" size={21} />Dateien auswählen</button>

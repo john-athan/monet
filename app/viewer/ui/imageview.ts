@@ -331,7 +331,7 @@ export function imageView(item: FileRef, ctx: Ctx): View {
 
   ready.then(async () => {
     if (destroyed || !nw) return;
-    v.editor = { log, save, copyOnly: RAW.test(item.name) ? item.name.replace(/\.[^.]+$/, "") + ".jpg" : undefined };
+    if (!ctx.row.ro) v.editor = { log, save, copyOnly: RAW.test(item.name) ? item.name.replace(/\.[^.]+$/, "") + ".jpg" : undefined };
     if (prev?.open) open = true;
     renderBar();
     ctx.changed();

@@ -31,7 +31,11 @@ class BrowseActivity : Activity() {
         val settings = Settings(this)
         settings.pageHasSwitches = false  // until the page speaks: it may be an older one, or a browser without the channel
         val server = Uri.parse(settings.server)
-        web.open(if (intent.getBooleanExtra(DEVICES, false)) server.buildUpon().path("/geraete").build() else server) { finish() }
+        web.open(when {
+            intent.getBooleanExtra(DEVICES, false) -> server.buildUpon().path("/geraete").build()
+            intent.action == NOTE -> server.buildUpon().path("/notizen").appendQueryParameter("neu", "1").build()
+            else -> server
+        }) { finish() }
     }
 
     override fun onDestroy() {
@@ -41,6 +45,8 @@ class BrowseActivity : Activity() {
 
     companion object {
         private const val DEVICES = "devices"
+        /** The long-press shortcut "Neue Notiz" (res/xml/shortcuts.xml). */
+        private const val NOTE = "dev.kaleve.monet.NOTE"
 
         /** From the backup screen: the library in the web app, or its page with the switches. CLEAR_TASK, because a plain
          *  start only brings the launcher's task to the front and this activity would not run at all. */

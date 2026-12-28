@@ -95,7 +95,7 @@ function finish() {
   const { done, docs, failed, refused, skipped } = up, photos = done - docs;
   const whose = target != null ? member(target) : null;
   const elsewhere = !mixed && viewing() !== target;
-  const where = mixed ? "" : whose ? ` in ${genitive(whose.name)} Fotos` : elsewhere && target == null ? " in „Meine Fotos“" : "";
+  const where = mixed ? "" : whose ? ` in ${genitive(whose.name)} Mediathek` : elsewhere && target == null ? " in „Meine Mediathek“" : "";
   const there = target == null ? "/" : `/bei/${target}`;
   const action = elsewhere && (done || skipped) ? { label: "Ansehen", run: () => go(there, false, undefined, true) } : undefined;
   const made = [docs && count(docs, "Datei", "Dateien"), photos && count(photos, "Foto", "Fotos")].filter(Boolean).join(" und ");

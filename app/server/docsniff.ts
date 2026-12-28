@@ -24,6 +24,7 @@ export const FORMATS: Record<string, { kind: DocKind; mime: string }> = {
   pptx: { kind: "slides", mime: OOXML + "presentationml.presentation" }, ppt: { kind: "slides", mime: "application/vnd.ms-powerpoint" },
   odp: { kind: "slides", mime: ODF + "presentation" }, key: { kind: "slides", mime: "application/vnd.apple.keynote" },
   epub: { kind: "book", mime: "application/epub+zip" },
+  zip: { kind: "other", mime: "application/zip" },
   mp3: { kind: "audio", mime: "audio/mpeg" }, m4a: { kind: "audio", mime: "audio/mp4" }, m4b: { kind: "audio", mime: "audio/mp4" }, aac: { kind: "audio", mime: "audio/aac" },
   ogg: { kind: "audio", mime: "audio/ogg" }, oga: { kind: "audio", mime: "audio/ogg" }, opus: { kind: "audio", mime: "audio/ogg" },
   weba: { kind: "audio", mime: "audio/webm" }, flac: { kind: "audio", mime: "audio/flac" }, wav: { kind: "audio", mime: "audio/wav" },
@@ -59,7 +60,7 @@ export const HEAD = 65536;
 const noNul = (h: Uint8Array) => h.indexOf(0) < 0;
 
 /* ---------- zip: the central directory at the end of the file ---------- */
-export type ZipEntry = { name: string; method: number; csize: number; size: number; off: number };
+export type ZipEntry = { name: string; method: number; csize: number; size: number; off: number; /** time and date as DOS wrote them */ dos?: number; /** behind a password */ locked?: boolean };
 export function zipEntries(src: DocSource): ZipEntry[] | null {
   const tailLen = Math.min(src.size, 22 + 65535);
   const tail = src.read(src.size - tailLen, tailLen);
@@ -164,6 +165,8 @@ export function sniffDoc(src: DocSource, name: string | null | undefined): DocTy
   const known = sniffKnown(src, name);
   if (known) return known;
   const text = looksText(src.read(0, Math.min(src.size, HEAD)));
+  // any archive that is none of the formats above and is called one: Monet shows what is inside (server/archive.ts)
+  if (extOf(name) === "zip" && isZip(src.read(0, 4))) return { format: "zip", ...FORMATS.zip, isText: false };
   return { format: extOf(name) ?? "bin", kind: "other", mime: text ? "text/plain" : "application/octet-stream", isText: text };
 }
 

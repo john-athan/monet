@@ -778,7 +778,7 @@ export function gridView(e: Entry, tabs: boolean, ctx?: Ctx): View {
   async function arm() {
     if (armed || !ctx || destroyed || !e.done || !e.data || !(e.data as Grid).rawAt) return;
     const g = e.data as Grid;
-    if (e.kind === "csv" ? g.truncated : !e.wb) return;
+    if (ctx?.row.ro || (e.kind === "csv" ? g.truncated : !e.wb)) return;
     armed = true;
     try {
       if (e.kind === "csv") {

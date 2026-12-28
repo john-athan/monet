@@ -135,7 +135,7 @@ export function textView(e: Entry, ctx?: Ctx): View {
   /* ---------- editing: the whole text in one textarea (docs/viewer.md, "Editing") ---------- */
   let ta: HTMLTextAreaElement | null = null, fmt: TextFormat | null = null, last = "";
   const log = new EditLog();
-  const editable = () => { const t = e.data as TextDoc | null; return !!t && e.done && !t.truncated && e.item.size <= EDIT_MAX; };
+  const editable = () => { const t = e.data as TextDoc | null; return !!t && !ctx?.row.ro && e.done && !t.truncated && e.item.size <= EDIT_MAX; };
   async function loadFormat() {
     const b = fileBytes(e.item);
     const head = await b.read(0, Math.min(b.size, 65536));

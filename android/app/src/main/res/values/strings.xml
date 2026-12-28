@@ -93,6 +93,7 @@
     <string name="zugriff_titel">Monet braucht Zugriff auf deine Fotos</string>
     <string name="zugriff_text">Für automatische Foto-Uploads braucht Monet Zugriff auf deine Fotos und Videos. Private Dateien und lokale Kopien funktionieren auch ohne diesen Zugriff.</string>
     <string name="zugriff_knopf">Zugriff erlauben</string>
+    <string name="notiz_kurz">Neue Notiz</string>
     <string name="sicherung_kurz">Sicherung</string>
     <string name="sicherung_lang">Sicherung einstellen</string>
     <string name="fotos_ansehen">Fotos ansehen</string>

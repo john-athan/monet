@@ -27,7 +27,7 @@
 </script>
 {#snippet visit()}
   {#if guest}
-    <p class="visit" role="status"><span>Du siehst <b>{genitive(guest.name)} Fotos</b> im Stil von {themeOf(guest.theme).painter}. Was du hier importierst, landet in {genitive(guest.name)} Fotos. Ändern kann sie nur {guest.name}.</span><Link href="/" raw class="home">Zu meinen Fotos</Link></p>
+    <p class="visit" role="status"><span>Du siehst <b>{genitive(guest.name)} Mediathek</b> im Stil von {themeOf(guest.theme).painter}. Was du hier importierst, landet in {genitive(guest.name)} Mediathek. Ändern kann sie nur {guest.name}.</span><Link href="/" raw class="home">Zu meiner Mediathek</Link></p>
   {/if}
 {/snippet}
 {#snippet page()}
