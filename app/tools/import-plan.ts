@@ -21,7 +21,7 @@ export function metadataChecks(sha: string, hints: Hints = {}) {
 }
 
 function usage(source: Source): never {
-  const options = source === "drive" ? "[--skip list.txt] [--keep-existing] [--log out.tsv]" : "[--token <device token>]";
+  const options = source === "drive" ? "[--skip list.txt] [--keep-existing [--token <device token>]] [--log out.tsv]" : "[--token <device token>]";
   console.error(`usage: bun tools/import-${source}.ts <directory> [--plan review.json | --reviewed review.json] [--dry-run] [--origin <url>] [--session <browser session>] [--parallel 3] ${options}`);
   process.exit(2);
 }
@@ -31,7 +31,7 @@ export function importOptions(source: Source) {
   const [dir, ...args] = process.argv.slice(2);
   if (!dir || dir.startsWith("--")) usage(source);
   const flags = new Set(source === "drive" ? ["--dry-run", "--keep-existing"] : ["--dry-run"]);
-  const valued = new Set(["--origin", "--session", "--plan", "--reviewed", "--parallel", ...(source === "drive" ? ["--skip", "--log"] : ["--token"])]);
+  const valued = new Set(["--origin", "--session", "--plan", "--reviewed", "--parallel", "--token", ...(source === "drive" ? ["--skip", "--log"] : [])]);
   const options = new Map<string, string>();
   while (args.length) {
     const key = args.shift()!;
@@ -59,7 +59,8 @@ export function importOptions(source: Source) {
   const report = output(plan), log = output(options.get("--log"));
   let origin = (options.get("--origin") ?? process.env.MONET_ORIGIN ?? "").replace(/\/$/, "");
   const session = options.get("--session") ?? (options.has("--token") ? undefined : process.env.MONET_SESSION);
-  const token = source === "takeout" ? options.get("--token") ?? process.env.MONET_TOKEN : undefined;
+  // a device may add files but not replace a photo: for a Drive its token goes with --keep-existing only
+  const token = source === "takeout" || options.has("--keep-existing") ? options.get("--token") ?? process.env.MONET_TOKEN : undefined;
   if (!report && (!origin || !(session || token))) usage(source);
   if (options.has("--token") && options.has("--session")) usage(source);
   if (!report) {

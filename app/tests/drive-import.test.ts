@@ -110,4 +110,19 @@ suite("import-drive", () => {
     expect(srv.db().query("SELECT a.name FROM album a JOIN album_item ai ON a.id=ai.album_id JOIN item i ON i.id=ai.item_id WHERE i.orig_name='keep-both.jpg'").all())
       .toEqual([{name:"2019 Vietnam"}]);
   });
+  test("a device token adds files with keep-existing, and is refused without it", async () => {
+    const drive = join(dir, "Other Drive"); // a device may not touch the photos another one sent, so not the Drive above
+    mkdirSync(join(drive, "Uni/MA"), { recursive: true });
+    writeFileSync(join(drive, "Uni/MA/vom Gerät.txt"), "kommt mit einem Geräteschlüssel\n");
+    const token = /mo[\w-]+|[\w-]{40,}/.exec(await srv.cli("connect", "mac", "Import"))![0];
+    const go = async (...more: string[]) => {
+      const p = Bun.spawn(["bun", join(ROOT, "tools/import-drive.ts"), drive, "--origin", srv.origin, ...more], { stdout: "pipe", stderr: "pipe", env: { ...process.env, MONET_SESSION: "", MONET_TOKEN: token } });
+      const out = await new Response(p.stdout).text() + await new Response(p.stderr).text(); await p.exited;
+      return { out, code: p.exitCode };
+    };
+    expect((await go()).code).toBe(2);
+    const { out, code } = await go("--keep-existing");
+    expect(code, out).toBe(0);
+    expect(srv.db().query("SELECT f.name FROM doc d JOIN folder f ON f.id = d.folder_id WHERE d.orig_name = 'vom Gerät.txt'").all()).toEqual([{ name: "MA" }]);
+  });
 });

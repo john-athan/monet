@@ -1,13 +1,14 @@
 #!/usr/bin/env bun
 // One-time import of a Google Drive folder (the "My Drive" of Drive for desktop):
 //   bun tools/import-drive.ts "<…/My Drive>" --origin https://monet.kaleve.dev --session <browser session> [--dry-run] [--log out.tsv]
-// Only what Monet can show is sent: photos, videos and the formats of docs/files.md, no `other` files (archives,
-// certificates, key stores). Google's own .gdoc/.gsheet are links, not files, and stay out.
+// Only what Monet can show is sent: photos, videos and the formats of docs/files.md, zips included, no `other` files (certificates,
+// key stores). Google's own .gdoc/.gsheet are links, not files, and stay out.
 // - Below Pictures/<name>/: photos and videos, each into the album <name>, no folder (the photo feed ignores folders).
 // - Everything else goes into the Ablage under its Drive path, like a dropped folder (Uni/MA/thesis.pdf -> Uni/MA).
 // - A photo or video the library holds as a smaller copy (the Takeout's recompressed one, same name, same picture) is
 //   replaced: the server's supersede moves albums, favourite, place and a better date to the original and puts the
 //   copy into the trash, from where it is purged after 30 days.
+// --token <device token> (or MONET_TOKEN, from `monet connect mac`) does for --keep-existing: a device adds, it never replaces.
 // --plan <file.json>: review the local export offline. --keep-existing skips replacement when uploading.
 // --skip <file>: paths below the Drive root, one per line, that stay where they are (originals whose smaller copy the
 // library keeps on purpose: sending them would put the same photo in twice).

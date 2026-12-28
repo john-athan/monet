@@ -44,7 +44,7 @@ Review the files under `skipped` even after a successful rehearsal. A Drive excl
 
 ## 3. Compare, then import
 
-Set `MONET_ORIGIN` to your HTTPS server and `MONET_SESSION` to a temporary browser session of the intended owner in a private shell. Avoid putting credentials in shell history or passing them as command arguments. Confirm the account and server before uploading. The next two calls only ask which hashes are missing. Previously deleted items can still be known to Monet.
+Set `MONET_ORIGIN` to your HTTPS server and `MONET_SESSION` to a temporary browser session of the intended owner in a private shell. For photos from a Takeout, and for a Drive with `--keep-existing`, a device token in `MONET_TOKEN` does as well (`monet connect mac "Import"` on the server); it can only add. Avoid putting credentials in shell history or passing them as command arguments. Confirm the account and server before uploading. The next two calls only ask which hashes are missing. Previously deleted items can still be known to Monet.
 
 Use `--reviewed` in both steps to require an exact match to the saved review before contacting the server. It checks the paths, selected file hashes, placements, skipped paths and relevant sidecar values. Leave the staging directory unchanged throughout the run. A mismatch calls for a new plan and another review. Without this option the importer uses the current directory contents.
 
