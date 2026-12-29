@@ -2,8 +2,8 @@ import AppKit
 import WebKit
 
 /// The hidden WebView that runs the web client's Dunkelkammer (the ML loop) for this Mac.
-/// It has a device session cookie (from the bearer token) and lives in an offscreen window so
-/// WebKit does not throttle it as an occluded page. Status comes from `window.monetDarkroom?.status`.
+/// It has a device session cookie (from the bearer token) and lives in a window nobody sees; the loop is told to
+/// run although WebKit calls the page hidden. Status comes from `window.monetDarkroom?.status`.
 @MainActor
 final class Indexer: NSObject, WKNavigationDelegate {
     private var window: NSWindow?
@@ -25,19 +25,27 @@ final class Indexer: NSObject, WKNavigationDelegate {
         let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 256, height: 256), configuration: cfg)
         wv.navigationDelegate = self
         wv.setValue(false, forKey: "drawsBackground")
-        let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 256, height: 256),
-                         styleMask: [.borderless], backing: .buffered, defer: false)
-        w.isReleasedWhenClosed = false
+        let w = Self.hiddenWindow()
         w.contentView = wv
-        w.ignoresMouseEvents = true
-        w.hasShadow = false
-        w.collectionBehavior = [.transient, .ignoresCycle, .stationary, .canJoinAllSpaces]
         w.orderBack(nil)
         window = w; webView = wv
         Task { await load() }
         poll = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.pollStatus() }
         }
+    }
+
+    /// Off the screen and fully transparent. The place alone does not hide it: macOS can move a window back onto a screen
+    /// when the displays change, and this one once lay over everything, films in fullscreen included.
+    static func hiddenWindow() -> NSWindow {
+        let w = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 256, height: 256),
+                         styleMask: [.borderless], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.alphaValue = 0
+        w.ignoresMouseEvents = true
+        w.hasShadow = false
+        w.collectionBehavior = [.transient, .ignoresCycle, .stationary, .canJoinAllSpaces]
+        return w
     }
 
     func stop() {

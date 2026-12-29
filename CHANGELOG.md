@@ -16,6 +16,7 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 - "Sicherungen auf deinen Geräten" is now "Zusätzliche Kopien" and says what it is for: keeping an album, a folder or the whole library a second time on a Mac or phone.
 
 ### Fixed
+- Mac: the hidden window that analyses photos no longer shows up over other programs, fullscreen films included. macOS can move it onto the screen, for example when the displays change; it is transparent now.
 - Mac: a click on Monet in the Dock or in Spotlight opens the library again while Monet runs in the menu bar. It did nothing, because the hidden window that analyses photos counted as an open one.
 
 ## [0.9.0] - 2026-12-26
