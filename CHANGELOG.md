@@ -5,6 +5,8 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-02
+
 ### Added
 - Zip archives in the Ablage open like folders: walk through them, zips inside included, and open every file in the viewer it has elsewhere (pictures, PDFs, tables, texts, presentations, videos, sound). Nothing has to be unpacked, and any single file can be downloaded.
 - Notizen has its own tab in the phone's bar. Dinge moved beside Personen there. On Android (0.11) a long press on the icon starts a new note.
