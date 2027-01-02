@@ -3,6 +3,7 @@
 // `monet members` and `monet connect <kind>` (the accounts module's commands, docs/accounts.md: they print a link or a list and exit).
 import { existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
+import { readText } from "./accounts/body";
 import { accounts, can, clientIp, ORIGIN, sameOrigin, type Principal } from "./auth";
 import { db } from "./db";
 import { auditBatch, auditHealth } from "./replicaAudit";
@@ -63,10 +64,8 @@ const MIME: Record<string, string> = {
   ".wasm": "application/wasm", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".map": "application/json", ".onnx": "application/octet-stream", ".safetensors": "application/octet-stream",
 };
 async function body<T = any>(req: Request, max = 1 << 20): Promise<T> {
-  const len = Number(req.headers.get("content-length") ?? 0);
-  if (len > max) throw new HttpError(413, "Die Anfrage ist zu groß.");
-  const text = await req.text();
-  if (text.length > max) throw new HttpError(413, "Die Anfrage ist zu groß.");
+  const text = await readText(req, max);
+  if (text === null) throw new HttpError(413, "Die Anfrage ist zu groß.");
   let v: unknown;
   try { v = text ? JSON.parse(text) : {}; } catch { throw new HttpError(400, "Ungültiges JSON."); }
   // every route reads fields off the result: null or a bare number would end in a 500
