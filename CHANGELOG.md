@@ -14,8 +14,10 @@ The version is the Mac app's (`mac/Info.plist`), which Homebrew builds. The serv
 - The page with everything is called Mediathek instead of Fotos, since it shows files and notes as well.
 - Private folders have a section of their own. On the phone one tap allows them and opens the folder dialog; that took three separate settings before.
 - "Sicherungen auf deinen Geräten" is now "Zusätzliche Kopien" and says what it is for: keeping an album, a folder or the whole library a second time on a Mac or phone.
+- The import tool for Google Drive (`tools/import-drive.ts`) takes zips along, and with `--keep-existing` a device token is enough.
 
 ### Fixed
+- A Takeout sidecar whose albums are not a list of names is refused as a whole. Before, it could change the date and place and then fail, or make one album per letter.
 - Mac: the hidden window that analyses photos no longer shows up over other programs, fullscreen films included. macOS can move it onto the screen, for example when the displays change; it is transparent now.
 - Mac: a click on Monet in the Dock or in Spotlight opens the library again while Monet runs in the menu bar. It did nothing, because the hidden window that analyses photos counted as an open one.
 

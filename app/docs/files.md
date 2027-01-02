@@ -121,6 +121,7 @@ bridge of server/archive.ts under `/api/archiv/<id>/<chain>/<i>`. `<chain>` is `
 | The cache keeps 4 GB (`MONET_ARCHIVE_CACHE`) and nothing for more than 7 days unseen | the disk is shared; everything in it can be made again |
 | An entry that inflates to more than its directory says is dropped, as is one the disk has no room for | a zip bomb |
 | Over 2 GB: listed, only downloaded. Behind a password: listed only | the first would fill the cache, the second cannot be read |
+| A name more than 64 folders deep is left out | each level keeps its whole path: thousands of them would take the memory |
 | `__MACOSX`, `._*`, `.DS_Store`, `Thumbs.db` are left out | packers put them there, people did not |
 | Names are UTF-8, else code page 437 | what old Windows packers wrote |
 | The row names the kind of each file (`k`): by its name, else text when its first bytes are; office files the viewer has no reader for come as a PDF by LibreOffice | "Makefile" and "main.tex" are read, a pptx is shown |

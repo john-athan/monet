@@ -72,6 +72,8 @@ describe("the folders", () => {
     expect(partsOf("Alt\\Neu\\a.txt")).toEqual(["Alt", "Neu", "a.txt"]);
     expect(partsOf("__MACOSX/a")).toBeNull();
     expect(partsOf("a/._b")).toBeNull();
+    expect(partsOf("a/".repeat(63) + "b")).toHaveLength(64);
+    expect(partsOf("a/".repeat(30_000) + "b")).toBeNull();
   });
 });
 

@@ -253,6 +253,9 @@ export type Sidecar = { takenAt?: number; lat?: number; lon?: number; albums?: s
 export function applySidecar(owner: number, id: number, s: Sidecar) {
   const it = db.query("SELECT * FROM item WHERE id = ? AND owner_id = ?").get(id, owner) as any;
   if (!it) throw new HttpError(404, "not found");
+  // before anything is written: a bad list must not leave the date and place changed behind a failed request
+  const albums = s.albums ?? [];
+  if (!Array.isArray(albums) || !albums.every(a => typeof a === "string")) throw new HttpError(400, "Die Alben müssen eine Liste von Namen sein.");
   const sets: string[] = [], args: any[] = [];
   if (Number.isFinite(s.takenAt) && s.takenAt! > 631152000_000 && s.takenAt! < now() + 86400_000 && (it.taken_src === "mtime" || it.taken_src === "upload")) {
     const tz = null, day = localDay(s.takenAt!, tz);
@@ -261,8 +264,8 @@ export function applySidecar(owner: number, id: number, s: Sidecar) {
   const hasGeo = Number.isFinite(s.lat) && Number.isFinite(s.lon) && !(s.lat === 0 && s.lon === 0) && Math.abs(s.lat!) <= 90 && Math.abs(s.lon!) <= 180;
   if (hasGeo && it.lat == null) { sets.push("lat = ?", "lon = ?", "place_id = ?"); args.push(s.lat, s.lon, placeIdFor(s.lat!, s.lon!)); }
   if (sets.length) db.query(`UPDATE item SET ${sets.join(", ")} WHERE id = ?`).run(...args, id);
-  for (const raw of (s.albums ?? []).slice(0, 20)) {
-    const name = String(raw).trim().slice(0, 120);
+  for (const raw of albums.slice(0, 20)) {
+    const name = raw.trim().slice(0, 120);
     if (!name) continue;
     const a = (db.query("SELECT id FROM album WHERE owner_id = ? AND name = ?").get(owner, name) as { id: number } | null)
       ?? db.query("INSERT INTO album (owner_id, name, created_at) VALUES (?, ?, ?) RETURNING id").get(owner, name, now()) as { id: number };

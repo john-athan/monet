@@ -187,6 +187,18 @@ suite("upload", () => {
     expect((await srv.fetch(`/api/items/${itemId}/sidecar`, { method: "POST", cookie, json: { takenAt: Date.UTC(2001, 0, 1) } })).status).toBe(200);
     expect((await j(await srv.fetch(`/api/items/${itemId}`, { cookie }))).takenSrc).toBe("name");
   });
+  test("a sidecar with albums that are no list of names changes nothing", async () => {
+    const img = await makeImage("albums.jpg", 210);
+    const r = await j(await put(sha(img), img, 0, img.length, "&name=albums.jpg"));
+    const before = await j(await srv.fetch(`/api/items/${r.item.id}`, { cookie }));
+    const count = async () => (await j(await srv.fetch("/api/albums", { cookie }))).length, had = await count();
+    for (const albums of [5, "Urlaub", [1], { a: 1 }]) {
+      const res = await srv.fetch(`/api/items/${r.item.id}/sidecar`, { method: "POST", cookie, json: { takenAt: Date.UTC(2014, 0, 2), lat: 48.137, lon: 11.575, albums } });
+      expect(res.status).toBe(400);
+    }
+    expect(await j(await srv.fetch(`/api/items/${r.item.id}`, { cookie }))).toEqual(before);
+    expect(await count()).toBe(had);
+  });
   test("devices: thumbnails s and m, OCR-only posts with model vision-ocr, and the second-copy acknowledgement", async () => {
     const mac = await pairDevice(srv, cookie, "mac"), android = await pairDevice(srv, cookie, "android");
     for (const t of [mac.token, android.token]) {

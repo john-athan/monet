@@ -25,6 +25,8 @@ const CACHE_MAX = Number(process.env.MONET_ARCHIVE_CACHE ?? 4 * 1024 ** 3), CACH
 /** The files of one folder that are listed, and the files around the opened one the viewer can step through. */
 const LIST_MAX = 5000, ROW_MAX = 200;
 const DEPTH = 5;
+/** Folders in folders: every level keeps its whole path, so a name of thousands of them would take the memory. */
+const NEST_MAX = 64;
 /** LibreOffice makes a PDF of these; the viewer shows that. */
 const OFFICE = new Set(["doc", "odt", "rtf", "pptx", "ppt", "odp", "xls", "ods", "pages", "key", "numbers"]);
 const MEDIA: Record<string, string> = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mkv: "video/x-matroska", "3gp": "video/3gpp" };
@@ -35,10 +37,10 @@ interface Folder { dirs: Map<string, { n: number; bytes: number }>; files: Item[
 interface Archive { key: string; zip: Zip; items: (Item | undefined)[]; tree: Map<string, Folder>; n: number; bytes: number }
 
 /* ---------- the directory ---------- */
-/** The parts of a name in the archive, or null for what packers leave behind. */
+/** The parts of a name in the archive, or null for what packers leave behind and what is nested past NEST_MAX. */
 export function partsOf(name: string): string[] | null {
   const p = (name.includes("/") ? name : name.replace(/\\/g, "/")).split("/").filter(x => x && x !== "." && x !== "..");
-  return !p.length || p[0] === "__MACOSX" || p.at(-1) === ".DS_Store" || p.at(-1) === "Thumbs.db" || p.at(-1)!.startsWith("._") ? null : p;
+  return !p.length || p.length > NEST_MAX || p[0] === "__MACOSX" || p.at(-1) === ".DS_Store" || p.at(-1) === "Thumbs.db" || p.at(-1)!.startsWith("._") ? null : p;
 }
 function build(key: string, zip: Zip): Archive {
   const tree = new Map<string, Folder>([["", { dirs: new Map(), files: [] }]]), items: Archive["items"] = [];

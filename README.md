@@ -65,7 +65,7 @@ Monet is also a viewer for the files on the Mac and the phone. Double-click a sp
 mail (Outlook's .msg as well as .eml) or a photo and it opens in a Monet window straight from the disk, nothing uploaded. It reads only what the first screen
 needs, so a sheet of two million cells is on screen in about a tenth of a second, and the arrow keys walk through the
 rest of the folder. Press G for the Lichttisch, every file of the folder at once. One key puts a file into Monet when
-you want to keep it there. On the Mac, `monet defaults set sheets` makes it the default app for a kind of file, and
+you want to keep it there. A zip kept in Monet opens like a folder. On the Mac, `monet defaults set sheets` makes it the default app for a kind of file, and
 `monet defaults reset` gives each type back.
 
 It works on text too: select some in any program, right-click, and "In Monet anzeigen" shows it as what it is, HTML
@@ -81,11 +81,12 @@ what changed is written back, so a one-cell change to a large workbook leaves th
 Monet is for people who trust each other, on a server one of them runs. There are no passwords and no mail:
 everyone signs in with a passkey, and new people arrive by a link that works once.
 
-The server calls `vipsthumbnail` and `ffmpeg`, so libvips and ffmpeg must be installed.
+The server calls libvips, ffmpeg and poppler (`pdftotext`, `pdfinfo`), so those must be installed. Documents and slides are rendered by LibreOffice (`MONET_SOFFICE`, default `soffice`).
 The server refuses an upload chunk with a 507 while that would leave less than 10 GiB free on its data disk, so a large upload cannot fill a disk that other services share (`MONET_DISK_RESERVE`, in bytes, changes the limit).
 
 ```sh
 cd app && bun install && bun run build.ts
+bun tools/fetch-models.ts   # the pictures, faces and text models, into app/models
 MONET_ORIGIN=https://photos.example MONET_SETUP_TOKEN=<long random string> bun server/main.ts
 ```
 
